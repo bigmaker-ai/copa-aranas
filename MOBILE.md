@@ -17,26 +17,26 @@ O celular precisa estar no **mesmo Wi-Fi** do PC do OBS.
 
 Feito uma vez. Depois é automático a cada mudança.
 
-### 1. Instalar o git (só a primeira vez)
-Baixe em <https://git-scm.com/download/win> e instale (next, next, next).
+### ✅ Já feito nesta máquina
+- git instalado
+- `git init` + primeiro commit na branch `main` (tudo já versionado)
 
-### 2. Criar o repositório e subir o código
-No PowerShell, dentro da pasta do projeto:
+### 1. Criar o repositório no GitHub
+- Acesse <https://github.com/new>
+- Nome: `copa-aranas` (ou o que quiser), visibilidade **Private**
+- **NÃO** marque "Add a README" / .gitignore / license — deixe vazio
+- Clique em *Create repository*
+
+### 2. Subir o código
+Copie o endereço que o GitHub mostra (algo como `https://github.com/SEU-USUARIO/copa-aranas.git`) e, no
+PowerShell dentro da pasta do projeto:
 
 ```powershell
-git init
-git add .
-git commit -m "projeto copa aranas"
-```
-
-Crie um repositório **privado** vazio em <https://github.com/new> (ex.: `copa-aranas`), sem README.
-Depois:
-
-```powershell
-git branch -M main
 git remote add origin https://github.com/SEU-USUARIO/copa-aranas.git
 git push -u origin main
 ```
+
+Vai pedir login do GitHub na primeira vez (abre uma janela do navegador — é só autorizar).
 
 ### 3. Baixar o APK
 - No GitHub, abra a aba **Actions**.
