@@ -392,7 +392,10 @@ label.field {
 
 .pitch {
   position: relative;
-  aspect-ratio: 68 / 96;
+  aspect-ratio: 68 / 90;
+  max-height: 68vh;
+  max-width: calc(68vh * 68 / 90);
+  margin: 0 auto;
   border-radius: 14px;
   background: linear-gradient(180deg, #0c3b21, #072616);
   border: 1px solid var(--stroke-2);
@@ -555,6 +558,125 @@ label.field {
 }
 .chip .x:hover {
   color: var(--red);
+}
+.chip-x {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5px;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+/* ─────────────── modal de escolha de jogador ─────────────── */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(3, 5, 8, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sheet {
+  width: 100%;
+  max-width: 620px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  font-size: 16px;
+}
+.sheet-head button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+  color: var(--text);
+  font-size: 15px;
+}
+.sheet-search {
+  margin: 0 16px 10px;
+  font-size: 16px;
+}
+.sheet-list {
+  overflow-y: auto;
+  border-top: 1px solid var(--stroke);
+  -webkit-overflow-scrolling: touch;
+}
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.sheet-item:active {
+  background: var(--panel-2);
+}
+.sheet-item.used {
+  opacity: 0.45;
+}
+.si-num {
+  width: 30px;
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--green);
+  text-align: center;
+}
+.si-pic {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0c1611;
+  border: 1px solid var(--stroke);
+}
+.si-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+.si-name {
+  flex: 1;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.si-tag {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background: var(--panel-3);
+  color: var(--dim);
+}
+.si-tag.ok {
+  background: var(--green);
+  color: #04220f;
 }
 
 /* ─────────────── runner (operador / celular) ─────────────── */

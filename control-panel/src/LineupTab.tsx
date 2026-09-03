@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import type { OverlayState } from '@aranas/shared';
 import { httpBase } from './serverAddr.js';
 
-const HTTP = httpBase();
-
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '4-2-2-2'];
 
 interface RPlayer {
@@ -23,6 +21,15 @@ interface RTeam {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** role do slot (GK/DEF/MEI/ATA) -> position do elenco (GK/DF/MF/FW) */
+const ROLE_POS: Record<string, string> = { GK: 'GK', DEF: 'DF', MEI: 'MF', ATA: 'FW' };
+const ROLE_LABEL: Record<string, string> = {
+  GK: 'goleiro',
+  DEF: 'defensor',
+  MEI: 'meio-campo',
+  ATA: 'atacante',
+};
 
 function slotPositions(formation: string) {
   const rows = formation
@@ -44,29 +51,127 @@ function slotPositions(formation: string) {
   return out;
 }
 
+/* ─────────── modal de escolha de jogador ─────────── */
+
+function PlayerPicker({
+  players,
+  http,
+  role,
+  usedNumbers,
+  currentNum,
+  onPick,
+  onClose,
+}: {
+  players: RPlayer[];
+  http: string;
+  role: string | null; // role do slot, ou null = banco
+  usedNumbers: Set<number>;
+  currentNum: number | null;
+  onPick: (num: number) => void;
+  onClose: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const wantPos = role ? ROLE_POS[role] : null;
+
+  const list = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return players
+      .filter((p) => !term || p.name.toLowerCase().includes(term) || String(p.number) === term)
+      .slice()
+      .sort((a, b) => {
+        // 1. jogadores da posição pedida primeiro
+        if (wantPos) {
+          const am = a.position === wantPos ? 0 : 1;
+          const bm = b.position === wantPos ? 0 : 1;
+          if (am !== bm) return am - bm;
+        }
+        // 2. livres antes dos já escalados
+        const au = usedNumbers.has(a.number) && a.number !== currentNum ? 1 : 0;
+        const bu = usedNumbers.has(b.number) && b.number !== currentNum ? 1 : 0;
+        if (au !== bu) return au - bu;
+        // 3. por número
+        return a.number - b.number;
+      });
+  }, [players, q, wantPos, usedNumbers, currentNum]);
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <strong>{role ? `Escolher ${ROLE_LABEL[role]}` : 'Adicionar ao banco'}</strong>
+          <button onClick={onClose}>✕</button>
+        </div>
+        <input
+          className="sheet-search"
+          placeholder="buscar por nome ou número"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoCapitalize="off"
+          autoCorrect="off"
+        />
+        <div className="sheet-list">
+          {list.map((p) => {
+            const used = usedNumbers.has(p.number) && p.number !== currentNum;
+            const match = !!wantPos && p.position === wantPos;
+            return (
+              <button
+                key={p.number}
+                className={`sheet-item${used ? ' used' : ''}`}
+                onClick={() => onPick(p.number)}
+              >
+                <span className="si-num">{p.number}</span>
+                <span className="si-pic">
+                  {p.photo ? <img src={`${http}${p.photo}`} alt="" loading="lazy" /> : null}
+                </span>
+                <span className="si-name">{p.name}</span>
+                <span className={`si-tag${match ? ' ok' : ''}`}>{used ? 'escalado' : p.position}</span>
+              </button>
+            );
+          })}
+          {list.length === 0 && (
+            <div className="muted" style={{ padding: 24, textAlign: 'center' }}>
+              {players.length ? 'nada encontrado' : 'esse time não tem elenco cadastrado'}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────── aba Escalação ─────────── */
+
 export function LineupTab({ state }: { state: OverlayState }) {
+  const HTTP = httpBase();
   const [rosters, setRosters] = useState<RTeam[]>([]);
   const [teamSlug, setTeamSlug] = useState('aranas');
   const [formation, setFormation] = useState('4-2-3-1');
   const [starters, setStarters] = useState<(number | null)[]>(Array(11).fill(null));
   const [reserves, setReserves] = useState<number[]>([]);
   const [coach, setCoach] = useState('');
-  const [activeSlot, setActiveSlot] = useState<number | null>(null);
-  const [search, setSearch] = useState('');
+  const [picker, setPicker] = useState<{ slot: number | null } | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetch(`${HTTP}/api/rosters`)
       .then((r) => r.json())
-      .then((d) => setRosters(d.teams ?? []))
-      .catch(() => setMsg('não consegui carregar os elencos (servidor no ar?)'));
+      .then((d) => {
+        const teams: RTeam[] = d.teams ?? [];
+        setRosters(teams);
+        // se o time atual não tem elenco, pula pro primeiro que tiver
+        if (!teams.find((t) => t.slug === teamSlug && t.players.length)) {
+          const withRoster = teams.find((t) => t.players.length);
+          if (withRoster) setTeamSlug(withRoster.slug);
+        }
+      })
+      .catch(() => setMsg('não consegui carregar os elencos — o PC está com o servidor ligado?'));
+    // eslint-disable-next-line
   }, []);
 
   const team = useMemo(() => rosters.find((t) => t.slug === teamSlug), [rosters, teamSlug]);
   const slots = useMemo(() => slotPositions(formation), [formation]);
 
-  // reajusta o array de titulares ao trocar de formação
   useEffect(() => {
     setStarters((prev) => {
       const next = Array(slots.length).fill(null) as (number | null)[];
@@ -79,24 +184,23 @@ export function LineupTab({ state }: { state: OverlayState }) {
     ...starters.filter((n): n is number => n != null),
     ...reserves,
   ]);
-
   const playerByNum = (num: number) => team?.players.find((p) => p.number === num);
 
-  function assign(num: number) {
-    if (activeSlot != null) {
+  function pick(num: number) {
+    if (!picker) return;
+    if (picker.slot != null) {
+      const slot = picker.slot;
       setStarters((s) => {
         const next = [...s];
-        // se o jogador já está em outro slot, tira de lá
         const at = next.indexOf(num);
         if (at >= 0) next[at] = null;
-        next[activeSlot] = num;
+        next[slot] = num;
         return next;
       });
       setReserves((r) => r.filter((n) => n !== num));
-      const nextEmpty = starters.findIndex((v, i) => v == null && i !== activeSlot);
-      setActiveSlot(nextEmpty >= 0 ? nextEmpty : null);
+      setPicker(null);
     } else {
-      // sem slot ativo -> vai pro banco
+      // banco — mantém aberto pra adicionar vários
       setReserves((r) => (r.includes(num) ? r : [...r, num]));
     }
   }
@@ -107,18 +211,24 @@ export function LineupTab({ state }: { state: OverlayState }) {
 
   function autoFill() {
     if (!team) return;
-    const gks = team.players.filter((p) => p.position === 'GK').map((p) => p.number);
-    const dfs = team.players.filter((p) => p.position === 'DF').map((p) => p.number);
-    const mfs = team.players.filter((p) => p.position === 'MF').map((p) => p.number);
-    const fws = team.players.filter((p) => p.position === 'FW').map((p) => p.number);
-    const pool = { GK: [...gks], DEF: [...dfs], MEI: [...mfs], ATA: [...fws] };
-    const rest = team.players.map((p) => p.number).filter((n) => !usedNumbers.has(n));
+    const byPos = (pos: string) =>
+      team.players.filter((p) => p.position === pos).map((p) => p.number);
+    const pool: Record<string, number[]> = {
+      GK: byPos('GK'),
+      DEF: byPos('DF'),
+      MEI: byPos('MF'),
+      ATA: byPos('FW'),
+    };
+    const seen = new Set<number>();
+    const rest = team.players.map((p) => p.number);
     const take = (role: string) => {
-      const arr = (pool as any)[role] as number[];
+      const arr = pool[role] ?? [];
       let n = arr.shift();
-      while (n != null && usedNumbers.has(n)) n = arr.shift();
-      if (n == null) n = rest.shift();
-      if (n != null) usedNumbers.add(n);
+      while (n != null && seen.has(n)) n = arr.shift();
+      if (n == null) {
+        n = rest.find((x) => !seen.has(x));
+      }
+      if (n != null) seen.add(n);
       return n ?? null;
     };
     setStarters(slots.map((s) => take(s.role)));
@@ -138,13 +248,7 @@ export function LineupTab({ state }: { state: OverlayState }) {
       await fetch(`${HTTP}/api/lineup`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          team: teamSlug,
-          formation,
-          coach: coach || undefined,
-          starters: filled,
-          reserves,
-        }),
+        body: JSON.stringify({ team: teamSlug, formation, coach: coach || undefined, starters: filled, reserves }),
       });
       if (show) {
         await fetch(`${HTTP}/api/lineup/visible`, {
@@ -179,22 +283,17 @@ export function LineupTab({ state }: { state: OverlayState }) {
   const onAir = state.lineupBoard?.visible;
   const curStep = state.lineupBoard?.step ?? 0;
   const totalSteps = 3 + (state.lineupBoard?.starters?.length ?? 0);
-  const filteredRoster = (team?.players ?? []).filter(
-    (p) =>
-      !search ||
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      String(p.number) === search,
-  );
+  const filledCount = starters.filter((n) => n != null).length;
 
   return (
     <div className="grid wide">
-      {/* barra de ação */}
       <section className="card">
         <h2>Montar escalação</h2>
         <div className="row">
-          <div style={{ flex: 1, minWidth: 180 }}>
+          <div style={{ flex: 1, minWidth: 160 }}>
             <label className="field">Time</label>
             <select value={teamSlug} onChange={(e) => setTeamSlug(e.target.value)}>
+              {rosters.length === 0 && <option>carregando…</option>}
               {rosters.map((t) => (
                 <option key={t.slug} value={t.slug}>
                   {t.name} {t.players.length ? `(${t.players.length})` : '— sem elenco'}
@@ -202,7 +301,7 @@ export function LineupTab({ state }: { state: OverlayState }) {
               ))}
             </select>
           </div>
-          <div style={{ width: 150 }}>
+          <div style={{ width: 130 }}>
             <label className="field">Formação</label>
             <select value={formation} onChange={(e) => setFormation(e.target.value)}>
               {FORMATIONS.map((f) => (
@@ -212,7 +311,7 @@ export function LineupTab({ state }: { state: OverlayState }) {
               ))}
             </select>
           </div>
-          <div style={{ flex: 1, minWidth: 180 }}>
+          <div style={{ flex: 1, minWidth: 160 }}>
             <label className="field">Técnico</label>
             <input
               list="coaches"
@@ -227,6 +326,7 @@ export function LineupTab({ state }: { state: OverlayState }) {
             </datalist>
           </div>
         </div>
+
         <div className="row">
           <button className="ghost" onClick={autoFill} disabled={!team?.players.length}>
             ⚡ preencher automático
@@ -238,18 +338,19 @@ export function LineupTab({ state }: { state: OverlayState }) {
               setReserves([]);
             }}
           >
-            limpar tudo
+            limpar
           </button>
           <div style={{ flex: 1 }} />
+          <span className="muted mono">{filledCount}/11</span>
           {onAir ? (
             <span className="badge-live">NO AR</span>
           ) : (
             <span className="pill">
-              <span className="dot off" />
-              fora do ar
+              <span className="dot off" /> fora do ar
             </span>
           )}
         </div>
+
         <div className="row">
           <button className="primary big" onClick={() => send(false)} disabled={busy}>
             enviar dados
@@ -260,7 +361,7 @@ export function LineupTab({ state }: { state: OverlayState }) {
             </button>
           ) : (
             <button className="good big" onClick={() => send(true)} disabled={busy}>
-              ▶ colocar no ar (passo 1)
+              ▶ colocar no ar
             </button>
           )}
           {msg && <span className="muted">{msg}</span>}
@@ -270,126 +371,92 @@ export function LineupTab({ state }: { state: OverlayState }) {
           <span className="muted" style={{ flex: 1 }}>
             passo do slide: <b className="mono">{curStep}/{totalSteps}</b>
           </span>
-          <button onClick={() => stepOp('prev')} disabled={curStep <= 0}>◀ voltar</button>
+          <button onClick={() => stepOp('prev')} disabled={curStep <= 0}>
+            ◀ voltar
+          </button>
           <button className="primary" onClick={() => stepOp('next')} disabled={curStep >= totalSteps}>
             próximo ▶
           </button>
           <button onClick={() => stepOp('end')}>revelar tudo</button>
         </div>
-        <p className="hint" style={{ marginTop: 6 }}>
-          Quem só "roda a animação" no celular: abre <b>?role=operator</b> — só o botão PRÓXIMO.
-        </p>
       </section>
 
-      <div className="lb-cols">
-        {/* campinho */}
-        <section className="card">
-          <h2>Titulares — clique num lugar, depois num jogador</h2>
-          <div className="pitch">
-            {slots.map((s, i) => {
-              const num = starters[i];
-              const p = num != null ? playerByNum(num) : undefined;
-              return (
-                <div
-                  key={i}
-                  className={`pslot slot ${num != null ? 'filled' : ''} ${activeSlot === i ? 'active' : ''}`}
-                  style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%` }}
-                  onClick={() => setActiveSlot(activeSlot === i ? null : i)}
-                >
-                  <div className="pslot-chip">
-                    {p?.photo ? <img src={`${HTTP}${p.photo}`} alt="" /> : num ?? s.role}
+      <section className="card">
+        <h2>Titulares — toque num lugar</h2>
+        <div className="pitch">
+          {slots.map((s, i) => {
+            const num = starters[i];
+            const p = num != null ? playerByNum(num) : undefined;
+            return (
+              <div
+                key={i}
+                className={`pslot slot ${num != null ? 'filled' : ''}`}
+                style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%` }}
+                onClick={() => setPicker({ slot: i })}
+              >
+                <div className="pslot-chip">
+                  {p?.photo ? <img src={`${HTTP}${p.photo}`} alt="" /> : (num ?? s.role)}
+                </div>
+                {p ? (
+                  <div className="pslot-name">
+                    {num} {p.short}
                   </div>
-                  {p ? (
-                    <div className="pslot-name">
-                      {num} {p.short}
-                    </div>
-                  ) : (
-                    <div className="pslot-pos">{s.role}</div>
-                  )}
-                  {num != null && (
-                    <span
-                      className="chip-x"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearSlot(i);
-                      }}
-                      style={{ fontSize: 10, color: 'var(--faint)', cursor: 'pointer' }}
-                    >
-                      remover
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div style={{ marginTop: 14 }}>
-            <label className="field">Reservas ({reserves.length})</label>
-            <div className="chips">
-              {reserves.map((num) => {
-                const p = playerByNum(num);
-                return (
-                  <span key={num} className="chip">
-                    {num} {p?.short ?? ''}
-                    <span className="x" onClick={() => setReserves((r) => r.filter((n) => n !== num))}>
-                      ✕
-                    </span>
+                ) : (
+                  <div className="pslot-pos">{s.role}</div>
+                )}
+                {num != null && (
+                  <span
+                    className="chip-x"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      clearSlot(i);
+                    }}
+                  >
+                    remover
                   </span>
-                );
-              })}
-              {reserves.length === 0 && <span className="muted">nenhum</span>}
-            </div>
-          </div>
-        </section>
-
-        {/* elenco */}
-        <section className="card">
-          <h2>
-            Elenco {team ? `— ${team.name}` : ''}
-            {activeSlot != null && (
-              <span style={{ color: 'var(--blue)', fontWeight: 700 }}>
-                {' '}
-                → preenchendo {slots[activeSlot]?.role}
-              </span>
-            )}
-          </h2>
-          <div className="row">
-            <input
-              type="text"
-              placeholder="buscar por nome ou número"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="roster">
-            {filteredRoster.map((p) => {
-              const used = usedNumbers.has(p.number);
-              return (
-                <div
-                  key={p.number}
-                  className={`roster-item ${used ? 'used' : ''}`}
-                  onClick={() => assign(p.number)}
-                >
-                  <span className="num">{p.number}</span>
-                  <span className="pic">
-                    <img src={`${HTTP}${p.photo}`} alt="" loading="lazy" />
-                  </span>
-                  <span className="nm">{p.name}</span>
-                  <span className="tag">{used ? 'escalado' : p.position}</span>
-                </div>
-              );
-            })}
-            {filteredRoster.length === 0 && (
-              <div style={{ padding: 20 }} className="muted">
-                {team?.players.length ? 'nada encontrado' : 'esse time não tem elenco cadastrado'}
+                )}
               </div>
-            )}
+            );
+          })}
+        </div>
+
+        <div style={{ marginTop: 14 }}>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <label className="field" style={{ margin: 0, flex: 1 }}>
+              Reservas ({reserves.length})
+            </label>
+            <button className="ghost" onClick={() => setPicker({ slot: null })} disabled={!team?.players.length}>
+              ＋ adicionar reserva
+            </button>
           </div>
-          <p className="hint" style={{ marginTop: 10 }}>
-            Sem lugar selecionado, o clique manda o jogador pro <b>banco</b>.
-          </p>
-        </section>
-      </div>
+          <div className="chips">
+            {reserves.map((num) => {
+              const p = playerByNum(num);
+              return (
+                <span key={num} className="chip">
+                  {num} {p?.short ?? ''}
+                  <span className="x" onClick={() => setReserves((r) => r.filter((n) => n !== num))}>
+                    ✕
+                  </span>
+                </span>
+              );
+            })}
+            {reserves.length === 0 && <span className="muted">nenhum</span>}
+          </div>
+        </div>
+      </section>
+
+      {picker && (
+        <PlayerPicker
+          players={team?.players ?? []}
+          http={HTTP}
+          role={picker.slot != null ? slots[picker.slot]?.role ?? null : null}
+          usedNumbers={usedNumbers}
+          currentNum={picker.slot != null ? starters[picker.slot] : null}
+          onPick={pick}
+          onClose={() => setPicker(null)}
+        />
+      )}
     </div>
   );
 }
