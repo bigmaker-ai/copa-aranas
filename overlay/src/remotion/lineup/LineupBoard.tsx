@@ -22,7 +22,7 @@ export type LineupBoardProps = {
   coachPhoto?: string;
   starters: LineupSlot[];
   reserves: LineupSlot[];
-  /** passo do slide: 1 campo+cabeçalho · 2 +técnico · 3 +reservas · 4+i revela titular i */
+  /** passo do slide: 1 = campo + cabeçalho + técnico + reservas · 2+i revela titular i */
   step: number;
 };
 
@@ -404,11 +404,11 @@ export const LineupBoard: React.FC<LineupBoardProps> = (props) => {
       <FieldGraphic shown={step >= 1} />
 
       {starters.map((p, i) => (
-        <PlayerCard key={`${i}-${p.number}`} slot={slots[i]} player={p} shown={step >= 4 + i} />
+        <PlayerCard key={`${i}-${p.number}`} slot={slots[i]} player={p} shown={step >= 2 + i} />
       ))}
 
       <Header props={props} shown={step >= 1} />
-      <SideColumn props={props} coachShown={step >= 2} reservesShown={step >= 3} />
+      <SideColumn props={props} coachShown={step >= 1} reservesShown={step >= 1} />
     </AbsoluteFill>
   );
 };

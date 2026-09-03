@@ -80,12 +80,25 @@ app.get('/api/rosters', (_req, res) => res.json({ ok: true, teams: listRosters()
 /** Endpoint pro agente de WhatsApp / painel: define a escalação em tela cheia. */
 app.post('/api/lineup', (req, res) => {
   try {
-    const board = buildLineupBoard(req.body ?? {});
-    broadcastState(store.patch({ lineupBoard: board } as any));
+    const side = req.body?.side === 'away' ? 'away' : 'home';
+    const board = { ...buildLineupBoard(req.body ?? {}), side, visible: false, step: 1 };
+    // guarda no slot do lado E deixa ativa
+    broadcastState(
+      store.patch({ lineupBoard: board, lineupStore: { [side]: board } } as any),
+    );
     res.json({ ok: true, board });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: String(err?.message ?? err) });
   }
+});
+
+/** Troca qual escalação (casa/visitante) está ativa no overlay. */
+app.post('/api/lineup/side', (req, res) => {
+  const side = req.body?.side === 'away' ? 'away' : 'home';
+  const stored = (store.get() as any).lineupStore?.[side];
+  if (!stored) return res.status(404).json({ ok: false, error: `sem escalação de "${side}"` });
+  broadcastState(store.patch({ lineupBoard: { ...stored, step: 0, visible: false } } as any));
+  res.json({ ok: true, side });
 });
 
 /** Mostra / esconde o gráfico de escalação (animado no overlay). */
@@ -101,7 +114,7 @@ app.post('/api/lineup/visible', (req, res) => {
 /** Operador "roda a animação": avança/volta o passo do slide. */
 app.post('/api/lineup/step', (req, res) => {
   const b = store.get().lineupBoard;
-  const total = 3 + Math.max(b.starters.length, 0);
+  const total = 1 + Math.max(b.starters.length, 0);
   const body = req.body ?? {};
   let step = b.step;
   if (body.op === 'next') step = b.step + 1;
@@ -112,6 +125,25 @@ app.post('/api/lineup/step', (req, res) => {
   step = Math.max(0, Math.min(total, step));
   broadcastState(store.patch({ lineupBoard: { step, visible: step > 0 } as any }));
   res.json({ ok: true, step, total });
+});
+
+/* ─────────────────────── ARBITRAGEM ─────────────────────── */
+
+app.post('/api/referee', (req, res) => {
+  const b = req.body ?? {};
+  const ref = {
+    main: String(b.main ?? ''),
+    assistant1: String(b.assistant1 ?? ''),
+    assistant2: String(b.assistant2 ?? ''),
+    fourth: String(b.fourth ?? ''),
+  };
+  broadcastState(store.patch({ referee: ref } as any));
+  res.json({ ok: true, referee: ref });
+});
+
+app.post('/api/referee/visible', (req, res) => {
+  broadcastState(store.patch({ referee: { visible: !!req.body?.visible } } as any));
+  res.json({ ok: true });
 });
 
 /* ─── upload de logo de time (base64) → grava em overlay/public/logos/uploads ─── */

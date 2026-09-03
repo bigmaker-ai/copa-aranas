@@ -105,10 +105,12 @@ export interface LineupBoard {
   visible: boolean;
   /**
    * Passo do "slide" que o operador avança:
-   *  0 = nada · 1 = campo+cabeçalho · 2 = +técnico · 3 = +reservas ·
-   *  4..(3+N) = revela o titular 1..N (na ordem do array `starters`)
+   *  0 = nada · 1 = campo + cabeçalho + técnico + reservas ·
+   *  2..(1+N) = revela o titular 1..N (na ordem do array `starters`)
    */
   step: number;
+  /** de qual lado essa escalação é (casa/visitante) */
+  side?: Side;
   teamSlug: string;
   teamName: string;
   teamCity: string;
@@ -121,6 +123,17 @@ export interface LineupBoard {
   starters: LineupSlot[];
   /** reservas exibidos na coluna (até ~7) */
   reserves: LineupSlot[];
+}
+
+/** Arbitragem exibida em tela cheia (rota ?view=referee). */
+export interface Referee {
+  visible: boolean;
+  /** árbitro principal */
+  main: string;
+  assistant1: string;
+  assistant2: string;
+  /** 4º árbitro (opcional) */
+  fourth: string;
 }
 
 /** Uma logo de patrocinador disponível para o rodízio no centro do placar. */
@@ -181,8 +194,12 @@ export interface OverlayState {
   score: Record<Side, number>;
   clock: ClockState;
   lineups: Record<Side, Lineup>;
-  /** gráfico de escalação em tela cheia (independente do placar) */
+  /** gráfico de escalação em tela cheia (independente do placar) — a que está ATIVA */
   lineupBoard: LineupBoard;
+  /** escalações prontas das duas equipes; `lineupBoard` é uma cópia da ativa */
+  lineupStore?: Partial<Record<Side, LineupBoard>>;
+  /** arbitragem em tela cheia */
+  referee?: Referee;
   visibility: Visibility;
   lowerThird: LowerThird;
 }

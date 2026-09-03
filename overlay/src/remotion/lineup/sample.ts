@@ -12,7 +12,7 @@ export const sampleLineupBoard: LineupBoardProps = {
   teamCity: 'CAPELINHA-MG',
   teamLogoUrl: '/logos/aranas.png',
   formation: '4-2-3-1',
-  step: 14, // tudo revelado (p/ o Studio / render de teste)
+  step: 12, // tudo revelado (p/ o Studio / render de teste)
   coachName: 'ALLEF HÉRICLES',
   coachPhoto: '/coaches/aranas/allef-hericles-costa-paulo.png',
   starters: [

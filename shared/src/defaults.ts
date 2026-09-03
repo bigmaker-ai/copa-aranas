@@ -57,6 +57,7 @@ export function createInitialState(now: number = Date.now()): OverlayState {
     lineupBoard: {
       visible: false,
       step: 0,
+      side: 'home',
       teamSlug: '',
       teamName: '',
       teamCity: '',
@@ -67,6 +68,8 @@ export function createInitialState(now: number = Date.now()): OverlayState {
       starters: [],
       reserves: [],
     },
+    lineupStore: {},
+    referee: { visible: false, main: '', assistant1: '', assistant2: '', fourth: '' },
     visibility: {
       scoreboard: false,
       clock: false,

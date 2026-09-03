@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { OverlayState } from '@aranas/shared';
+import type { OverlayState, Side } from '@aranas/shared';
 import { httpBase } from './serverAddr.js';
 import { cachedUrls, prefetch } from './photoCache.js';
 
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '4-2-2-2'];
+const BENCH_MAX = 12;
 
 /* ─── persistência local (funciona offline / app fechado) ─── */
-const DRAFT_KEY = 'aranas.lineupDraft.v1';
+const DRAFT_KEY = 'aranas.lineupDraft.v2'; // por lado: `${DRAFT_KEY}.${side}`
+const SIDE_KEY = 'aranas.lineupSide';
 const ROSTER_KEY = 'aranas.rosters.v1';
 
 function loadJson<T>(k: string): T | null {
@@ -31,6 +33,7 @@ interface Draft {
   starters: (number | null)[];
   reserves: number[];
   coach: string;
+  autoBench?: boolean;
   /** payload que ainda não foi confirmado pelo servidor (offline / falha de rede) */
   pending?: { body: unknown; show: boolean } | null;
 }
@@ -172,10 +175,13 @@ function PlayerPicker({
 
 /* ─────────── aba Escalação ─────────── */
 
+const initialSide: Side = loadJson<Side>(SIDE_KEY) === 'away' ? 'away' : 'home';
+
 export function LineupTab({ state, connected }: { state: OverlayState; connected: boolean }) {
   const HTTP = httpBase();
-  const draft0 = useRef(loadJson<Draft>(DRAFT_KEY)).current;
+  const draft0 = useRef(loadJson<Draft>(`${DRAFT_KEY}.${initialSide}`)).current;
   const [rosters, setRosters] = useState<RTeam[]>(() => loadJson<RTeam[]>(ROSTER_KEY) ?? []);
+  const [side, setSideRaw] = useState<Side>(initialSide);
   const [teamSlug, setTeamSlug] = useState(draft0?.teamSlug ?? 'aranas');
   const [formation, setFormation] = useState(draft0?.formation ?? '4-2-3-1');
   const [starters, setStarters] = useState<(number | null)[]>(
@@ -183,15 +189,34 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
   );
   const [reserves, setReserves] = useState<number[]>(draft0?.reserves ?? []);
   const [coach, setCoach] = useState(draft0?.coach ?? '');
+  const [autoBench, setAutoBench] = useState(draft0?.autoBench ?? true);
   const [pending, setPending] = useState<Draft['pending']>(draft0?.pending ?? null);
   const [picker, setPicker] = useState<{ slot: number | null } | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // salva o rascunho local a cada mudança (sobrevive a fechar o app / ficar offline)
+  const draftNow = (): Draft => ({ teamSlug, formation, starters, reserves, coach, autoBench, pending });
+
+  // salva o rascunho local do lado atual a cada mudança
   useEffect(() => {
-    saveJson(DRAFT_KEY, { teamSlug, formation, starters, reserves, coach, pending } as Draft);
-  }, [teamSlug, formation, starters, reserves, coach, pending]);
+    saveJson(`${DRAFT_KEY}.${side}`, draftNow());
+  }, [side, teamSlug, formation, starters, reserves, coach, autoBench, pending]); // eslint-disable-line
+
+  function switchSide(s: Side) {
+    if (s === side) return;
+    saveJson(`${DRAFT_KEY}.${side}`, draftNow());
+    saveJson(SIDE_KEY, s);
+    const d = loadJson<Draft>(`${DRAFT_KEY}.${s}`);
+    setTeamSlug(d?.teamSlug ?? (s === 'away' ? 'aston-villa' : 'aranas'));
+    setFormation(d?.formation ?? '4-2-3-1');
+    setStarters(d?.starters ?? Array(11).fill(null));
+    setReserves(d?.reserves ?? []);
+    setCoach(d?.coach ?? '');
+    setAutoBench(d?.autoBench ?? true);
+    setPending(d?.pending ?? null);
+    setMsg('');
+    setSideRaw(s);
+  }
 
   useEffect(() => {
     fetch(`${HTTP}/api/rosters`)
@@ -249,10 +274,18 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
     });
   }, [formation]); // eslint-disable-line
 
-  const usedNumbers = new Set<number>([
-    ...starters.filter((n): n is number => n != null),
-    ...reserves,
-  ]);
+  const startersSet = new Set(starters.filter((n): n is number => n != null));
+  // banco automático = todo mundo do elenco que não é titular
+  const autoBenchNumbers = useMemo(
+    () =>
+      (team?.players ?? [])
+        .filter((p) => !startersSet.has(p.number))
+        .map((p) => p.number)
+        .slice(0, BENCH_MAX),
+    [team, starters], // eslint-disable-line
+  );
+  const benchNumbers = autoBench ? autoBenchNumbers : reserves;
+  const usedNumbers = new Set<number>([...startersSet, ...benchNumbers]);
   const playerByNum = (num: number) => team?.players.find((p) => p.number === num);
 
   function pick(num: number) {
@@ -333,7 +366,14 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
       setMsg(`faltam ${11 - filled.length} titulares`);
       return;
     }
-    const body = { team: teamSlug, formation, coach: coach || undefined, starters: filled, reserves };
+    const body = {
+      team: teamSlug,
+      side,
+      formation,
+      coach: coach || undefined,
+      starters: filled,
+      reserves: benchNumbers,
+    };
     setBusy(true);
     setMsg('');
     const ok = await flush(body, show);
@@ -381,13 +421,22 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
 
   const onAir = state.lineupBoard?.visible;
   const curStep = state.lineupBoard?.step ?? 0;
-  const totalSteps = 3 + (state.lineupBoard?.starters?.length ?? 0);
+  const totalSteps = 1 + (state.lineupBoard?.starters?.length ?? 0);
   const filledCount = starters.filter((n) => n != null).length;
 
   return (
     <div className="grid wide">
       <section className="card">
         <h2>Montar escalação</h2>
+
+        <div className="side-toggle">
+          <button className={side === 'home' ? 'active' : ''} onClick={() => switchSide('home')}>
+            🏠 {state.teams.home.shortName || 'CASA'}
+          </button>
+          <button className={side === 'away' ? 'active' : ''} onClick={() => switchSide('away')}>
+            ✈️ {state.teams.away.shortName || 'VISITANTE'}
+          </button>
+        </div>
 
         {!connected && (
           <div className="offline-note">
@@ -543,28 +592,49 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         <div style={{ marginTop: 14 }}>
           <div className="row" style={{ alignItems: 'center' }}>
             <label className="field" style={{ margin: 0, flex: 1 }}>
-              Reservas ({reserves.length})
+              Reservas ({benchNumbers.length})
             </label>
-            <button className="ghost" onClick={() => setPicker({ slot: null })} disabled={!team?.players.length}>
-              ＋ adicionar reserva
-            </button>
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={autoBench}
+                onChange={(e) => {
+                  if (!e.target.checked) setReserves(autoBenchNumbers);
+                  setAutoBench(e.target.checked);
+                }}
+              />
+              banco = resto do elenco
+            </label>
+            {!autoBench && (
+              <button
+                className="ghost"
+                onClick={() => setPicker({ slot: null })}
+                disabled={!team?.players.length}
+              >
+                ＋ jogador
+              </button>
+            )}
           </div>
           <div className="chips">
-            {reserves.map((num) => {
+            {benchNumbers.map((num) => {
               const p = playerByNum(num);
               return (
                 <span key={num} className="chip">
                   {num} {p?.short ?? ''}
-                  <span className="x" onClick={() => setReserves((r) => r.filter((n) => n !== num))}>
-                    ✕
-                  </span>
+                  {!autoBench && (
+                    <span className="x" onClick={() => setReserves((r) => r.filter((n) => n !== num))}>
+                      ✕
+                    </span>
+                  )}
                 </span>
               );
             })}
-            {reserves.length === 0 && <span className="muted">nenhum</span>}
+            {benchNumbers.length === 0 && <span className="muted">nenhum</span>}
           </div>
         </div>
       </section>
+
+      <RefereeCard state={state} http={HTTP} />
 
       {picker && (
         <PlayerPicker
@@ -578,5 +648,78 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         />
       )}
     </div>
+  );
+}
+
+/* ─────────── arbitragem ─────────── */
+
+function RefereeCard({ state, http }: { state: OverlayState; http: string }) {
+  const r = state.referee ?? { visible: false, main: '', assistant1: '', assistant2: '', fourth: '' };
+  const [f, setF] = useState({
+    main: r.main,
+    assistant1: r.assistant1,
+    assistant2: r.assistant2,
+    fourth: r.fourth,
+  });
+  const [msg, setMsg] = useState('');
+
+  const post = (path: string, body: unknown) =>
+    fetch(`${http}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+
+  return (
+    <section className="card">
+      <h2>Arbitragem</h2>
+      {(
+        [
+          ['main', 'Árbitro'],
+          ['assistant1', 'Assistente 1'],
+          ['assistant2', 'Assistente 2'],
+          ['fourth', '4º árbitro'],
+        ] as const
+      ).map(([k, label]) => (
+        <div className="row" key={k}>
+          <label className="field" style={{ margin: 0, width: 110 }}>
+            {label}
+          </label>
+          <input
+            value={f[k]}
+            onChange={(e) => setF({ ...f, [k]: e.target.value })}
+            placeholder="nome"
+          />
+        </div>
+      ))}
+      <div className="row">
+        <button
+          className="primary"
+          onClick={async () => {
+            await post('/api/referee', f);
+            setMsg('salvo ✓');
+            setTimeout(() => setMsg(''), 1500);
+          }}
+        >
+          salvar
+        </button>
+        {r.visible ? (
+          <button className="bad" onClick={() => post('/api/referee/visible', { visible: false })}>
+            tirar do ar
+          </button>
+        ) : (
+          <button
+            className="good"
+            onClick={async () => {
+              await post('/api/referee', f);
+              await post('/api/referee/visible', { visible: true });
+            }}
+          >
+            ▶ colocar no ar
+          </button>
+        )}
+        {msg && <span className="muted">{msg}</span>}
+      </div>
+    </section>
   );
 }

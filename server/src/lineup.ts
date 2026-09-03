@@ -73,6 +73,8 @@ function shortCoach(full: string): string {
 
 export interface LineupRequest {
   team: string;
+  /** casa/visitante — em qual slot guardar */
+  side?: 'home' | 'away';
   formation?: string;
   coach?: string;
   /** números na ordem da formação (GK, defesa→ataque) OU objetos {number,name} */

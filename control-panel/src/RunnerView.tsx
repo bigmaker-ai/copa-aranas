@@ -2,11 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useControlSocket } from './useControlSocket.js';
 import { clearBase, httpBase, isNative, overlayBase } from './serverAddr.js';
 
-type PreviewView = 'lineup' | 'score' | 'all';
+type PreviewView = 'lineup' | 'score' | 'referee' | 'all';
 const VIEW_QS: Record<PreviewView, string> = {
   lineup: '?view=lineup',
   score: '',
+  referee: '?view=referee',
   all: '?view=all',
+};
+const VIEW_LABEL: Record<PreviewView, string> = {
+  lineup: 'escalação',
+  score: 'placar',
+  referee: 'arbitragem',
+  all: 'tudo',
 };
 
 async function stepOp(op: 'next' | 'prev' | 'reset' | 'end') {
@@ -14,6 +21,14 @@ async function stepOp(op: 'next' | 'prev' | 'reset' | 'end') {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ op }),
+  }).catch(() => {});
+}
+
+async function lineupSide(side: 'home' | 'away') {
+  await fetch(`${httpBase()}/api/lineup/side`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ side }),
   }).catch(() => {});
 }
 
@@ -63,10 +78,12 @@ function LivePreview({
   step,
   total,
   done,
+  activeSide,
 }: {
   step: number;
   total: number;
   done: boolean;
+  activeSide: 'home' | 'away';
 }) {
   const [on, setOn] = useState(true);
   const [view, setView] = useState<PreviewView>('lineup');
@@ -75,11 +92,23 @@ function LivePreview({
 
   const tabs = (
     <div className="preview-tabs">
-      {(['lineup', 'score', 'all'] as PreviewView[]).map((v) => (
+      {(['lineup', 'score', 'referee', 'all'] as PreviewView[]).map((v) => (
         <button key={v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
-          {v === 'lineup' ? 'escalação' : v === 'score' ? 'placar' : 'tudo'}
+          {VIEW_LABEL[v]}
         </button>
       ))}
+    </div>
+  );
+
+  // seletor casa/visitante (só faz sentido quando a prévia é de escalação)
+  const sideSel = (view === 'lineup' || view === 'all') && (
+    <div className="preview-tabs">
+      <button className={activeSide === 'home' ? 'active' : ''} onClick={() => lineupSide('home')}>
+        casa
+      </button>
+      <button className={activeSide === 'away' ? 'active' : ''} onClick={() => lineupSide('away')}>
+        visitante
+      </button>
     </div>
   );
 
@@ -88,6 +117,7 @@ function LivePreview({
       <div className={`pv-full${rot ? ' rot' : ''}`}>
         <div className="pv-full-top">
           {tabs}
+          {sideSel}
           <button onClick={() => setRot((v) => !v)}>⟳ girar</button>
           <button onClick={() => setFull(false)}>✕ fechar</button>
         </div>
@@ -127,6 +157,7 @@ function LivePreview({
           </button>
         </div>
       </div>
+      {on && sideSel && <div className="preview-head" style={{ paddingTop: 0 }}>{sideSel}</div>}
       {on && (
         <div className="preview-stage" onClick={() => setFull(true)}>
           <OverlayFrame view={view} rotate={false} fit={false} />
@@ -139,10 +170,8 @@ function LivePreview({
 /** o que o passo N revela */
 function stepLabel(step: number, starters: { number: number; name: string }[]): string {
   if (step <= 0) return 'nada no ar';
-  if (step === 1) return 'campo + cabeçalho';
-  if (step === 2) return '+ técnico';
-  if (step === 3) return '+ reservas';
-  const p = starters[step - 4];
+  if (step === 1) return 'campo + técnico + reservas';
+  const p = starters[step - 2];
   return p ? `+ ${p.number} ${p.name}` : 'completo';
 }
 
@@ -150,9 +179,10 @@ function stepLabel(step: number, starters: { number: number; name: string }[]): 
 export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const { state, connected, api } = useControlSocket();
   const b = state.lineupBoard;
-  const total = 3 + (b?.starters?.length ?? 0);
+  const total = 1 + (b?.starters?.length ?? 0);
   const step = b?.step ?? 0;
   const done = step >= total && total > 0;
+  const activeSide: 'home' | 'away' = b?.side === 'away' ? 'away' : 'home';
 
   return (
     <div className="runner">
@@ -171,7 +201,7 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
         )}
       </header>
 
-      <LivePreview step={step} total={total} done={done} />
+      <LivePreview step={step} total={total} done={done} activeSide={activeSide} />
 
       <div className="stepbox">
         <div className="count">
