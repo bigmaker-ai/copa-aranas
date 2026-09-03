@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import OBSWebSocket from 'obs-websocket-js';
 
 /**
@@ -26,16 +27,25 @@ const LIVE_SCENE = process.env.OBS_LIVE_SCENE ?? '';
 
 const obs = new OBSWebSocket();
 let connected = false;
+let connecting: Promise<void> | null = null;
 let lastError = '';
 let lastLiveScene = '';
 let lastSavedPath = '';
 
 async function ensure(): Promise<void> {
   if (connected) return;
-  await obs.connect(URL, PASSWORD || undefined);
-  connected = true;
-  lastError = '';
-  console.log('[obs] conectado em', URL);
+  if (connecting) return connecting;
+  connecting = (async () => {
+    try {
+      await obs.connect(URL, PASSWORD || undefined);
+      connected = true;
+      lastError = '';
+      console.log('[obs] conectado em', URL);
+    } finally {
+      connecting = null;
+    }
+  })();
+  return connecting;
 }
 
 obs.on('ConnectionClosed', () => {
