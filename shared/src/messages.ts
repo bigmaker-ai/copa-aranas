@@ -41,7 +41,9 @@ export type Cue =
   | { name: 'goal'; team: Side; player?: string; assist?: string }
   | { name: 'card'; team: Side; player?: string; card: 'yellow' | 'red' }
   | { name: 'sub'; team: Side; playerIn: string; playerOut: string }
-  | { name: 'replayWipe' };
+  | { name: 'replayWipe' }
+  | { name: 'replay:enter' } // entra no replay: wipe + liga o selo de canto
+  | { name: 'replay:exit' }; // volta ao vivo: wipe + desliga o selo
 
 export type CueName = Cue['name'];
 

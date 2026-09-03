@@ -2,6 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react';
 import { PERIOD_SHORT, displayMs, formatClock, type Side } from '@aranas/shared';
 import { PlayerLayer } from './PlayerLayer.js';
 import { GoalLayer } from './GoalLayer.js';
+import { ReplayLayer } from './ReplayLayer.js';
 import { useOverlaySocket } from './useOverlaySocket.js';
 import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
@@ -117,6 +118,7 @@ export function OverlayApp() {
       />
 
       <GoalLayer event={lastCue} state={state} />
+      <ReplayLayer event={lastCue} state={state} />
 
       {!connected && <div className="conn-badge">overlay desconectado — tentando reconectar…</div>}
     </LayerBoundary>

@@ -246,6 +246,17 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
           </button>
         </div>
         <div className="runner-row">
+          {state.replay?.active ? (
+            <button className="bad" onClick={() => api.cue({ name: 'replay:exit' })}>
+              ◀ VOLTAR AO VIVO
+            </button>
+          ) : (
+            <button className="primary" onClick={() => api.cue({ name: 'replay:enter' })}>
+              ⧉ REPLAY
+            </button>
+          )}
+        </div>
+        <div className="runner-row">
           <button className="good" onClick={() => api.score('home', { delta: 1 })}>
             + {state.teams.home.shortName}
           </button>

@@ -57,6 +57,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <ClockCard state={state} api={api} />
           <CuesCard state={state} api={api} />
           <GoalCard state={state} api={api} />
+          <ReplayCard state={state} api={api} />
           <LowerThirdCard state={state} api={api} />
         </div>
       )}
@@ -694,6 +695,34 @@ function GoalCard({ state, api }: { state: State; api: Api }) {
           +1 no placar
         </button>
       </div>
+    </section>
+  );
+}
+
+/* ───────────────────────── Replay ───────────────────────── */
+
+function ReplayCard({ state, api }: { state: State; api: Api }) {
+  const active = !!state.replay?.active;
+  return (
+    <section className="card">
+      <h2>Replay</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Toca o wipe de replay e liga o selo "REPLAY" no canto. Aperte de novo pra voltar ao vivo.
+      </p>
+      <div className="row">
+        {active ? (
+          <button className="bad big" onClick={() => api.cue({ name: 'replay:exit' })}>
+            ◀ VOLTAR AO VIVO
+          </button>
+        ) : (
+          <button className="primary big" onClick={() => api.cue({ name: 'replay:enter' })}>
+            ⧉ ENTRAR NO REPLAY
+          </button>
+        )}
+      </div>
+      <p className="hint" style={{ marginTop: 6 }}>
+        {active ? 'selo REPLAY no ar' : 'ao vivo'}
+      </p>
     </section>
   );
 }

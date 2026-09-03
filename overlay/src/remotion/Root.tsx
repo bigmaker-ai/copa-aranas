@@ -4,6 +4,7 @@ import { Scoreboard } from './Scoreboard.js';
 import { GameClock, CLOCK_IN, CLOCK_OUT } from './GameClock.js';
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './Lineup.js';
 import { GoalStinger, GOAL_DURATION } from './GoalStinger.js';
+import { ReplaySting, REPLAY_STING_DURATION } from './ReplaySting.js';
 import { LowerThird, LOWER_IN, LOWER_OUT } from './LowerThird.js';
 import { LineupBoard, LINEUPBOARD_IN, LINEUPBOARD_OUT } from './lineup/LineupBoard.js';
 import { sampleLineupBoard } from './lineup/sample.js';
@@ -105,6 +106,16 @@ export const RemotionRoot: React.FC = () => {
           player: '9 - Cauê',
           assist: '10 - Juninho',
         }}
+      />
+
+      <Composition
+        id="ReplaySting"
+        component={ReplaySting}
+        durationInFrames={REPLAY_STING_DURATION}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={{}}
       />
 
       <Composition

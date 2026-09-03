@@ -276,6 +276,8 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
         lowerThird: { title: cue.title, subtitle: cue.subtitle },
       });
     case 'lowerThird:hide': return store.patch({ visibility: { lowerThird: false } });
+    case 'replay:enter': return store.patch({ replay: { active: true } } as any);
+    case 'replay:exit': return store.patch({ replay: { active: false } } as any);
     default: return null;
   }
 }

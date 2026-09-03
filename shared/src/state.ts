@@ -125,6 +125,13 @@ export interface LineupBoard {
   reserves: LineupSlot[];
 }
 
+/** Estado do replay: selo de canto persistente enquanto o replay está no ar. */
+export interface Replay {
+  active: boolean;
+  /** texto do selo (ex: "REPLAY", "MELHOR MOMENTO") */
+  label: string;
+}
+
 /** Arbitragem exibida em tela cheia (rota ?view=referee). */
 export interface Referee {
   visible: boolean;
@@ -200,6 +207,8 @@ export interface OverlayState {
   lineupStore?: Partial<Record<Side, LineupBoard>>;
   /** arbitragem em tela cheia */
   referee?: Referee;
+  /** replay em andamento (selo de canto) */
+  replay?: Replay;
   visibility: Visibility;
   lowerThird: LowerThird;
 }
