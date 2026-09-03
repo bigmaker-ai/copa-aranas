@@ -14,7 +14,7 @@ const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
 type Tab = 'jogo' | 'escalacao' | 'ajustes';
 
-export default function App() {
+export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const { state, connected, clients, sheets, api } = useControlSocket();
   const [tab, setTab] = useState<Tab>('jogo');
 
@@ -31,6 +31,11 @@ export default function App() {
             {connected ? 'conectado' : 'sem servidor'}
           </span>
           <span className="pill">{clients.overlay} overlay(s)</span>
+          {onSwitchMode && (
+            <button className="mode-switch" onClick={onSwitchMode}>
+              ▶ modo operador
+            </button>
+          )}
         </div>
       </header>
 

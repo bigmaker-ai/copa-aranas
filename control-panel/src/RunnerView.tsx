@@ -2,39 +2,71 @@ import { useEffect, useRef, useState } from 'react';
 import { useControlSocket } from './useControlSocket.js';
 import { clearBase, httpBase, isNative, overlayBase } from './serverAddr.js';
 
-/** prévia ao vivo: espelha o que está no OBS (placar + escalação), escalado p/ o celular */
+type PreviewView = 'lineup' | 'score' | 'all';
+const VIEW_QS: Record<PreviewView, string> = {
+  lineup: '?view=lineup',
+  score: '',
+  all: '?view=all',
+};
+
+/** prévia ao vivo: espelha o que está no OBS, escalado p/ o celular */
 function LivePreview() {
   const [on, setOn] = useState(true);
+  const [view, setView] = useState<PreviewView>('lineup');
+  const [full, setFull] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.2);
 
   useEffect(() => {
     if (!on) return;
-    const el = boxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setScale(el.clientWidth / 1920));
-    ro.observe(el);
-    setScale(el.clientWidth / 1920);
-    return () => ro.disconnect();
-  }, [on]);
+    const measure = () => {
+      const el = boxRef.current;
+      if (el && el.clientWidth) setScale(el.clientWidth / 1920);
+    };
+    const ro = new ResizeObserver(measure);
+    if (boxRef.current) ro.observe(boxRef.current);
+    measure();
+    const t = setTimeout(measure, 200);
+    return () => {
+      ro.disconnect();
+      clearTimeout(t);
+    };
+  }, [on, full, view]);
+
+  const src = `${overlayBase()}/${VIEW_QS[view]}`;
+
+  const frame = (
+    <div className={`preview-stage${full ? ' full' : ''}`} ref={boxRef} onClick={() => setFull((v) => !v)}>
+      <iframe
+        key={view}
+        className="preview-frame"
+        style={{ transform: `scale(${scale})` }}
+        src={src}
+        title="prévia"
+      />
+      <span className="preview-zoom">{full ? '✕ fechar' : '⤢ ampliar'}</span>
+    </div>
+  );
 
   return (
     <div className="preview">
       <div className="preview-head">
-        <span>prévia ao vivo · o que está no OBS</span>
-        <button onClick={() => setOn((v) => !v)}>{on ? 'ocultar' : 'mostrar'}</button>
-      </div>
-      {on && (
-        <div className="preview-stage" ref={boxRef}>
-          <iframe
-            className="preview-frame"
-            style={{ transform: `scale(${scale})` }}
-            src={`${overlayBase()}/?view=all`}
-            title="prévia"
-            loading="lazy"
-          />
+        <div className="preview-tabs">
+          {(['lineup', 'score', 'all'] as PreviewView[]).map((v) => (
+            <button
+              key={v}
+              className={view === v ? 'active' : ''}
+              onClick={() => setView(v)}
+            >
+              {v === 'lineup' ? 'escalação' : v === 'score' ? 'placar' : 'tudo'}
+            </button>
+          ))}
         </div>
-      )}
+        <button className="preview-toggle" onClick={() => setOn((v) => !v)}>
+          {on ? 'ocultar' : 'mostrar'}
+        </button>
+      </div>
+      {on && (full ? <div className="preview-fullwrap">{frame}</div> : frame)}
     </div>
   );
 }
@@ -57,8 +89,8 @@ function stepLabel(step: number, starters: { number: number; name: string }[]): 
   return p ? `+ ${p.number} ${p.name}` : 'completo';
 }
 
-/** ?role=operator — só avança o "slide" da escalação. Feito pra celular. */
-export function RunnerView() {
+/** modo operador — avança o "slide" da escalação + controles rápidos de placar. Pra celular. */
+export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const { state, connected, api } = useControlSocket();
   const b = state.lineupBoard;
   const total = 3 + (b?.starters?.length ?? 0);
@@ -73,7 +105,13 @@ export function RunnerView() {
           {connected ? 'ligado' : 'sem servidor'}
         </span>
         <strong>{b?.teamName || 'Escalação'}</strong>
-        <span className="pill">{b?.formation || '—'}</span>
+        {onSwitchMode ? (
+          <button className="mode-switch" onClick={onSwitchMode}>
+            ✎ editor
+          </button>
+        ) : (
+          <span className="pill">{b?.formation || '—'}</span>
+        )}
       </header>
 
       <LivePreview />

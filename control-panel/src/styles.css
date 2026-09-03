@@ -576,6 +576,18 @@ label.field {
   font-size: 16px;
 }
 
+/* trocar operador <-> editor */
+.mode-switch {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  background: var(--blue);
+  border: 0;
+  color: #fff;
+  white-space: nowrap;
+}
+
 /* prévia ao vivo */
 .preview {
   border: 1px solid var(--stroke);
@@ -587,15 +599,29 @@ label.field {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  color: var(--dim);
-  text-transform: uppercase;
+  gap: 8px;
+  padding: 8px 10px;
 }
-.preview-head button {
-  padding: 4px 10px;
+.preview-tabs {
+  display: flex;
+  gap: 4px;
+}
+.preview-tabs button {
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  color: var(--dim);
+}
+.preview-tabs button.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: #04220f;
+}
+.preview-toggle {
+  padding: 5px 10px;
   font-size: 12px;
   background: var(--panel-2);
   border: 1px solid var(--stroke);
@@ -607,8 +633,8 @@ label.field {
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 50% 0%, #10361f 0%, #071a0e 60%, #04120a 100%);
+  cursor: pointer;
+  background: radial-gradient(120% 90% at 50% 0%, #10361f 0%, #071a0e 60%, #04120a 100%);
 }
 .preview-frame {
   position: absolute;
@@ -619,6 +645,32 @@ label.field {
   border: 0;
   transform-origin: top left;
   pointer-events: none;
+}
+.preview-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  pointer-events: none;
+}
+/* ampliado: cobre a tela toda */
+.preview-fullwrap {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: #05070a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-stage.full {
+  width: 100vw;
+  aspect-ratio: 16 / 9;
 }
 .runner .stepbox {
   background: linear-gradient(180deg, var(--panel), #121821);
