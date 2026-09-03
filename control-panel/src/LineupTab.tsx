@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OverlayState } from '@aranas/shared';
 import { httpBase } from './serverAddr.js';
+import { cachedUrls, prefetch } from './photoCache.js';
 
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '4-2-2-2'];
 
@@ -85,7 +86,7 @@ function slotPositions(formation: string) {
 
 function PlayerPicker({
   players,
-  http,
+  photoSrc,
   role,
   usedNumbers,
   currentNum,
@@ -93,7 +94,7 @@ function PlayerPicker({
   onClose,
 }: {
   players: RPlayer[];
-  http: string;
+  photoSrc: (path: string) => string;
   role: string | null; // role do slot, ou null = banco
   usedNumbers: Set<number>;
   currentNum: number | null;
@@ -151,7 +152,7 @@ function PlayerPicker({
               >
                 <span className="si-num">{p.number}</span>
                 <span className="si-pic">
-                  {p.photo ? <img src={`${http}${p.photo}`} alt="" loading="lazy" /> : null}
+                  {p.photo ? <img src={photoSrc(p.photo)} alt="" loading="lazy" /> : null}
                 </span>
                 <span className="si-name">{p.name}</span>
                 <span className={`si-tag${match ? ' ok' : ''}`}>{used ? 'escalado' : p.position}</span>
@@ -213,6 +214,32 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
 
   const team = useMemo(() => rosters.find((t) => t.slug === teamSlug), [rosters, teamSlug]);
   const slots = useMemo(() => slotPositions(formation), [formation]);
+
+  // fotos: usa o cache local (funciona offline); baixa o que falta quando online
+  const [photoMap, setPhotoMap] = useState<Record<string, string>>({});
+  const [dl, setDl] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => {
+    if (!team) return;
+    const paths = [
+      ...team.players.map((p) => p.photo),
+      ...team.coaches.map((c) => c.photo),
+    ].filter(Boolean);
+    let alive = true;
+    cachedUrls(paths).then((m) => alive && setPhotoMap((prev) => ({ ...prev, ...m })));
+    if (connected) {
+      prefetch(paths, HTTP, (done, total) => alive && setDl(total ? { done, total } : null))
+        .then(() => cachedUrls(paths))
+        .then((m) => {
+          if (!alive) return;
+          setPhotoMap((prev) => ({ ...prev, ...m }));
+          setDl(null);
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [team, connected]); // eslint-disable-line
+  const psrc = (path: string) => photoMap[path] || (path ? `${HTTP}${path}` : '');
 
   useEffect(() => {
     setStarters((prev) => {
@@ -376,6 +403,11 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
             </button>
           </div>
         )}
+        {dl && (
+          <div className="offline-note pending">
+            ⬇️ baixando fotos pra usar offline… {dl.done}/{dl.total}
+          </div>
+        )}
 
         <div className="row">
           <div style={{ flex: 1, minWidth: 160 }}>
@@ -483,7 +515,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
                 onClick={() => setPicker({ slot: i })}
               >
                 <div className="pslot-chip">
-                  {p?.photo ? <img src={`${HTTP}${p.photo}`} alt="" /> : (num ?? s.role)}
+                  {p?.photo ? <img src={psrc(p.photo)} alt="" /> : (num ?? s.role)}
                 </div>
                 {p ? (
                   <div className="pslot-name">
@@ -537,7 +569,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
       {picker && (
         <PlayerPicker
           players={team?.players ?? []}
-          http={HTTP}
+          photoSrc={psrc}
           role={picker.slot != null ? slots[picker.slot]?.role ?? null : null}
           usedNumbers={usedNumbers}
           currentNum={picker.slot != null ? starters[picker.slot] : null}

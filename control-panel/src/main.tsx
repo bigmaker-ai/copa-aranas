@@ -10,17 +10,16 @@ type Mode = 'operator' | 'editor';
 const MODE_KEY = 'aranas.mode';
 
 function initialMode(): Mode {
-  const saved = (() => {
-    try {
-      return localStorage.getItem(MODE_KEY) as Mode | null;
-    } catch {
-      return null;
-    }
-  })();
-  if (saved === 'operator' || saved === 'editor') return saved;
+  // ?role= na URL sempre manda (link direto no navegador)
   const roleParam = new URLSearchParams(location.search).get('role');
-  if (roleParam === 'editor') return 'editor';
-  if (roleParam === 'operator') return 'operator';
+  if (roleParam === 'editor' || roleParam === 'operator') return roleParam;
+  // senão: o último modo escolhido no menu, ou o padrão
+  try {
+    const saved = localStorage.getItem(MODE_KEY);
+    if (saved === 'operator' || saved === 'editor') return saved;
+  } catch {
+    /* ignore */
+  }
   return isNative ? 'operator' : 'editor';
 }
 
