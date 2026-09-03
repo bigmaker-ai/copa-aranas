@@ -703,25 +703,71 @@ function GoalCard({ state, api }: { state: State; api: Api }) {
 
 function ReplayCard({ state, api }: { state: State; api: Api }) {
   const active = !!state.replay?.active;
+  const [obs, setObs] = useState<{ connected: boolean; error?: string } | null>(null);
+  const [msg, setMsg] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const load = () =>
+      fetch(`${api.httpBase}/api/obs/status`)
+        .then((r) => r.json())
+        .then((d) => setObs({ connected: !!d.connected, error: d.error }))
+        .catch(() => setObs({ connected: false }));
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [api.httpBase]);
+
+  const run = async (path: string, okMsg: string) => {
+    setMsg('…');
+    try {
+      const r = await fetch(`${api.httpBase}${path}`, { method: 'POST' }).then((x) => x.json());
+      setMsg(r.ok ? okMsg : r.error || 'falhou');
+      if (r.ok && path.endsWith('/save')) setSaved(true);
+      if (r.ok && path.endsWith('/live')) setSaved(false);
+    } catch {
+      setMsg('sem servidor');
+    }
+  };
+
   return (
     <section className="card">
-      <h2>Replay</h2>
+      <h2>Replay (OBS)</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Toca o wipe de replay e liga o selo "REPLAY" no canto. Aperte de novo pra voltar ao vivo.
+        Gol → <b>gravar replay</b> (salva os últimos segundos do OBS) → <b>replay no ar</b> (troca de
+        cena + wipe). Volta ao vivo sozinho quando o vídeo acaba.
       </p>
+
       <div className="row">
+        <span className="pill">
+          <span className={`dot ${obs?.connected ? 'on' : 'off'}`} />
+          {obs?.connected ? 'OBS conectado' : 'OBS não conectado'}
+        </span>
+        {obs && !obs.connected && obs.error && <span className="muted">{obs.error}</span>}
+      </div>
+
+      <div className="row">
+        <button className="primary big" onClick={() => run('/api/replay/save', 'replay gravado ✓')}>
+          ● GRAVAR REPLAY
+        </button>
         {active ? (
-          <button className="bad big" onClick={() => api.cue({ name: 'replay:exit' })}>
-            ◀ VOLTAR AO VIVO
+          <button className="bad big" onClick={() => run('/api/replay/live', 'ao vivo')}>
+            ◀ AO VIVO
           </button>
         ) : (
-          <button className="primary big" onClick={() => api.cue({ name: 'replay:enter' })}>
-            ⧉ ENTRAR NO REPLAY
+          <button
+            className={saved ? 'good big' : 'big'}
+            onClick={() => run('/api/replay/air', 'replay no ar')}
+          >
+            ▶ REPLAY NO AR
           </button>
         )}
+        {msg && <span className="muted">{msg}</span>}
       </div>
+
       <p className="hint" style={{ marginTop: 6 }}>
-        {active ? 'selo REPLAY no ar' : 'ao vivo'}
+        Precisa: OBS 28+ com WebSocket ligado, Replay Buffer ativo, e uma cena de replay. Config no{' '}
+        <b>server/.env</b> (ver MOBILE.md / DESIGN.md).
       </p>
     </section>
   );

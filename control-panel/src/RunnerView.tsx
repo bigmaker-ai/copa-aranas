@@ -32,6 +32,15 @@ async function lineupSide(side: 'home' | 'away') {
   }).catch(() => {});
 }
 
+async function replayPost(path: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const r = await fetch(`${httpBase()}${path}`, { method: 'POST' });
+    return await r.json();
+  } catch {
+    return { ok: false, error: 'sem conexão com o servidor' };
+  }
+}
+
 /** iframe do overlay escalado p/ caber numa caixa; opcionalmente girado 90° */
 function OverlayFrame({ view, rotate, fit }: { view: PreviewView; rotate: boolean; fit: boolean }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -167,6 +176,59 @@ function LivePreview({
   );
 }
 
+/** controles de replay (grava no OBS → coloca no ar → volta ao vivo) */
+function ReplayControls({ replayActive }: { replayActive: boolean }) {
+  const [obs, setObs] = useState<{ connected: boolean } | null>(null);
+  const [msg, setMsg] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const load = () =>
+      fetch(`${httpBase()}/api/obs/status`)
+        .then((r) => r.json())
+        .then((d) => setObs({ connected: !!d.connected }))
+        .catch(() => setObs({ connected: false }));
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, []);
+
+  const run = async (path: string, okMsg: string) => {
+    setMsg('…');
+    const r = await replayPost(path);
+    setMsg(r.ok ? okMsg : r.error || 'falhou');
+    if (r.ok && path === '/api/replay/save') setSaved(true);
+    if (r.ok && path === '/api/replay/live') setSaved(false);
+  };
+
+  return (
+    <>
+      <div className="runner-row">
+        <button className="primary" onClick={() => run('/api/replay/save', 'replay gravado ✓')}>
+          ● GRAVAR REPLAY
+        </button>
+      </div>
+      <div className="runner-row">
+        {replayActive ? (
+          <button className="bad" onClick={() => run('/api/replay/live', 'ao vivo')}>
+            ◀ AO VIVO
+          </button>
+        ) : (
+          <button
+            className={saved ? 'good' : ''}
+            onClick={() => run('/api/replay/air', 'replay no ar')}
+          >
+            ▶ REPLAY NO AR
+          </button>
+        )}
+      </div>
+      <p className="hint" style={{ textAlign: 'center', margin: 0 }}>
+        {obs && !obs.connected ? '⚠️ OBS não conectado' : msg}
+      </p>
+    </>
+  );
+}
+
 /** o que o passo N revela */
 function stepLabel(step: number, starters: { number: number; name: string }[]): string {
   if (step <= 0) return 'nada no ar';
@@ -245,17 +307,7 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
             {state.visibility.scoreboard ? 'esconder placar' : 'mostrar placar'}
           </button>
         </div>
-        <div className="runner-row">
-          {state.replay?.active ? (
-            <button className="bad" onClick={() => api.cue({ name: 'replay:exit' })}>
-              ◀ VOLTAR AO VIVO
-            </button>
-          ) : (
-            <button className="primary" onClick={() => api.cue({ name: 'replay:enter' })}>
-              ⧉ REPLAY
-            </button>
-          )}
-        </div>
+        <ReplayControls replayActive={!!state.replay?.active} />
         <div className="runner-row">
           <button className="good" onClick={() => api.score('home', { delta: 1 })}>
             + {state.teams.home.shortName}

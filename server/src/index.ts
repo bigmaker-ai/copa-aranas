@@ -18,6 +18,7 @@ import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
 import { buildLineupBoard, listRosters, loadRosters } from './lineup.js';
+import { airReplay, backToLive, obsStatus, saveReplay } from './obs.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -31,6 +32,7 @@ const sheetsConfig: SheetsConfig = {
 
 const store = new StateStore();
 const hub = new WsHub();
+let cueSeq = 0;
 const rotations = new Rotations(store, (state) => broadcastState(state));
 loadRosters();
 
@@ -144,6 +146,33 @@ app.post('/api/referee', (req, res) => {
 app.post('/api/referee/visible', (req, res) => {
   broadcastState(store.patch({ referee: { visible: !!req.body?.visible } } as any));
   res.json({ ok: true });
+});
+
+/* ─────────────────────── REPLAY (integração OBS) ─────────────────────── */
+
+app.get('/api/obs/status', (_req, res) => res.json({ ok: true, ...obsStatus() }));
+
+/** grava os últimos N segundos (Replay Buffer do OBS) num arquivo */
+app.post('/api/replay/save', async (_req, res) => {
+  res.json(await saveReplay());
+});
+
+/** coloca o último replay gravado no ar (troca de cena no OBS) + wipe/selo no overlay */
+app.post('/api/replay/air', async (_req, res) => {
+  const r = await airReplay();
+  if (r.ok) {
+    broadcastState(store.patch({ replay: { active: true } } as any));
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:enter' }, id: `c${++cueSeq}`, ts: Date.now() });
+  }
+  res.json(r);
+});
+
+/** volta pra cena ao vivo + apaga o selo */
+app.post('/api/replay/live', async (_req, res) => {
+  const r = await backToLive();
+  broadcastState(store.patch({ replay: { active: false } } as any));
+  hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+  res.json(r);
 });
 
 /* ─── upload de logo de time (base64) → grava em overlay/public/logos/uploads ─── */
@@ -281,8 +310,6 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
     default: return null;
   }
 }
-
-let cueSeq = 0;
 
 wss.on('connection', (socket) => {
   const client = hub.add(socket);
