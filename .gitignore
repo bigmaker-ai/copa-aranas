@@ -30,3 +30,5 @@ control-panel/ios/
 *.apk
 *.keystore
 *.jks
+# exceção: o keystore de DEBUG é público (senha padrão "android") e precisa ser fixo
+!control-panel/android/app/debug.keystore

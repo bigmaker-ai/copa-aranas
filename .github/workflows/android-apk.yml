@@ -13,6 +13,8 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +27,21 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Garantir keystore de debug fixo
+        run: |
+          KS=control-panel/android/app/debug.keystore
+          if [ ! -f "$KS" ]; then
+            echo "gerando keystore de debug..."
+            keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Copa Aranas Debug, O=Copa Aranas, C=BR"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add -f "$KS"
+            git commit -m "ci: keystore de debug fixo (assinatura consistente) [skip ci]"
+            git push
+          fi
 
       - name: Instalar dependências
         run: npm ci
