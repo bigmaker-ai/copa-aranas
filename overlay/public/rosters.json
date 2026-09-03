@@ -1,0 +1,548 @@
+{
+  "aranas": {
+    "slug": "aranas",
+    "name": "ARANÃS",
+    "players": [
+      {
+        "number": 1,
+        "name": "Lucas Emanoel Leite Romão",
+        "short": "ROMÃO",
+        "age": 28,
+        "position": "GK",
+        "photo": "/players/aranas/1.png"
+      },
+      {
+        "number": 2,
+        "name": "João Vítor Alves Santos",
+        "short": "SANTOS",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aranas/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Paulo Henrique Ferreira",
+        "short": "FERREIRA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aranas/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Alexsander Henrique Ribeiro Pascoal",
+        "short": "PASCOAL",
+        "age": 30,
+        "position": "DF",
+        "photo": "/players/aranas/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Elder Max Evangelista",
+        "short": "EVANGELISTA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/aranas/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Isaac Bryan Mendes De Freitas",
+        "short": "FREITAS",
+        "age": 29,
+        "position": "DF",
+        "photo": "/players/aranas/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Erick Leonardo Teixeira Da Silva",
+        "short": "SILVA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aranas/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Lucas Malta Dos Santos",
+        "short": "SANTOS",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aranas/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Paulo Henrique Ribeiro Da Silva",
+        "short": "SILVA",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/aranas/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Stanley Maicke Bernardino De Barros",
+        "short": "BARROS",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/aranas/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Adan Keven De Oliveira Siqueira Lourenço",
+        "short": "LOURENÇO",
+        "age": 25,
+        "position": "FW",
+        "photo": "/players/aranas/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Rodrigo Sousa Cordeiro",
+        "short": "CORDEIRO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/aranas/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Gisley Alves De Souza",
+        "short": "SOUZA",
+        "age": 27,
+        "position": "DF",
+        "photo": "/players/aranas/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Davi Junio Ribeiro Da Silva",
+        "short": "SILVA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aranas/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Luiz Henrique Lelis Da Fonseca",
+        "short": "FONSECA",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/aranas/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Kelvin Rodrigues Mansur Pereira",
+        "short": "PEREIRA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aranas/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Victor Rafael Vasconcelos Dias",
+        "short": "DIAS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aranas/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Paulo Henrique Soares Alves",
+        "short": "ALVES",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aranas/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Breno Silva Oliveira",
+        "short": "OLIVEIRA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/aranas/19.png"
+      },
+      {
+        "number": 20,
+        "name": "José Tadeu Martins Junior",
+        "short": "JUNIOR",
+        "age": 43,
+        "position": "MF",
+        "photo": "/players/aranas/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Kayque Rodrigues Xavier",
+        "short": "XAVIER",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aranas/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Samuel Araújo Guedes",
+        "short": "GUEDES",
+        "age": 19,
+        "position": "DF",
+        "photo": "/players/aranas/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Mancine Arthur Alves De Souza",
+        "short": "SOUZA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/aranas/23.png"
+      },
+      {
+        "number": 25,
+        "name": "Luiz Felipe Santos Azevedo",
+        "short": "AZEVEDO",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/aranas/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Ruan Vitor Ferreira Sena",
+        "short": "SENA",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/aranas/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Marcelo Martins Damasceno Gomes",
+        "short": "GOMES",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/aranas/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Gedson Felipe Da Silva Pantaleão",
+        "short": "PANTALEÃO",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/aranas/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Hyago Nunes De Oliveira",
+        "short": "OLIVEIRA",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/aranas/29.png"
+      },
+      {
+        "number": 30,
+        "name": "Guilherme Gabriel Ramos Luiz",
+        "short": "LUIZ",
+        "age": 23,
+        "position": "GK",
+        "photo": "/players/aranas/30.png"
+      },
+      {
+        "number": 31,
+        "name": "Pedro Henrique Rodrigues Azevedo",
+        "short": "AZEVEDO",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/aranas/31.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Allef Hericles Costa Paulo",
+        "short": "PAULO",
+        "photo": "/coaches/aranas/allef-hericles-costa-paulo.png"
+      },
+      {
+        "name": "Ednei Ferreira De Oliveira",
+        "short": "OLIVEIRA",
+        "photo": "/coaches/aranas/ednei-ferreira-de-oliveira.png"
+      },
+      {
+        "name": "Gleission Correia De Abreu",
+        "short": "ABREU",
+        "photo": "/coaches/aranas/gleission-correia-de-abreu.png"
+      },
+      {
+        "name": "Leandro Ferreira Carvalho",
+        "short": "CARVALHO",
+        "photo": "/coaches/aranas/leandro-ferreira-carvalho.png"
+      },
+      {
+        "name": "Marinilson Xavier Gomes",
+        "short": "GOMES",
+        "photo": "/coaches/aranas/marinilson-xavier-gomes.png"
+      }
+    ]
+  },
+  "aston-villa": {
+    "slug": "aston-villa",
+    "name": "ASTON VILLA",
+    "players": [
+      {
+        "number": 1,
+        "name": "Tiago Rodrigues da Silva",
+        "short": "SILVA",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/aston-villa/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Reinaldo Matias dosReis",
+        "short": "DOSREIS",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/aston-villa/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Welisson Braga Guedes",
+        "short": "GUEDES",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aston-villa/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Júnior Silva Ferreira Gonçalves",
+        "short": "GONÇALVES",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/aston-villa/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Gabriel Felipe de Oliveira Silva",
+        "short": "SILVA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/aston-villa/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Altair Almeida Gomes Silva",
+        "short": "SILVA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aston-villa/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Raí Lucas Padilha Figueiredo",
+        "short": "FIGUEIREDO",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/aston-villa/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Rafael Oliveira Carvalho",
+        "short": "CARVALHO",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aston-villa/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Claysson da Silva Costa",
+        "short": "COSTA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/aston-villa/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Ronaldo Salvino de Figueiredo Filho",
+        "short": "FILHO",
+        "age": 38,
+        "position": "MF",
+        "photo": "/players/aston-villa/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Eduardo Costa Braga",
+        "short": "BRAGA",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/aston-villa/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Devair daSilva Viegas",
+        "short": "VIEGAS",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aston-villa/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Daniel Rodrigues da Silva",
+        "short": "SILVA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aston-villa/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Mateus Aleixo Braga",
+        "short": "BRAGA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aston-villa/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Otávio Osvaldo Fernandes Vieira",
+        "short": "VIEIRA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/aston-villa/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Luiz Fernando da SilvaFerreira perpétuo",
+        "short": "PERPÉTUO",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aston-villa/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Edson Sousa e silva",
+        "short": "SILVA",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/aston-villa/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Gustavo Henrique de Godoi",
+        "short": "GODOI",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aston-villa/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Edmilson Junior Lopes de Oliveira",
+        "short": "OLIVEIRA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aston-villa/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Sávio Henrique Alves de Assis",
+        "short": "ASSIS",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/aston-villa/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Guilherme Henrique de Souza",
+        "short": "SOUZA",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/aston-villa/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Cleiton Da Paixão Xavier",
+        "short": "XAVIER",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/aston-villa/22.png"
+      },
+      {
+        "number": 27,
+        "name": "Adiel Sousa de Jesus",
+        "short": "JESUS",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aston-villa/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Adilson carvalho Xavier",
+        "short": "XAVIER",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/aston-villa/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Kaique Renan Silva Oliveira",
+        "short": "OLIVEIRA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aston-villa/29.png"
+      },
+      {
+        "number": 30,
+        "name": "João VitorAzevedo Dias",
+        "short": "DIAS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/aston-villa/30.png"
+      },
+      {
+        "number": 42,
+        "name": "Samuel Alves da Costa",
+        "short": "COSTA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/aston-villa/42.png"
+      },
+      {
+        "number": 43,
+        "name": "Cícero Coelho de carvalho",
+        "short": "CARVALHO",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aston-villa/43.png"
+      },
+      {
+        "number": 46,
+        "name": "Higgor Gonçalves de Souza",
+        "short": "SOUZA",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/aston-villa/46.png"
+      },
+      {
+        "number": 48,
+        "name": "Robson Ferreira da luz",
+        "short": "LUZ",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/aston-villa/48.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Daniel Valdir Santos",
+        "short": "SANTOS",
+        "photo": "/coaches/aston-villa/daniel-valdir-santos.png"
+      },
+      {
+        "name": "Matheus dos Santos Correia",
+        "short": "CORREIA",
+        "photo": "/coaches/aston-villa/matheus-dos-santos-correia.png"
+      },
+      {
+        "name": "Thiago José Gomes Silva",
+        "short": "SILVA",
+        "photo": "/coaches/aston-villa/thiago-jose-gomes-silva.png"
+      },
+      {
+        "name": "Vitor Júnio Costa",
+        "short": "COSTA",
+        "photo": "/coaches/aston-villa/vitor-junio-costa.png"
+      },
+      {
+        "name": "William Vilarino de Pinho",
+        "short": "PINHO",
+        "photo": "/coaches/aston-villa/william-vilarino-de-pinho.png"
+      }
+    ]
+  }
+}

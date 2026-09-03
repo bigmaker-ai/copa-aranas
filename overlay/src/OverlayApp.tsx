@@ -1,0 +1,124 @@
+import { Component, useEffect, useState, type ReactNode } from 'react';
+import { PERIOD_SHORT, displayMs, formatClock, type Side } from '@aranas/shared';
+import { PlayerLayer } from './PlayerLayer.js';
+import { GoalLayer } from './GoalLayer.js';
+import { useOverlaySocket } from './useOverlaySocket.js';
+import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
+import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
+import { LowerThird, LOWER_IN, LOWER_OUT } from './remotion/LowerThird.js';
+
+/**
+ * Se um render quebrar (ex: snapshot com formato antigo logo após um hot-reload),
+ * NÃO congela o overlay inteiro até dar F5. Quando `resetKey` muda (novo snapshot),
+ * o boundary limpa o erro e tenta renderizar de novo — sem remontar os <Player>.
+ */
+class LayerBoundary extends Component<
+  { children: ReactNode; resetKey: number },
+  { failed: boolean; seenKey: number }
+> {
+  state = { failed: false, seenKey: this.props.resetKey };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  static getDerivedStateFromProps(
+    props: { resetKey: number },
+    state: { failed: boolean; seenKey: number },
+  ) {
+    // chegou snapshot novo -> limpa o erro e tenta renderizar de novo
+    return props.resetKey !== state.seenKey ? { failed: false, seenKey: props.resetKey } : null;
+  }
+  componentDidCatch(err: unknown) {
+    console.error('[overlay] render falhou, tentando de novo no próximo snapshot:', err);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+export function OverlayApp() {
+  const { state, connected, lastCue } = useOverlaySocket();
+
+  // relógio de parede para o cronômetro (o Player fica pausado no hold)
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(i);
+  }, []);
+
+  // mantém o último time exibido na escalação durante a animação de saída
+  const [lineupSide, setLineupSide] = useState<Side>('home');
+  useEffect(() => {
+    if (state.visibility.lineup) setLineupSide(state.visibility.lineup);
+  }, [state.visibility.lineup]);
+
+  const { teams, clock } = state;
+  const vis = state.visibility;
+
+  return (
+    <LayerBoundary resetKey={state.rev}>
+      <PlayerLayer
+        component={Scoreboard}
+        visible={!!vis.scoreboard}
+        inFrames={SCOREBOARD_IN}
+        outFrames={SCOREBOARD_OUT}
+        inputProps={{
+          competition: state.competition,
+          season: state.season,
+          sponsorName: state.sponsorName,
+          sponsorLogo: state.sponsorLogoUrl,
+          homeName: teams.home.name,
+          awayName: teams.away.name,
+          homeCity: teams.home.city,
+          awayCity: teams.away.city,
+          homeColor: teams.home.color,
+          awayColor: teams.away.color,
+          homeScore: state.score.home,
+          awayScore: state.score.away,
+          homeLogo: teams.home.logoUrl,
+          awayLogo: teams.away.logoUrl,
+          homeLogoScale: teams.home.logoScale ?? 1,
+          awayLogoScale: teams.away.logoScale ?? 1,
+          time: formatClock(displayMs(clock, now)),
+          period: PERIOD_SHORT[clock.period],
+          stoppage: clock.stoppageMin,
+          showClock: !!vis.clock,
+          centerMode: vis.centerMode ?? 'score',
+          centerSponsorUrl: state.activeSponsor?.url ?? state.centerSponsorUrl,
+          centerSponsorTone: state.activeSponsor?.tone ?? 'none',
+          nameSwap: state.nameSwap?.enabled ?? false,
+          nameMode: vis.nameMode ?? 'name',
+          scale: state.scoreboardScale ?? 0.55,
+        }}
+      />
+
+      <PlayerLayer
+        component={Lineup}
+        visible={state.visibility.lineup !== null}
+        inFrames={LINEUP_IN}
+        outFrames={LINEUP_OUT}
+        extraHoldFrames={40}
+        inputProps={{
+          team: state.teams[lineupSide],
+          lineup: state.lineups[lineupSide],
+          side: lineupSide,
+        }}
+      />
+
+      <PlayerLayer
+        component={LowerThird}
+        visible={state.visibility.lowerThird}
+        inFrames={LOWER_IN}
+        outFrames={LOWER_OUT}
+        inputProps={{
+          title: state.lowerThird.title,
+          subtitle: state.lowerThird.subtitle,
+          accentColor: state.teams.home.color,
+        }}
+      />
+
+      <GoalLayer event={lastCue} state={state} />
+
+      {!connected && <div className="conn-badge">overlay desconectado — tentando reconectar…</div>}
+    </LayerBoundary>
+  );
+}

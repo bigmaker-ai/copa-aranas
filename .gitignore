@@ -1,0 +1,32 @@
+node_modules/
+dist/
+out/
+.env
+*.local
+
+# material de origem do cliente (pesado, fica só local) — fotos/planilhas cruas
+00 - Arquivos/
+
+# recortes gerados por scripts/build-rosters.mjs (regeneráveis a partir de "00 - Arquivos")
+overlay/public/players/
+overlay/public/coaches/
+server/credentials.json
+server/.google-*.json
+server/state.json
+.DS_Store
+Thumbs.db
+*.log
+.remotion/
+
+# Capacitor / Android — o projeto é versionado; só os builds ficam de fora
+control-panel/android/.gradle/
+control-panel/android/build/
+control-panel/android/app/build/
+control-panel/android/capacitor-cordova-android-plugins/build/
+control-panel/android/local.properties
+control-panel/android/app/src/main/assets/public/
+control-panel/android/app/src/main/assets/capacitor.config.json
+control-panel/ios/
+*.apk
+*.keystore
+*.jks

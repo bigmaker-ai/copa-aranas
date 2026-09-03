@@ -1,0 +1,125 @@
+import { Composition } from 'remotion';
+import { CANVAS } from '@aranas/shared';
+import { Scoreboard } from './Scoreboard.js';
+import { GameClock, CLOCK_IN, CLOCK_OUT } from './GameClock.js';
+import { Lineup, LINEUP_IN, LINEUP_OUT } from './Lineup.js';
+import { GoalStinger, GOAL_DURATION } from './GoalStinger.js';
+import { LowerThird, LOWER_IN, LOWER_OUT } from './LowerThird.js';
+import { LineupBoard, LINEUPBOARD_IN, LINEUPBOARD_OUT } from './lineup/LineupBoard.js';
+import { sampleLineupBoard } from './lineup/sample.js';
+import { sampleAway, sampleHome, sampleLineup } from './sample.js';
+
+const { fps, width, height } = CANVAS;
+
+const scoreboardSample = {
+  competition: 'COPA ARANÃS',
+  season: '2026',
+  sponsorName: 'aperam',
+  sponsorLogo: '/sponsors/aperam.png',
+  homeName: sampleHome.name,
+  awayName: sampleAway.name,
+  homeCity: sampleHome.city,
+  awayCity: sampleAway.city,
+  homeColor: sampleHome.color,
+  awayColor: sampleAway.color,
+  homeScore: 2,
+  awayScore: 1,
+  homeLogo: sampleHome.logoUrl,
+  awayLogo: sampleAway.logoUrl,
+  time: '23:41',
+  period: '1ºT',
+  stoppage: 3,
+  showClock: true,
+  centerMode: 'score' as const,
+  centerSponsorTone: 'dark' as const,
+  nameSwap: false,
+  nameMode: 'name' as const,
+  scale: 0.55,
+};
+
+export const RemotionRoot: React.FC = () => {
+  return (
+    <>
+      <Composition
+        id="Scoreboard"
+        component={Scoreboard}
+        durationInFrames={130}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={scoreboardSample}
+      />
+
+      <Composition
+        id="LineupBoard"
+        component={LineupBoard}
+        durationInFrames={180}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={sampleLineupBoard}
+      />
+
+      <Composition
+        id="GameClock"
+        component={GameClock}
+        durationInFrames={CLOCK_IN + CLOCK_OUT}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={{
+          clock: {
+            period: '2H' as const,
+            running: false,
+            baseMs: 8 * 60_000,
+            updatedAt: 0,
+            stoppageMin: 3,
+          },
+          now: 0,
+        }}
+      />
+
+      <Composition
+        id="Lineup"
+        component={Lineup}
+        durationInFrames={LINEUP_IN + LINEUP_OUT + 40}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={{
+          team: sampleHome,
+          lineup: sampleLineup,
+          side: 'home' as const,
+        }}
+      />
+
+      <Composition
+        id="GoalStinger"
+        component={GoalStinger}
+        durationInFrames={GOAL_DURATION}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={{
+          team: sampleHome,
+          player: '9 - Cauê',
+          assist: '10 - Juninho',
+        }}
+      />
+
+      <Composition
+        id="LowerThird"
+        component={LowerThird}
+        durationInFrames={LOWER_IN + LOWER_OUT}
+        fps={fps}
+        width={width}
+        height={height}
+        defaultProps={{
+          title: 'Estádio Municipal',
+          subtitle: 'Copa Aranãs — Semifinal',
+          accentColor: '#facc15',
+        }}
+      />
+    </>
+  );
+};

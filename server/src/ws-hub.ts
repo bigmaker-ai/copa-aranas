@@ -1,0 +1,45 @@
+import type { WebSocket } from 'ws';
+import type { OutboundMessage, Role } from '@aranas/shared';
+
+interface Client {
+  socket: WebSocket;
+  role: Role;
+  label?: string;
+}
+
+export class WsHub {
+  private clients = new Set<Client>();
+
+  add(socket: WebSocket): Client {
+    const client: Client = { socket, role: 'control' };
+    this.clients.add(client);
+    return client;
+  }
+
+  remove(client: Client): void {
+    this.clients.delete(client);
+  }
+
+  counts(): { overlay: number; control: number } {
+    let overlay = 0;
+    let control = 0;
+    for (const c of this.clients) c.role === 'overlay' ? overlay++ : control++;
+    return { overlay, control };
+  }
+
+  send(client: Client, msg: OutboundMessage): void {
+    if (client.socket.readyState === client.socket.OPEN) {
+      client.socket.send(JSON.stringify(msg));
+    }
+  }
+
+  broadcast(msg: OutboundMessage, filter?: (c: Client) => boolean): void {
+    const data = JSON.stringify(msg);
+    for (const c of this.clients) {
+      if (filter && !filter(c)) continue;
+      if (c.socket.readyState === c.socket.OPEN) c.socket.send(data);
+    }
+  }
+}
+
+export type { Client };

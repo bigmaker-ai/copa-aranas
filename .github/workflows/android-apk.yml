@@ -1,0 +1,52 @@
+name: App Android (operador)
+
+# Gera o .apk do app do operador. Baixe em: aba "Actions" → o run mais recente → "Artifacts".
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'control-panel/**'
+      - 'shared/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build do painel (control-panel)
+        run: npm run build --workspace @aranas/control-panel
+
+      - name: Sincronizar Capacitor
+        working-directory: control-panel
+        run: npx cap sync android
+
+      - name: Gerar APK de debug
+        working-directory: control-panel/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renomear APK
+        run: cp control-panel/android/app/build/outputs/apk/debug/app-debug.apk copa-aranas-operador.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copa-aranas-operador-apk
+          path: copa-aranas-operador.apk
+          if-no-files-found: error

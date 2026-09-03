@@ -1,0 +1,134 @@
+﻿[
+    {
+        "file":  "aranas-contabilidade-vertical-vermelha.png",
+        "name":  "Aranas Contabilidade",
+        "tone":  "dark",
+        "avg":  0.277
+    },
+    {
+        "file":  "atual-comunicacao-colorida.png",
+        "name":  "Atual Comunicacao",
+        "tone":  "dark",
+        "avg":  0.332
+    },
+    {
+        "file":  "biosolo-agronegocios-verde-e-marrom.png",
+        "name":  "BioSolo Agronegocios",
+        "tone":  "dark",
+        "avg":  0.379
+    },
+    {
+        "file":  "bkp-net-colorida.png",
+        "name":  "BKP Net",
+        "tone":  "light",
+        "avg":  0.826
+    },
+    {
+        "file":  "centro-educacional-crescer-horizontal.png",
+        "name":  "Centro Educacional Crescer",
+        "tone":  "light",
+        "avg":  0.579
+    },
+    {
+        "file":  "coc.png",
+        "name":  "COC.png",
+        "tone":  "light",
+        "avg":  0.786
+    },
+    {
+        "file":  "cordeiro-atacarejo-colorida.png",
+        "name":  "Cordeiro Atacarejo",
+        "tone":  "light",
+        "avg":  0.913
+    },
+    {
+        "file":  "dan-imports-dourada.png",
+        "name":  "DAN Imports",
+        "tone":  "light",
+        "avg":  0.749
+    },
+    {
+        "file":  "estruturas-rem-colorida.png",
+        "name":  "Estruturas REM",
+        "tone":  "dark",
+        "avg":  0.224
+    },
+    {
+        "file":  "fenix-seguranca-colorida.png",
+        "name":  "Fenix Seguranca",
+        "tone":  "dark",
+        "avg":  0.471
+    },
+    {
+        "file":  "garagem-sound-colorida.png",
+        "name":  "Garagem Sound",
+        "tone":  "light",
+        "avg":  0.552
+    },
+    {
+        "file":  "malharia-capelinha-colorida.png",
+        "name":  "Malharia Capelinha",
+        "tone":  "light",
+        "avg":  0.679
+    },
+    {
+        "file":  "minas-eventos-branca.png",
+        "name":  "Minas Eventos",
+        "tone":  "light",
+        "avg":  0.789
+    },
+    {
+        "file":  "otica-bicalho-vermelha.png",
+        "name":  "Otica Bicalho",
+        "tone":  "dark",
+        "avg":  0.365
+    },
+    {
+        "file":  "prefeitura-de-capelinha-horizontal-branca.png",
+        "name":  "Prefeitura de Capelinha",
+        "tone":  "light",
+        "avg":  0.994
+    },
+    {
+        "file":  "sao-geraldo-panificados-horizontal.png",
+        "name":  "Sao Geraldo Panificados",
+        "tone":  "dark",
+        "avg":  0.3
+    },
+    {
+        "file":  "secretaria-municipal-de-esportes-e-lazer-colorida.png",
+        "name":  "Secretaria Municipal de Esportes e Lazer",
+        "tone":  "light",
+        "avg":  0.604
+    },
+    {
+        "file":  "sicoob-credijequitinhonha-para-fundo-azul.png",
+        "name":  "Sicoob Credijequitinhonha",
+        "tone":  "light",
+        "avg":  0.802
+    },
+    {
+        "file":  "sorvetes-do-vale-vermelha.png",
+        "name":  "Sorvetes do Vale",
+        "tone":  "dark",
+        "avg":  0.299
+    },
+    {
+        "file":  "tia-te-salgados-colorida.png",
+        "name":  "Tia Te Salgados",
+        "tone":  "dark",
+        "avg":  0.415
+    },
+    {
+        "file":  "vale-ticket-laranja.png",
+        "name":  "Vale Ticket",
+        "tone":  "dark",
+        "avg":  0.549
+    },
+    {
+        "file":  "vosale-temperos-colorida.png",
+        "name":  "Vosale Temperos",
+        "tone":  "light",
+        "avg":  0.817
+    }
+]

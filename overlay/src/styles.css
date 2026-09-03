@@ -1,0 +1,61 @@
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Roboto+Condensed:wght@400;500;700&family=Rubik:wght@400;600;700;800;900&display=swap');
+
+/* pop sutil no dígito do placar quando muda (roda no motor do browser,
+   independente do estado play/pause do Remotion Player) */
+@keyframes digit-pop {
+  0% {
+    transform: translateY(-16%) scale(1.35);
+    opacity: 0;
+    filter: brightness(2.2);
+  }
+  55% {
+    transform: translateY(0) scale(1.08);
+    opacity: 1;
+    filter: brightness(1.4);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.digit-pop {
+  animation: digit-pop 360ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+}
+
+#root {
+  position: relative;
+}
+
+/* Cada camada de Player ocupa a tela toda e não captura cliques */
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Indicador de conexão (só aparece quando desconectado; nunca vai pro PGM se estiver conectado) */
+.conn-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  font: 12px/1 monospace;
+  color: #fff;
+  background: rgba(200, 30, 30, 0.85);
+  padding: 6px 10px;
+  border-radius: 6px;
+  pointer-events: none;
+}

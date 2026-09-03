@@ -1,0 +1,91 @@
+import type { OverlayState, Period, Side, StatePatch } from './state.js';
+
+/**
+ * PROTOCOLO WEBSOCKET
+ * -------------------------------------------------------------
+ * Um único socket em ws://localhost:PORT/ws.
+ * Toda mensagem é um JSON com o campo `type` (discriminante).
+ *
+ * Papéis:
+ *  - "overlay"  -> Browser Source do OBS. Só RECEBE (state:snapshot, cue).
+ *  - "control"  -> painel do operador. ENVIA patches/cues, RECEBE snapshots.
+ *
+ * DUAS naturezas de dado:
+ *  1. ESTADO (persistente): placar, nomes, relógio, visibilidade, escalação.
+ *     Fluxo: control -> {state:patch} -> server faz merge, rev++ -> broadcast {state:snapshot}.
+ *     O overlay renderiza a partir do snapshot (via inputProps do Player).
+ *  2. CUE (efêmero): "toque a vinheta de gol agora".
+ *     Fluxo: control -> {cue} -> server RELAY -> {cue} para todos os overlays.
+ *     O overlay reage controlando o playerRef (seekTo(0) + play()).
+ *     Cues que têm efeito persistente (mostrar/esconder placar) também
+ *     atualizam `visibility` no estado, para sobreviver a refresh do OBS.
+ */
+
+export type Role = 'overlay' | 'control';
+
+/* ───────────────────────── CUES (efêmeros) ───────────────────────── */
+
+export type Cue =
+  | { name: 'scoreboard:show' }
+  | { name: 'scoreboard:hide' }
+  | { name: 'clock:show' }
+  | { name: 'clock:hide' }
+  | { name: 'center:score' }
+  | { name: 'center:sponsor' }
+  | { name: 'sponsor:flash' } // força já uma aparição do rodízio de patrocínio
+  | { name: 'nameSwap:flash' } // força já a troca nome -> cidade
+  | { name: 'lineup:show'; team: Side }
+  | { name: 'lineup:hide' }
+  | { name: 'lowerThird:show'; title: string; subtitle?: string }
+  | { name: 'lowerThird:hide' }
+  | { name: 'goal'; team: Side; player?: string; assist?: string }
+  | { name: 'card'; team: Side; player?: string; card: 'yellow' | 'red' }
+  | { name: 'sub'; team: Side; playerIn: string; playerOut: string }
+  | { name: 'replayWipe' };
+
+export type CueName = Cue['name'];
+
+/* ─────────────────────── AÇÕES DO CRONÔMETRO ─────────────────────── */
+
+export type ClockAction =
+  | { action: 'start' }
+  | { action: 'pause' }
+  | { action: 'set'; ms: number } // decorrido da fase atual
+  | { action: 'period'; period: Period }
+  | { action: 'stoppage'; minutes: number };
+
+/* ─────────────── IMPORTAÇÃO DO GOOGLE SHEETS ─────────────── */
+
+export type ImportPart = 'config' | 'lineup:home' | 'lineup:away';
+
+export interface ImportSummary {
+  competition?: string;
+  home?: { name: string; players: number };
+  away?: { name: string; players: number };
+}
+
+/* ─────────────────── CLIENTE -> SERVIDOR ─────────────────── */
+
+export type InboundMessage =
+  | { type: 'hello'; role: Role; label?: string }
+  | { type: 'state:request' } // pede snapshot completo
+  | { type: 'state:patch'; patch: StatePatch }
+  | { type: 'score'; team: Side; delta?: number; value?: number } // atalho p/ placar
+  | { type: 'clock'; op: ClockAction }
+  | { type: 'cue'; cue: Cue }
+  | { type: 'sheets:import'; parts?: ImportPart[] };
+
+/* ─────────────────── SERVIDOR -> CLIENTE ─────────────────── */
+
+export type OutboundMessage =
+  | { type: 'state:snapshot'; state: OverlayState }
+  | { type: 'cue'; cue: Cue; id: string; ts: number } // ts = Date.now() do servidor
+  | { type: 'sheets:result'; ok: boolean; error?: string; summary?: ImportSummary }
+  | { type: 'clients'; overlay: number; control: number }
+  | { type: 'error'; message: string };
+
+/* ─────────────────────── helpers de tipo ─────────────────────── */
+
+export function isInbound(msg: unknown): msg is InboundMessage {
+  return !!msg && typeof msg === 'object' && typeof (msg as any).type === 'string';
+}

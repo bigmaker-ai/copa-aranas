@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Placar Copa Aranãs — mockup para ajuste</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Anton&family=Roboto+Condensed:wght@400;500;700&display=swap"
+  rel="stylesheet"
+/>
+
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   COMO USAR
+   - Abra este arquivo no Chrome (duplo clique).
+   - Ajuste SÓ os valores em :root abaixo e as regras marcadas com  /* ✎ */.
+   - A estrutura (divs/classes) é a MESMA do componente real — não precisa mexer.
+   - Quando estiver do jeito certo, me devolva este arquivo.
+   - É o ESTADO PARADO do placar (sem animação). A animação a gente trata depois.
+   - Modo patrocinador: troque  <div class="sb-root">  por  <div class="sb-root is-sponsor">
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ---------- CANVAS ---------- */
+  --canvas-w: 1920px;
+  --canvas-h: 1080px;
+
+  /* ---------- CORES ---------- */                                    /* ✎ */
+  --green:        #33E02A;   /* verde neon do contorno / acentos */
+  --green-glow:   #59ff4d;   /* verde mais claro do brilho */
+  --green-soft:   #1c7d17;   /* verde escuro (profundidade) */
+  --ink:          #ffffff;   /* texto principal (nomes, números) */
+  --ink-dim:      #bcc9be;   /* texto secundário (cidade) */
+  --panel-top:    #12190f;   /* topo do gradiente do painel preto */
+  --panel-mid:    #0a0f09;
+  --panel-bottom: #050805;   /* base do gradiente do painel preto */
+
+  /* ---------- BRILHO / CONTORNO ---------- */                        /* ✎ */
+  --stroke-width: 3px;                  /* espessura da linha verde */
+  --glow-blur-1:  6px;                  /* brilho interno */
+  --glow-blur-2:  18px;                 /* brilho externo (halo) */
+  --glow-color-2: rgba(51,224,42,.45);
+  --hatch-opacity: .04;                 /* textura diagonal no painel (0 = sem) */
+  --hatch-gap: 34px;                    /* espaçamento das listras */
+
+  /* ---------- BARRA PRINCIPAL ---------- */                          /* ✎ */
+  --bar-w: 1400px;      /* largura (na versão final cresce sozinho conforme o nome) */
+  --bar-h: 170px;       /* altura */
+  --bar-y: 232px;       /* distância do topo do canvas */
+  --bar-point: 46px;    /* profundidade do "bico" nas pontas */
+  --bar-bevel: 22px;    /* corte nas quinas de cima/baixo das pontas */
+
+  /* ---------- CABEÇALHO (COPA ARANÃS aperam 2026) ---------- */      /* ✎ */
+  --header-w: 980px;
+  --header-h: 98px;
+  --header-overlap: 40px;   /* quanto o cabeçalho entra por trás da barra */
+  --header-chamfer: 26px;   /* corte nas quinas de baixo */
+  --header-gap: 20px;       /* espaço entre "COPA ARANÃS" / "aperam" / "2026" */
+  --fs-competition: 46px;   /* tamanho "COPA ARANÃS" e "2026" */
+  --fs-sponsor: 34px;       /* tamanho "aperam" */
+
+  /* ---------- ABA DO RELÓGIO (23:41 | 1ºT) ---------- */             /* ✎ */
+  --clock-w: 520px;
+  --clock-h: 128px;
+  --clock-overlap: 14px;    /* quanto entra por trás da barra */
+  --clock-side: 52px;       /* recuo lateral na base (trapézio) */
+  --clock-chamfer: 28px;    /* corte nas quinas de baixo */
+  --clock-gap: 26px;
+  --fs-clock-time: 58px;    /* tamanho "23:41" */
+  --fs-clock-period: 50px;  /* tamanho "1ºT" */
+
+  /* ---------- ESCUDOS ---------- */                                  /* ✎ */
+  --crest-size: 236px;
+  --crest-offset: 16px;     /* distância do centro do escudo até a ponta da barra */
+  --crest-glow: rgba(51,224,42,.45);
+
+  /* ---------- NOMES DOS TIMES ---------- */                          /* ✎ */
+  --fs-name: 64px;          /* tamanho do nome do time */
+  --fs-city: 21px;          /* tamanho da cidade */
+  --city-tracking: 2.5px;   /* espaçamento entre letras da cidade */
+  --name-slot: 360px;       /* largura reservada pra cada nome (os 2 lados iguais) */
+  --crest-slot: 172px;      /* espaço reservado ao lado do escudo, dentro da barra */
+
+  /* ---------- PLACAR (números) ---------- */                         /* ✎ */
+  --fs-score: 128px;        /* tamanho dos números */
+  --score-slot: 330px;      /* largura fixa do centro (número ou logo patrocinador) */
+  --score-gap: 40px;        /* espaço número ↔ divisória */
+  --sep-h: 84px;            /* altura da divisória vertical entre os números */
+
+  /* ---------- FUNDO DA PÁGINA (só pra visualizar; não vai pro OBS) ---------- */
+  --page-bg: #1c1c1c;       /* troque por uma foto de campo se quiser testar contraste */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--page-bg);
+  /* pra testar sobre um gramado:
+     background: url("campo.jpg") center/cover; */
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-family: 'Roboto Condensed', system-ui, sans-serif;
+}
+
+/* escala o canvas 1920x1080 pra caber na janela */
+.stage {
+  width: var(--canvas-w);
+  height: var(--canvas-h);
+  position: relative;
+  transform: scale(min(calc(100vw / 1920), calc(100vh / 1080)));
+  transform-origin: center;
+  flex: none;
+}
+
+/* ═══════════════ PLACAR ═══════════════ */
+
+.sb-root { position: absolute; inset: 0; }
+
+/* ---- painel genérico (fundo preto + textura + contorno neon) ---- */
+.panel-wrap { position: absolute; }
+.panel-fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--panel-top) 0%,
+    var(--panel-mid) 50%,
+    var(--panel-bottom) 100%
+  );
+  /* clip-path é gerado pelo script no fim do arquivo */
+}
+.panel-hatch {
+  position: absolute;
+  inset: 0;
+  opacity: var(--hatch-opacity);
+  background: repeating-linear-gradient(
+    -24deg,
+    transparent 0 calc(var(--hatch-gap) - 2px),
+    #fff calc(var(--hatch-gap) - 2px) var(--hatch-gap)
+  );
+}
+.panel-stroke {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter:
+    drop-shadow(0 0 var(--glow-blur-1) var(--green))
+    drop-shadow(0 0 var(--glow-blur-2) var(--glow-color-2));
+}
+.panel-stroke polygon {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: var(--stroke-width);
+  stroke-linejoin: round;
+}
+.panel-content { position: absolute; inset: 0; }
+
+/* ---- cabeçalho ---- */
+.sb-header {
+  width: var(--header-w);
+  height: var(--header-h);
+  left: calc((var(--canvas-w) - var(--header-w)) / 2);
+  top: calc(var(--bar-y) - var(--header-h) + var(--header-overlap));
+  z-index: 1;
+}
+.sb-header .panel-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--header-gap);
+  padding-bottom: 24px;   /* empurra o texto pra parte visível (acima da barra) */
+}
+.sb-competition {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-competition);
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+.sb-sponsor {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 500;
+  font-size: var(--fs-sponsor);
+  color: var(--ink);
+  letter-spacing: 1px;
+  text-transform: lowercase;
+}
+.sb-season {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-competition);
+  color: var(--green);
+}
+
+/* ---- barra principal ---- */
+.sb-bar {
+  width: var(--bar-w);
+  height: var(--bar-h);
+  left: calc((var(--canvas-w) - var(--bar-w)) / 2);
+  top: var(--bar-y);
+  z-index: 2;
+}
+.sb-bar .panel-content {
+  display: flex;
+  align-items: center;
+}
+.sb-bar-spacer { width: var(--crest-slot); flex: none; }
+
+/* nomes */
+.sb-name {
+  width: var(--name-slot);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sb-name--home { align-items: flex-start; }   /* cola no escudo da esquerda */
+.sb-name--away { align-items: flex-end; }     /* cola no escudo da direita */
+.sb-name-text {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-name);
+  line-height: 1.1;
+  color: var(--ink);
+  white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(0,0,0,.55);
+}
+.sb-name-city {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 500;
+  font-size: var(--fs-city);
+  letter-spacing: var(--city-tracking);
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+/* centro: números ou logo de patrocinador */
+.sb-score {
+  width: var(--score-slot);
+  flex: none;
+  align-self: stretch;
+  position: relative;
+}
+.sb-score-digits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--score-gap);
+}
+.sb-digit {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-score);
+  line-height: 1;
+  color: var(--ink);
+  text-shadow: 0 2px 10px rgba(0,0,0,.5);
+}
+.sb-sep {
+  width: 2px;
+  height: var(--sep-h);
+  background: linear-gradient(180deg, transparent, var(--green) 20%, var(--green) 80%, transparent);
+  box-shadow: 0 0 8px rgba(51,224,42,.7);
+}
+.sb-score-sponsor {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.sb-score-sponsor img { max-width: calc(var(--score-slot) - 30px); max-height: calc(var(--bar-h) - 44px); }
+.sb-score-sponsor .placeholder {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-size: 22px;
+  letter-spacing: 4px;
+  color: var(--ink-dim);
+}
+.sb-root.is-sponsor .sb-score-digits { display: none; }
+.sb-root.is-sponsor .sb-score-sponsor { display: flex; }
+
+/* escudos */
+.sb-crest {
+  position: absolute;
+  width: var(--crest-size);
+  height: var(--crest-size);
+  top: calc(var(--bar-y) + var(--bar-h) / 2 - var(--crest-size) / 2);
+  object-fit: contain;
+  z-index: 3;
+  filter:
+    drop-shadow(0 0 16px var(--crest-glow))
+    drop-shadow(0 5px 9px rgba(0,0,0,.5));
+}
+.sb-crest--home { left: calc((var(--canvas-w) - var(--bar-w)) / 2 + var(--crest-offset) - var(--crest-size) / 2); }
+.sb-crest--away { left: calc((var(--canvas-w) + var(--bar-w)) / 2 - var(--crest-offset) - var(--crest-size) / 2); }
+/* brilho verde suave atrás do escudo */
+.sb-crest-halo {
+  position: absolute;
+  width: calc(var(--crest-size) * .68);
+  height: calc(var(--crest-size) * .68);
+  top: calc(var(--bar-y) + var(--bar-h) / 2 - var(--crest-size) * .34);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(51,224,42,.28) 0%, rgba(51,224,42,0) 70%);
+  z-index: 3;
+}
+.sb-crest-halo--home { left: calc((var(--canvas-w) - var(--bar-w)) / 2 + var(--crest-offset) - var(--crest-size) * .34); }
+.sb-crest-halo--away { left: calc((var(--canvas-w) + var(--bar-w)) / 2 - var(--crest-offset) - var(--crest-size) * .34); }
+
+/* ---- aba do relógio ---- */
+.sb-clock {
+  width: var(--clock-w);
+  height: var(--clock-h);
+  left: calc((var(--canvas-w) - var(--clock-w)) / 2);
+  top: calc(var(--bar-y) + var(--bar-h) - var(--clock-overlap));
+  z-index: 1;   /* fica ATRÁS da barra */
+}
+.sb-clock .panel-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--clock-gap);
+  height: calc(var(--clock-h) - 30px);   /* centraliza na parte "cheia" (acima do bico) */
+}
+.sb-clock-time {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-clock-time);
+  color: var(--ink);
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.sb-clock-sep { width: 3px; height: 50px; background: var(--green); box-shadow: 0 0 8px var(--green); }
+.sb-clock-period {
+  font-family: 'Anton', sans-serif;
+  font-size: var(--fs-clock-period);
+  color: var(--green);
+}
+</style>
+</head>
+
+<body>
+<div class="stage">
+  <!-- troque para  class="sb-root is-sponsor"  pra ver o modo patrocinador -->
+  <div class="sb-root">
+
+    <!-- ESCUDOS (halo + imagem) -->
+    <div class="sb-crest-halo sb-crest-halo--home"></div>
+    <div class="sb-crest-halo sb-crest-halo--away"></div>
+    <img class="sb-crest sb-crest--home" src="../overlay/public/logos/aranas.png" alt="" />
+    <img class="sb-crest sb-crest--away" src="../overlay/public/logos/aston-villa.png" alt="" />
+
+    <!-- CABEÇALHO -->
+    <div class="sb-header panel-wrap" data-shape="header">
+      <div class="panel-fill"><div class="panel-hatch"></div></div>
+      <svg class="panel-stroke"></svg>
+      <div class="panel-content">
+        <span class="sb-competition">COPA ARANÃS</span>
+        <span class="sb-sponsor">aperam</span>
+        <span class="sb-season">2026</span>
+      </div>
+    </div>
+
+    <!-- BARRA PRINCIPAL -->
+    <div class="sb-bar panel-wrap" data-shape="bar">
+      <div class="panel-fill"><div class="panel-hatch"></div></div>
+      <svg class="panel-stroke"></svg>
+      <div class="panel-content">
+        <div class="sb-bar-spacer"></div>
+
+        <div class="sb-name sb-name--home">
+          <span class="sb-name-text">ARANÃS</span>
+          <span class="sb-name-city">CAPELINHA-MG</span>
+        </div>
+
+        <div class="sb-score">
+          <div class="sb-score-digits">
+            <span class="sb-digit">2</span>
+            <span class="sb-sep"></span>
+            <span class="sb-digit">1</span>
+          </div>
+          <div class="sb-score-sponsor">
+            <!-- <img src="patrocinador.png" alt=""> -->
+            <span class="placeholder">PATROCÍNIO</span>
+          </div>
+        </div>
+
+        <div class="sb-name sb-name--away">
+          <span class="sb-name-text">ASTON VILLA</span>
+          <span class="sb-name-city">PEÇANHA-MG</span>
+        </div>
+
+        <div class="sb-bar-spacer"></div>
+      </div>
+    </div>
+
+    <!-- ABA DO RELÓGIO -->
+    <div class="sb-clock panel-wrap" data-shape="clock">
+      <div class="panel-fill"></div>
+      <svg class="panel-stroke"></svg>
+      <div class="panel-content">
+        <span class="sb-clock-time">23:41</span>
+        <span class="sb-clock-sep"></span>
+        <span class="sb-clock-period">1ºT</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* Gera as formas chanfradas a partir das variáveis CSS.
+   Não precisa mexer aqui — só nos valores de :root. */
+function readVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function shapePoints(shape, w, h) {
+  if (shape === 'bar') {
+    const p = readVar('--bar-point', 46);
+    const b = readVar('--bar-bevel', 22);
+    return [
+      [p, 0], [w - p, 0],
+      [w - 5, b], [w, h / 2], [w - 5, h - b],
+      [w - p, h], [p, h],
+      [5, h - b], [0, h / 2], [5, b],
+    ];
+  }
+  if (shape === 'header') {
+    const c = readVar('--header-chamfer', 26);
+    return [[0, 0], [w, 0], [w, h - c], [w - c, h], [c, h], [0, h - c]];
+  }
+  if (shape === 'clock') {
+    const s = readVar('--clock-side', 52);
+    const c = readVar('--clock-chamfer', 28);
+    return [[0, 0], [w, 0], [w - s, h - c], [w - s - c, h], [s + c, h], [s, h - c]];
+  }
+  return [[0, 0], [w, 0], [w, h], [0, h]];
+}
+
+/* dimensões vêm direto das variáveis CSS (fonte da verdade, sem depender de layout) */
+const DIM = {
+  header: [readVar('--header-w', 980), readVar('--header-h', 98)],
+  bar: [readVar('--bar-w', 1400), readVar('--bar-h', 170)],
+  clock: [readVar('--clock-w', 520), readVar('--clock-h', 128)],
+};
+
+for (const wrap of document.querySelectorAll('.panel-wrap')) {
+  const [w, h] = DIM[wrap.dataset.shape] || [wrap.offsetWidth, wrap.offsetHeight];
+  const pts = shapePoints(wrap.dataset.shape, w, h);
+  const poly = pts.map((pt) => pt.join(',')).join(' ');
+
+  wrap.querySelector('.panel-fill').style.clipPath =
+    'polygon(' + pts.map((pt) => pt[0] + 'px ' + pt[1] + 'px').join(',') + ')';
+
+  const svg = wrap.querySelector('.panel-stroke');
+  svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.innerHTML = '<polygon points="' + poly + '" />';
+}
+</script>
+</body>
+</html>

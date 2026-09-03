@@ -1,0 +1,197 @@
+/**
+ * ESTADO CANÔNICO DO OVERLAY
+ * -------------------------------------------------------------
+ * O servidor mantém UMA instância deste objeto na memória (a "fonte da verdade").
+ * O painel de controle envia patches; o servidor faz merge, incrementa `rev`
+ * e transmite um snapshot completo para todos os overlays conectados.
+ *
+ * Regras de ouro:
+ *  - Tudo que precisa SOBREVIVER a um refresh do Browser Source do OBS mora aqui.
+ *  - Animações efêmeras (vinheta de gol, etc.) NÃO moram aqui — são "cues"
+ *    (ver messages.ts). O estado guarda só o resultado persistente (ex: visibilidade).
+ *  - O cronômetro é guardado como âncora + timestamp para não precisar
+ *    transmitir 60 vezes por segundo (ver clock.ts).
+ */
+
+export type Side = 'home' | 'away';
+
+export type Position = 'GK' | 'DF' | 'MF' | 'FW';
+
+/** Fases da partida. O offset de exibição (2T começa em 45:00) vem de clock.ts */
+export type Period =
+  | 'PRE' // pré-jogo
+  | '1H' // 1º tempo
+  | 'HT' // intervalo
+  | '2H' // 2º tempo
+  | 'ET1' // prorrogação 1
+  | 'ET2' // prorrogação 2
+  | 'PEN' // pênaltis
+  | 'FT'; // fim de jogo
+
+export interface TeamInfo {
+  id: string;
+  /** Nome completo exibido no placar expandido / escalação */
+  name: string;
+  /** Sigla de 3 letras para o placar compacto (ex: "ARA") */
+  shortName: string;
+  /** Cidade/UF exibida como subtítulo no placar oficial (ex: "CAPELINHA-MG") */
+  city?: string;
+  /** Cor primária (hex) — usada em faixas/realces do placar */
+  color: string;
+  /** Cor secundária (hex) — texto sobre a cor primária */
+  secondaryColor: string;
+  /** URL do escudo (PNG com transparência). Pode ser caminho local servido pelo overlay. */
+  logoUrl?: string;
+  /** Multiplicador do tamanho do escudo no placar (1 = padrão). Útil quando a logo vem pequena. */
+  logoScale?: number;
+}
+
+export interface Player {
+  number: number;
+  name: string;
+  position: Position;
+  /** true = titular, false = banco */
+  starter: boolean;
+  captain?: boolean;
+}
+
+export interface Lineup {
+  /** Ex: "4-3-3" */
+  formation: string;
+  coach: string;
+  players: Player[];
+}
+
+export interface ClockState {
+  period: Period;
+  running: boolean;
+  /** Milissegundos decorridos DENTRO da fase atual, no instante `updatedAt` */
+  baseMs: number;
+  /** epoch ms — quando `baseMs` foi fixado pela última vez */
+  updatedAt: number;
+  /** Minutos de acréscimo exibidos (+3). 0 = não exibir */
+  stoppageMin: number;
+}
+
+export interface Visibility {
+  scoreboard: boolean;
+  clock: boolean;
+  /** Centro do placar: números do jogo ou logo de patrocinador */
+  centerMode: 'score' | 'sponsor';
+  /** Coluna dos nomes: nome do time ou cidade do time (rodízio) */
+  nameMode: 'name' | 'city';
+  /** Qual escalação está no ar, ou null */
+  lineup: Side | null;
+  lowerThird: boolean;
+}
+
+export interface LowerThird {
+  title: string;
+  subtitle?: string;
+}
+
+/* ─────────────── ESCALAÇÃO TELA CHEIA (lineup board) ─────────────── */
+
+export interface LineupSlot {
+  number: number;
+  /** nome curto exibido no card */
+  name: string;
+  /** URL da foto (servida pelo overlay, ex: /players/aranas/9.png) */
+  photo?: string;
+}
+
+/** Estado do gráfico de escalação em tela cheia (rota ?view=lineup). */
+export interface LineupBoard {
+  visible: boolean;
+  /**
+   * Passo do "slide" que o operador avança:
+   *  0 = nada · 1 = campo+cabeçalho · 2 = +técnico · 3 = +reservas ·
+   *  4..(3+N) = revela o titular 1..N (na ordem do array `starters`)
+   */
+  step: number;
+  teamSlug: string;
+  teamName: string;
+  teamCity: string;
+  teamLogoUrl?: string;
+  /** Ex: "4-2-3-1" — define o posicionamento no campo */
+  formation: string;
+  coachName: string;
+  coachPhoto?: string;
+  /** 11 titulares em ordem de formação: GK, depois defesa→ataque, esq→dir */
+  starters: LineupSlot[];
+  /** reservas exibidos na coluna (até ~7) */
+  reserves: LineupSlot[];
+}
+
+/** Uma logo de patrocinador disponível para o rodízio no centro do placar. */
+export interface SponsorSlot {
+  /** URL da imagem (servida pelo overlay, ex: /sponsors/xxx.png) */
+  url: string;
+  /** Nome legível (para a lista do painel) */
+  name: string;
+  /** Tom predominante da logo -> define a cor do card atrás dela no placar */
+  tone: 'light' | 'dark';
+  /** Entra no sorteio? (o operador pode desligar logos que ficaram ruins) */
+  enabled: boolean;
+}
+
+/** Rodízio automático de logos de patrocinador no centro do placar. */
+export interface SponsorRotation {
+  enabled: boolean;
+  /** Segundos entre uma aparição e a próxima */
+  intervalSec: number;
+  /** Segundos que cada logo fica no ar */
+  holdSec: number;
+  slots: SponsorSlot[];
+}
+
+/** Rodízio nome do time ⇄ cidade do time na coluna dos nomes. */
+export interface NameSwap {
+  enabled: boolean;
+  /** Segundos com o nome antes de trocar pela cidade */
+  intervalSec: number;
+  /** Segundos que a cidade fica antes de voltar pro nome */
+  holdSec: number;
+}
+
+export interface OverlayState {
+  /** Revisão monotônica — incrementada pelo servidor a cada alteração */
+  rev: number;
+  /** Nome da competição exibido no placar (ex: "COPA ARANÃS") */
+  competition: string;
+  /** Temporada/ano exibido em verde no cabeçalho (ex: "2026") */
+  season: string;
+  /** Texto do patrocinador exibido no cabeçalho (fallback se não houver logo) */
+  sponsorName: string;
+  /** Logo do patrocinador (branca) exibida no cabeçalho do placar */
+  sponsorLogoUrl?: string;
+  /** URL do brasão da competição (para vinhetas/aberturas) */
+  competitionLogoUrl?: string;
+  /** Logo de patrocinador (upload manual) exibida no centro quando centerMode = 'sponsor' */
+  centerSponsorUrl?: string;
+  /** Escala do bloco do placar no overlay (1 = tamanho de projeto). Ajustável ao vivo. */
+  scoreboardScale: number;
+  /** Logo que o rodízio automático está exibindo agora (null = nenhuma) */
+  activeSponsor?: { url: string; tone: 'light' | 'dark' } | null;
+  /** Config do rodízio de logos de patrocinador */
+  sponsorRotation: SponsorRotation;
+  /** Config do rodízio nome ⇄ cidade */
+  nameSwap: NameSwap;
+  teams: Record<Side, TeamInfo>;
+  score: Record<Side, number>;
+  clock: ClockState;
+  lineups: Record<Side, Lineup>;
+  /** gráfico de escalação em tela cheia (independente do placar) */
+  lineupBoard: LineupBoard;
+  visibility: Visibility;
+  lowerThird: LowerThird;
+}
+
+/** Patch parcial e recursivo aplicado sobre o estado (deep-merge). */
+export type StatePatch = DeepPartial<Omit<OverlayState, 'rev'>>;
+
+export type DeepPartial<T> = T extends (infer U)[]
+  ? U[] // arrays são substituídos por completo, não mesclados item a item
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T;
