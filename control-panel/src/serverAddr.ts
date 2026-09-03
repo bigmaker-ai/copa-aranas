@@ -10,6 +10,7 @@
 
 export const API_PORT = 4000;
 export const PANEL_PORT = 5174;
+export const OVERLAY_PORT = 5173;
 
 const KEY = 'aranas.serverBase';
 
@@ -95,6 +96,16 @@ export function httpBase(): string {
 
 export function wsUrl(): string {
   return httpBase().replace(/^http/i, 'ws') + '/ws';
+}
+
+/** base do overlay (:5173) — mesmo host do servidor. Usado na prévia ao vivo. */
+export function overlayBase(): string {
+  try {
+    const u = new URL(httpBase());
+    return `http://${u.hostname}:${OVERLAY_PORT}`;
+  } catch {
+    return `http://localhost:${OVERLAY_PORT}`;
+  }
 }
 
 export function needsPairing(): boolean {

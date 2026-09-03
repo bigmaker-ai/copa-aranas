@@ -575,6 +575,51 @@ label.field {
   gap: 10px;
   font-size: 16px;
 }
+
+/* prévia ao vivo */
+.preview {
+  border: 1px solid var(--stroke);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--panel);
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+.preview-head button {
+  padding: 4px 10px;
+  font-size: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  color: var(--text);
+}
+.preview-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #10361f 0%, #071a0e 60%, #04120a 100%);
+}
+.preview-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  border: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
 .runner .stepbox {
   background: linear-gradient(180deg, var(--panel), #121821);
   border: 1px solid var(--stroke);

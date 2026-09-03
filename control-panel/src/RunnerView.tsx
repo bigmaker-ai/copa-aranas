@@ -1,5 +1,43 @@
+import { useEffect, useRef, useState } from 'react';
 import { useControlSocket } from './useControlSocket.js';
-import { clearBase, httpBase, isNative } from './serverAddr.js';
+import { clearBase, httpBase, isNative, overlayBase } from './serverAddr.js';
+
+/** prévia ao vivo: espelha o que está no OBS (placar + escalação), escalado p/ o celular */
+function LivePreview() {
+  const [on, setOn] = useState(true);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.2);
+
+  useEffect(() => {
+    if (!on) return;
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(el.clientWidth / 1920));
+    ro.observe(el);
+    setScale(el.clientWidth / 1920);
+    return () => ro.disconnect();
+  }, [on]);
+
+  return (
+    <div className="preview">
+      <div className="preview-head">
+        <span>prévia ao vivo · o que está no OBS</span>
+        <button onClick={() => setOn((v) => !v)}>{on ? 'ocultar' : 'mostrar'}</button>
+      </div>
+      {on && (
+        <div className="preview-stage" ref={boxRef}>
+          <iframe
+            className="preview-frame"
+            style={{ transform: `scale(${scale})` }}
+            src={`${overlayBase()}/?view=all`}
+            title="prévia"
+            loading="lazy"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 async function stepOp(op: 'next' | 'prev' | 'reset' | 'end') {
   await fetch(`${httpBase()}/api/lineup/step`, {
@@ -37,6 +75,8 @@ export function RunnerView() {
         <strong>{b?.teamName || 'Escalação'}</strong>
         <span className="pill">{b?.formation || '—'}</span>
       </header>
+
+      <LivePreview />
 
       <div className="stepbox">
         <div className="count">
