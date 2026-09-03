@@ -10,7 +10,10 @@ roda como Browser Source com canal alpha real do Chromium.
 | `overlay/`       | React + `@remotion/player` — entra no OBS (fundo transparente)| 5173  |
 | `control-panel/` | Interface do operador (não entra no OBS)                      | 5174  |
 
-Detalhes de arquitetura, schema e protocolo: **[DESIGN.md](DESIGN.md)**.
+- **Instalar num PC novo:** [INSTALL.md](INSTALL.md)
+- **App do operador (Android):** [MOBILE.md](MOBILE.md)
+- **Replay instantâneo pelo OBS:** [OBS-REPLAY.md](OBS-REPLAY.md)
+- **Arquitetura, schema e protocolo:** [DESIGN.md](DESIGN.md)
 
 ---
 
