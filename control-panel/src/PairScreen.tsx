@@ -5,6 +5,10 @@ import { isNative, normalizeBase, saveBase } from './serverAddr.js';
 /**
  * Tela de pareamento (1ª vez no celular / app). Lê o QR code que o editor mostra,
  * ou aceita o endereço digitado. Salva e chama onPaired().
+ *
+ * O scan usa a câmera da WebView (getUserMedia + jsQR) — funciona no navegador E
+ * dentro do app Capacitor. No app, primeiro pede a permissão de câmera pelo plugin
+ * (que dispara o prompt nativo do Android); depois abre a mesma câmera web.
  */
 export function PairScreen({ onPaired }: { onPaired: () => void }) {
   const [mode, setMode] = useState<'idle' | 'camera' | 'manual'>('idle');
@@ -35,30 +39,7 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
     [onPaired, stopCamera],
   );
 
-  // app nativo: usa o scanner ML Kit (lida com permissão de câmera)
-  const startNativeScan = useCallback(async () => {
-    setErr('');
-    try {
-      const { BarcodeScanner } = await import('@capacitor-mlkit/barcode-scanning');
-      const perm = await BarcodeScanner.requestPermissions();
-      if (perm.camera !== 'granted' && perm.camera !== 'limited') {
-        setErr('permissão de câmera negada — use o campo de endereço abaixo');
-        setMode('manual');
-        return;
-      }
-      const { barcodes } = await BarcodeScanner.scan();
-      const val = barcodes[0]?.rawValue;
-      if (val) accept(val);
-      else setErr('nada lido — tente de novo');
-    } catch {
-      setErr('scanner indisponível — digite o endereço abaixo');
-      setMode('manual');
-    }
-  }, [accept]);
-
-  const startCamera = useCallback(async () => {
-    if (isNative) return startNativeScan();
-    setErr('');
+  const openWebCamera = useCallback(async () => {
     setMode('camera');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -92,7 +73,26 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
       setErr('não consegui abrir a câmera — use o campo de endereço abaixo');
       setMode('manual');
     }
-  }, [accept, startNativeScan]);
+  }, [accept]);
+
+  const startCamera = useCallback(async () => {
+    setErr('');
+    // no app: garante a permissão nativa de câmera antes de abrir a WebView cam
+    if (isNative) {
+      try {
+        const { BarcodeScanner } = await import('@capacitor-mlkit/barcode-scanning');
+        const perm = await BarcodeScanner.requestPermissions();
+        if (perm.camera !== 'granted' && perm.camera !== 'limited') {
+          setErr('permissão de câmera negada — habilite nas configurações do app ou digite o endereço');
+          setMode('manual');
+          return;
+        }
+      } catch {
+        /* segue mesmo assim — o getUserMedia tenta pedir a permissão */
+      }
+    }
+    return openWebCamera();
+  }, [openWebCamera]);
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
