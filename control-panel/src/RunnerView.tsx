@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useControlSocket } from './useControlSocket.js';
 import { clearBase, httpBase, isNative, overlayBase } from './serverAddr.js';
 
@@ -9,74 +9,131 @@ const VIEW_QS: Record<PreviewView, string> = {
   all: '?view=all',
 };
 
-/** prévia ao vivo: espelha o que está no OBS, escalado p/ o celular */
-function LivePreview() {
-  const [on, setOn] = useState(true);
-  const [view, setView] = useState<PreviewView>('lineup');
-  const [full, setFull] = useState(false);
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(0.2);
-
-  useEffect(() => {
-    if (!on) return;
-    const measure = () => {
-      const el = boxRef.current;
-      if (el && el.clientWidth) setScale(el.clientWidth / 1920);
-    };
-    const ro = new ResizeObserver(measure);
-    if (boxRef.current) ro.observe(boxRef.current);
-    measure();
-    const t = setTimeout(measure, 200);
-    return () => {
-      ro.disconnect();
-      clearTimeout(t);
-    };
-  }, [on, full, view]);
-
-  const src = `${overlayBase()}/${VIEW_QS[view]}`;
-
-  const frame = (
-    <div className={`preview-stage${full ? ' full' : ''}`} ref={boxRef} onClick={() => setFull((v) => !v)}>
-      <iframe
-        key={view}
-        className="preview-frame"
-        style={{ transform: `scale(${scale})` }}
-        src={src}
-        title="prévia"
-      />
-      <span className="preview-zoom">{full ? '✕ fechar' : '⤢ ampliar'}</span>
-    </div>
-  );
-
-  return (
-    <div className="preview">
-      <div className="preview-head">
-        <div className="preview-tabs">
-          {(['lineup', 'score', 'all'] as PreviewView[]).map((v) => (
-            <button
-              key={v}
-              className={view === v ? 'active' : ''}
-              onClick={() => setView(v)}
-            >
-              {v === 'lineup' ? 'escalação' : v === 'score' ? 'placar' : 'tudo'}
-            </button>
-          ))}
-        </div>
-        <button className="preview-toggle" onClick={() => setOn((v) => !v)}>
-          {on ? 'ocultar' : 'mostrar'}
-        </button>
-      </div>
-      {on && (full ? <div className="preview-fullwrap">{frame}</div> : frame)}
-    </div>
-  );
-}
-
 async function stepOp(op: 'next' | 'prev' | 'reset' | 'end') {
   await fetch(`${httpBase()}/api/lineup/step`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ op }),
   }).catch(() => {});
+}
+
+/** iframe do overlay escalado p/ caber numa caixa; opcionalmente girado 90° */
+function OverlayFrame({ view, rotate, fit }: { view: PreviewView; rotate: boolean; fit: boolean }) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.2);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = boxRef.current;
+      if (!el) return;
+      const w = rotate ? el.clientHeight : el.clientWidth;
+      const h = rotate ? el.clientWidth : el.clientHeight;
+      const s = fit ? Math.min(w / 1920, h / 1080) : w / 1920;
+      if (s > 0) setScale(s);
+    };
+    const ro = new ResizeObserver(measure);
+    if (boxRef.current) ro.observe(boxRef.current);
+    measure();
+    const t = setTimeout(measure, 250);
+    return () => {
+      ro.disconnect();
+      clearTimeout(t);
+    };
+  }, [rotate, fit, view]);
+
+  return (
+    <div className="of-box" ref={boxRef}>
+      <iframe
+        key={view}
+        className="of-frame"
+        style={{
+          transform: rotate
+            ? `translate(-50%, -50%) rotate(90deg) scale(${scale})`
+            : `translate(-50%, -50%) scale(${scale})`,
+        }}
+        src={`${overlayBase()}/${VIEW_QS[view]}`}
+        title="prévia"
+      />
+    </div>
+  );
+}
+
+/** prévia ao vivo — inline ou em tela cheia com controles */
+function LivePreview({
+  step,
+  total,
+  done,
+}: {
+  step: number;
+  total: number;
+  done: boolean;
+}) {
+  const [on, setOn] = useState(true);
+  const [view, setView] = useState<PreviewView>('lineup');
+  const [full, setFull] = useState(false);
+  const [rot, setRot] = useState(false);
+
+  const tabs = (
+    <div className="preview-tabs">
+      {(['lineup', 'score', 'all'] as PreviewView[]).map((v) => (
+        <button key={v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
+          {v === 'lineup' ? 'escalação' : v === 'score' ? 'placar' : 'tudo'}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (full) {
+    return (
+      <div className={`pv-full${rot ? ' rot' : ''}`}>
+        <div className="pv-full-top">
+          {tabs}
+          <button onClick={() => setRot((v) => !v)}>⟳ girar</button>
+          <button onClick={() => setFull(false)}>✕ fechar</button>
+        </div>
+        <div className="pv-full-stage">
+          <OverlayFrame view={view} rotate={rot} fit />
+        </div>
+        <div className="pv-full-ctrl">
+          <button onClick={() => stepOp('prev')} disabled={step <= 0}>
+            ◀
+          </button>
+          <button className="pv-next" onClick={() => stepOp('next')} disabled={total === 0 || done}>
+            {step === 0 ? '▶ COMEÇAR' : done ? 'FIM' : 'PRÓXIMO ▶'}
+          </button>
+          <span className="pv-count">
+            {step}/{total || '—'}
+          </span>
+          <button onClick={() => stepOp('end')} disabled={done || total === 0}>
+            tudo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="preview">
+      <div className="preview-head">
+        {tabs}
+        <div style={{ display: 'flex', gap: 6 }}>
+          {on && (
+            <button className="preview-toggle" onClick={() => setFull(true)}>
+              ⤢ ampliar
+            </button>
+          )}
+          <button className="preview-toggle" onClick={() => setOn((v) => !v)}>
+            {on ? 'ocultar' : 'mostrar'}
+          </button>
+        </div>
+      </div>
+      {on && (
+        <div className="preview-stage" onClick={() => setFull(true)}>
+          <OverlayFrame view={view} rotate={false} fit={false} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** o que o passo N revela */
@@ -114,7 +171,7 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
         )}
       </header>
 
-      <LivePreview />
+      <LivePreview step={step} total={total} done={done} />
 
       <div className="stepbox">
         <div className="count">

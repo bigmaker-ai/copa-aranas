@@ -567,6 +567,29 @@ label.field {
   cursor: pointer;
 }
 
+.offline-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd9a0;
+}
+.offline-note.pending {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #bcd7ff;
+}
+.offline-note button {
+  margin-left: auto;
+}
+
 /* ─────────────── modal de escolha de jogador ─────────────── */
 
 .sheet-backdrop {
@@ -758,41 +781,88 @@ label.field {
   cursor: pointer;
   background: radial-gradient(120% 90% at 50% 0%, #10361f 0%, #071a0e 60%, #04120a 100%);
 }
-.preview-frame {
+
+/* iframe do overlay, escalado dentro de .of-box */
+.of-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, #10361f 0%, #071a0e 60%, #04120a 100%);
+}
+.of-frame {
   position: absolute;
-  top: 0;
-  left: 0;
+  left: 50%;
+  top: 50%;
   width: 1920px;
   height: 1080px;
   border: 0;
-  transform-origin: top left;
+  transform-origin: center;
   pointer-events: none;
 }
-.preview-zoom {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 4px 9px;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  pointer-events: none;
-}
-/* ampliado: cobre a tela toda */
-.preview-fullwrap {
+
+/* prévia ampliada — tela cheia com controles */
+.pv-full {
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: #05070a;
+  background: #04060a;
+  display: flex;
+  flex-direction: column;
+}
+.pv-full-top {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  flex-wrap: wrap;
 }
-.preview-stage.full {
-  width: 100vw;
-  aspect-ratio: 16 / 9;
+.pv-full-top button {
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  color: var(--text);
+}
+.pv-full-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.pv-full-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+}
+.pv-full-ctrl button {
+  padding: 16px 14px;
+  font-size: 16px;
+  font-weight: 800;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+  color: var(--text);
+}
+.pv-full-ctrl .pv-next {
+  flex: 1;
+  background: linear-gradient(180deg, #22c55e, #15803d);
+  border: 0;
+  color: #04220f;
+  font-size: 18px;
+}
+.pv-full-ctrl button:disabled {
+  opacity: 0.4;
+}
+.pv-count {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--dim);
+  min-width: 46px;
+  text-align: center;
 }
 .runner .stepbox {
   background: linear-gradient(180deg, var(--panel), #121821);

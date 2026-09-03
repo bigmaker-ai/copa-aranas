@@ -61,7 +61,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         </div>
       )}
 
-      {tab === 'escalacao' && <LineupTab state={state} />}
+      {tab === 'escalacao' && <LineupTab state={state} connected={connected} />}
 
       {tab === 'ajustes' && (
         <div className="grid">

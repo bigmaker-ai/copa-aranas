@@ -1,8 +1,38 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OverlayState } from '@aranas/shared';
 import { httpBase } from './serverAddr.js';
 
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '4-2-2-2'];
+
+/* ─── persistência local (funciona offline / app fechado) ─── */
+const DRAFT_KEY = 'aranas.lineupDraft.v1';
+const ROSTER_KEY = 'aranas.rosters.v1';
+
+function loadJson<T>(k: string): T | null {
+  try {
+    const s = localStorage.getItem(k);
+    return s ? (JSON.parse(s) as T) : null;
+  } catch {
+    return null;
+  }
+}
+function saveJson(k: string, v: unknown) {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch {
+    /* quota / modo privado */
+  }
+}
+
+interface Draft {
+  teamSlug: string;
+  formation: string;
+  starters: (number | null)[];
+  reserves: number[];
+  coach: string;
+  /** payload que ainda não foi confirmado pelo servidor (offline / falha de rede) */
+  pending?: { body: unknown; show: boolean } | null;
+}
 
 interface RPlayer {
   number: number;
@@ -141,33 +171,45 @@ function PlayerPicker({
 
 /* ─────────── aba Escalação ─────────── */
 
-export function LineupTab({ state }: { state: OverlayState }) {
+export function LineupTab({ state, connected }: { state: OverlayState; connected: boolean }) {
   const HTTP = httpBase();
-  const [rosters, setRosters] = useState<RTeam[]>([]);
-  const [teamSlug, setTeamSlug] = useState('aranas');
-  const [formation, setFormation] = useState('4-2-3-1');
-  const [starters, setStarters] = useState<(number | null)[]>(Array(11).fill(null));
-  const [reserves, setReserves] = useState<number[]>([]);
-  const [coach, setCoach] = useState('');
+  const draft0 = useRef(loadJson<Draft>(DRAFT_KEY)).current;
+  const [rosters, setRosters] = useState<RTeam[]>(() => loadJson<RTeam[]>(ROSTER_KEY) ?? []);
+  const [teamSlug, setTeamSlug] = useState(draft0?.teamSlug ?? 'aranas');
+  const [formation, setFormation] = useState(draft0?.formation ?? '4-2-3-1');
+  const [starters, setStarters] = useState<(number | null)[]>(
+    draft0?.starters ?? Array(11).fill(null),
+  );
+  const [reserves, setReserves] = useState<number[]>(draft0?.reserves ?? []);
+  const [coach, setCoach] = useState(draft0?.coach ?? '');
+  const [pending, setPending] = useState<Draft['pending']>(draft0?.pending ?? null);
   const [picker, setPicker] = useState<{ slot: number | null } | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // salva o rascunho local a cada mudança (sobrevive a fechar o app / ficar offline)
+  useEffect(() => {
+    saveJson(DRAFT_KEY, { teamSlug, formation, starters, reserves, coach, pending } as Draft);
+  }, [teamSlug, formation, starters, reserves, coach, pending]);
 
   useEffect(() => {
     fetch(`${HTTP}/api/rosters`)
       .then((r) => r.json())
       .then((d) => {
         const teams: RTeam[] = d.teams ?? [];
+        if (!teams.length) return;
         setRosters(teams);
-        // se o time atual não tem elenco, pula pro primeiro que tiver
+        saveJson(ROSTER_KEY, teams);
         if (!teams.find((t) => t.slug === teamSlug && t.players.length)) {
           const withRoster = teams.find((t) => t.players.length);
-          if (withRoster) setTeamSlug(withRoster.slug);
+          if (withRoster && !draft0?.teamSlug) setTeamSlug(withRoster.slug);
         }
       })
-      .catch(() => setMsg('não consegui carregar os elencos — o PC está com o servidor ligado?'));
+      .catch(() => {
+        if (!rosters.length) setMsg('sem conexão com o PC — usando o último elenco baixado');
+      });
     // eslint-disable-next-line
-  }, []);
+  }, [connected]);
 
   const team = useMemo(() => rosters.find((t) => t.slug === teamSlug), [rosters, teamSlug]);
   const slots = useMemo(() => slotPositions(formation), [formation]);
@@ -235,21 +277,15 @@ export function LineupTab({ state }: { state: OverlayState }) {
     if (!coach && team.coaches[0]) setCoach(team.coaches[0].name);
   }
 
-  async function send(show: boolean) {
-    if (!team) return;
-    const filled = starters.filter((n): n is number => n != null);
-    if (filled.length < 11) {
-      setMsg(`faltam ${11 - filled.length} titulares`);
-      return;
-    }
-    setBusy(true);
-    setMsg('');
+  /** faz o POST de fato; retorna true se o servidor confirmou */
+  async function flush(body: unknown, show: boolean): Promise<boolean> {
     try {
-      await fetch(`${HTTP}/api/lineup`, {
+      const r = await fetch(`${HTTP}/api/lineup`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ team: teamSlug, formation, coach: coach || undefined, starters: filled, reserves }),
+        body: JSON.stringify(body),
       });
+      if (!r.ok) return false;
       if (show) {
         await fetch(`${HTTP}/api/lineup/visible`, {
           method: 'POST',
@@ -257,12 +293,48 @@ export function LineupTab({ state }: { state: OverlayState }) {
           body: JSON.stringify({ visible: true }),
         });
       }
-      setMsg(show ? 'escalação no ar ✓' : 'escalação enviada ✓');
+      return true;
     } catch {
-      setMsg('falha ao enviar');
+      return false;
     }
-    setBusy(false);
   }
+
+  async function send(show: boolean) {
+    if (!team) return;
+    const filled = starters.filter((n): n is number => n != null);
+    if (filled.length < 11) {
+      setMsg(`faltam ${11 - filled.length} titulares`);
+      return;
+    }
+    const body = { team: teamSlug, formation, coach: coach || undefined, starters: filled, reserves };
+    setBusy(true);
+    setMsg('');
+    const ok = await flush(body, show);
+    setBusy(false);
+    if (ok) {
+      setPending(null);
+      setMsg(show ? 'escalação no ar ✓' : 'escalação enviada ✓');
+    } else {
+      setPending({ body, show });
+      setMsg('sem conexão — guardado. Envia quando voltar o Wi-Fi.');
+    }
+  }
+
+  // quando reconectar, reenvia o que ficou pendente
+  useEffect(() => {
+    if (!connected || !pending) return;
+    let cancelled = false;
+    flush(pending.body, pending.show).then((ok) => {
+      if (!cancelled && ok) {
+        setPending(null);
+        setMsg('escalação pendente enviada ✓');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line
+  }, [connected, pending]);
 
   async function setVisible(visible: boolean) {
     await fetch(`${HTTP}/api/lineup/visible`, {
@@ -289,6 +361,22 @@ export function LineupTab({ state }: { state: OverlayState }) {
     <div className="grid wide">
       <section className="card">
         <h2>Montar escalação</h2>
+
+        {!connected && (
+          <div className="offline-note">
+            📴 Sem conexão com o PC. Dá pra montar a escalação mesmo assim — ela é enviada sozinha
+            quando você voltar pro Wi-Fi do PC.
+          </div>
+        )}
+        {pending && (
+          <div className="offline-note pending">
+            ⏳ Há uma escalação guardada que ainda não chegou no servidor.
+            <button className="ghost" onClick={() => send(pending.show)} disabled={!connected || busy}>
+              enviar agora
+            </button>
+          </div>
+        )}
+
         <div className="row">
           <div style={{ flex: 1, minWidth: 160 }}>
             <label className="field">Time</label>
