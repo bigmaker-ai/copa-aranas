@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { httpBase, PANEL_PORT } from './serverAddr.js';
+import { cacheSizeMB, clearPhotos } from './photoCache.js';
 
 interface NetInfo {
   ips: string[];
@@ -14,7 +15,12 @@ export function ConnectCard() {
   const [pick, setPick] = useState(0);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
+  const [photoMB, setPhotoMB] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    cacheSizeMB().then(setPhotoMB);
+  }, []);
 
   useEffect(() => {
     fetch(`${httpBase()}/api/netinfo`)
@@ -90,6 +96,22 @@ export function ConnectCard() {
           </p>
         </>
       )}
+
+      <div className="row" style={{ marginTop: 8 }}>
+        <span className="muted" style={{ flex: 1 }}>
+          fotos salvas no aparelho: <b>{photoMB == null ? '…' : `${photoMB} MB`}</b>
+        </span>
+        <button
+          className="ghost"
+          disabled={!photoMB}
+          onClick={async () => {
+            await clearPhotos();
+            setPhotoMB(0);
+          }}
+        >
+          limpar
+        </button>
+      </div>
     </section>
   );
 }

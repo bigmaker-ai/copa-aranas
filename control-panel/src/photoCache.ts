@@ -66,6 +66,40 @@ async function idbKeys(): Promise<Set<string>> {
 // blob URLs vivos nesta sessão (path -> objectURL)
 const urls = new Map<string, string>();
 
+/**
+ * Encolhe a foto antes de guardar. As fotos do servidor têm ~520px / ~400KB, mas no
+ * app são exibidas a 40–52px — 160px de webp (~8–15KB) sobra. Reduz o cache de
+ * ~15MB/time para <1MB/time.
+ */
+async function shrink(blob: Blob, max = 160): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (scale >= 1 && blob.size < 40_000) {
+      bmp.close?.();
+      return blob;
+    }
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bmp.close?.();
+      return blob;
+    }
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const out = await new Promise<Blob | null>((res) =>
+      canvas.toBlob(res, 'image/webp', 0.82),
+    );
+    return out && out.size < blob.size ? out : blob;
+  } catch {
+    return blob;
+  }
+}
+
 /** baixa as fotos que ainda não estão no cache. `onProgress(feito, total)` opcional. */
 export async function prefetch(
   paths: string[],
@@ -84,7 +118,7 @@ export async function prefetch(
       if (!p) return;
       try {
         const res = await fetch(`${base}${p}`);
-        if (res.ok) await idbPut(p, await res.blob());
+        if (res.ok) await idbPut(p, await shrink(await res.blob()));
       } catch {
         /* rede caiu no meio — segue */
       }
@@ -93,6 +127,46 @@ export async function prefetch(
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+/** quantos MB o cache de fotos ocupa (aprox.) */
+export async function cacheSizeMB(): Promise<number> {
+  try {
+    const d = await db();
+    const total = await new Promise<number>((resolve, reject) => {
+      let sum = 0;
+      const r = d.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
+      r.onsuccess = () => {
+        const c = r.result;
+        if (c) {
+          const v = c.value as Blob;
+          sum += v.size ?? 0;
+          c.continue();
+        } else resolve(sum);
+      };
+      r.onerror = () => reject(r.error);
+    });
+    return Math.round((total / 1024 / 1024) * 10) / 10;
+  } catch {
+    return 0;
+  }
+}
+
+/** apaga todas as fotos baixadas */
+export async function clearPhotos(): Promise<void> {
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  urls.clear();
+  try {
+    const d = await db();
+    await new Promise<void>((resolve, reject) => {
+      const tx = d.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    /* ignore */
+  }
 }
 
 /** devolve blob URLs (do cache) para os paths pedidos que existirem localmente */
