@@ -56,10 +56,18 @@ git push
 O GitHub gera um APK novo. Reinstala por cima no celular (os dados de pareamento
 continuam).
 
+## "App não foi instalado" ao atualizar?
+
+Acontece se a assinatura mudou. O projeto usa um **keystore de debug fixo**
+(`control-panel/android/app/debug.keystore`, versionado) — então da 3ª versão em diante
+as atualizações instalam por cima normalmente. Se ainda der erro: **desinstala o app e
+instala de novo** (o pareamento você refaz em 5s escaneando o QR).
+
 ## Observações
 
-- É um APK **de debug** (não assinado pra loja). Instala direto no celular, serve pro uso interno.
-  Pra publicar na Play Store depois é preciso assinar — dá pra fazer no mesmo workflow.
+- É um APK **de debug** (assinado com keystore de debug fixo, não pra loja). Instala direto
+  no celular, serve pro uso interno. Pra publicar na Play Store depois é preciso um keystore
+  de release — dá pra adicionar no mesmo workflow.
 - iPhone não está incluído (precisa de conta Apple Developer paga).
 - O repositório tem ~250 MB por causa das fotos dos jogadores em `overlay/public/`.
   Se quiser deixar leve, dá pra tirar essa pasta do git (elas são geradas por
