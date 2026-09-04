@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { cutoutToPng } from './cutout.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-const SRC = path.join(ROOT, '00 - Arquivos', '03 - Times', 'Jogadores');
+// "00 - Arquivos" fica um nível acima da pasta do projeto ("01 - Automação OBS")
+const SRC = path.join(ROOT, '..', '00 - Arquivos', '03 - Times', 'Jogadores');
 const OUT_PLAYERS = path.join(ROOT, 'overlay', 'public', 'players');
 const OUT_COACHES = path.join(ROOT, 'overlay', 'public', 'coaches');
 const OUT_JSON = path.join(ROOT, 'overlay', 'public', 'rosters.json');

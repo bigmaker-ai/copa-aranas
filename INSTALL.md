@@ -2,15 +2,32 @@
 
 Guia pra deixar tudo rodando num computador limpo (Windows).
 
-> **Modo rápido:** copie a pasta do projeto pro PC novo, abra o **Claude Code** dentro
-> dela e diga: *"segue o INSTALL.md e configura tudo"*. Ele faz a Parte A e a Parte C
-> sozinho. A Parte B (OBS) tem cliques na tela que só você faz — ele te guia.
+> **Modo rápido:** copie a pasta **`03 - Copa Aranãs`** inteira pro PC novo, abra o
+> **Claude Code** dentro de **`03 - Copa Aranãs\01 - Automação OBS`** e diga:
+> *"segue o INSTALL.md e configura tudo"*. Ele faz a Parte A e a Parte C sozinho.
+> A Parte B (OBS) tem cliques na tela que só você faz — ele te guia.
+
+---
+
+## Como a pasta fica organizada
+
+```
+03 - Copa Aranãs\
+├── 00 - Arquivos\          ← material bruto do cliente (fotos, planilhas, artes)
+└── 01 - Automação OBS\     ← o sistema (código, servidores, app)
+    ├── PAINEL.bat          ← 2 cliques: painel de controle (liga/desliga/monitora)
+    ├── INICIAR.bat         ← 2 cliques: mesma coisa, sem interface
+    ├── monitor\            ← o programa do painel de controle (Python)
+    └── ...
+```
+
+Tudo que você usa no dia a dia está em **`01 - Automação OBS`**.
 
 ---
 
 ## Parte A — o Claude faz (ou rode `scripts/setup.ps1`)
 
-Instala o que falta e prepara o projeto. No PowerShell, dentro da pasta do projeto:
+Instala o que falta e prepara o projeto. No PowerShell, **dentro de `01 - Automação OBS`**:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
@@ -18,14 +35,15 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 O que ele faz:
 
-1. **Instala o Node.js 20** (se não tiver) — `winget install OpenJS.NodeJS.LTS`
-2. **Instala o OBS Studio** (se não tiver) — `winget install OBSProject.OBSStudio`
-3. `npm install` na pasta do projeto (baixa as dependências)
-4. Cria o **`server/.env`** a partir do `.env.example` (se não existir)
-5. Cria a **regra de firewall** liberando o Node na rede local (pro celular conectar)
-6. Mostra o **IP do PC** e os próximos passos
+1. **Node.js 20** (se não tiver) — `winget install OpenJS.NodeJS.LTS`
+2. **OBS Studio** (se não tiver) — `winget install OBSProject.OBSStudio`
+3. **Python 3.12** (se não tiver) — só pro `PAINEL.bat`
+4. `npm install` (baixa as dependências)
+5. Cria o **`server/.env`** a partir do `.env.example` (se não existir)
+6. Cria a **regra de firewall** liberando o Node na rede local (pro celular conectar)
+7. Mostra o **IP do PC** e os próximos passos
 
-Depois disso, reinicie o PowerShell (pro Node entrar no PATH) se ele acabou de ser instalado.
+Se o Node/Python acabaram de ser instalados, **feche e reabra o PowerShell** antes de continuar.
 
 ---
 
@@ -54,12 +72,14 @@ Na sua cena principal, adicione **Fontes de Navegador** (1920×1080 cada):
 
 | Fonte | URL |
 |---|---|
-| Placar / gol / replay | `http://localhost:5173/` |
-| Escalação | `http://localhost:5173/?view=lineup` |
-| Arbitragem (se usar) | `http://localhost:5173/?view=referee` |
+| Tudo junto (placar + gol + replay + escalação + arbitragem) | `http://localhost:5173/?view=all` |
 
-> Marque **"Desligar a fonte quando não estiver visível"** = **DESMARCADO**, e
-> **"Atualizar navegador quando a cena ficar ativa"** = a gosto.
+> Uma fonte só com `?view=all` já mostra **todas** as animações na mesma tela — não precisa
+> de várias portas nem várias fontes. Se quiser separar (ex.: escalação numa cena, placar
+> noutra), dá pra usar `http://localhost:5173/?view=lineup`, `?view=referee` e `http://localhost:5173/`
+> em fontes diferentes.
+>
+> Deixe **"Desligar a fonte quando não estiver visível"** = **DESMARCADO**.
 
 ### B6. (recomendado) IP fixo do PC
 Pro QR code do celular não mudar toda vez:
@@ -68,33 +88,58 @@ Pro QR code do celular não mudar toda vez:
 
 ---
 
-## Parte C — rodar e testar (o Claude faz)
+## Parte C — rodar e testar
 
-1. **Iniciar tudo**: dê 2 cliques em **`INICIAR.bat`** (ou `npm run dev`). Deixe a janela aberta.
-2. Abre sozinho `http://localhost:5174` (o painel).
-3. **Checar OBS**: painel → aba **Jogo** → card **"Replay (OBS)"** → deve estar 🟢 **OBS conectado**.
-4. **Checar overlay**: as Browser Sources do OBS mostram o placar/escalação quando você aciona no painel.
-5. **Celular**: instala o `copa-aranas-operador.apk` → abre → **Escanear QR code** → aponta pro QR em
-   **Ajustes → Conectar celular** do painel. (Mesmo Wi-Fi do PC.)
+1. **Ligar**: 2 cliques em **`PAINEL.bat`** → abre o painel de controle → botão **▶ INICIAR TUDO**.
+   Espere as 3 luzes (Servidor / Overlay / Painel) ficarem **verdes**.
+2. Botão **abrir Painel do Operador** (ou vá em `http://localhost:5174`).
+3. **Checar OBS**: painel do operador → aba **Jogo** → card **"Replay (OBS)"** → 🟢 **OBS conectado**.
+   (No painel de controle a luz **OBS** também fica verde.)
+4. **Checar overlay**: acione algo no painel e veja aparecer na Browser Source do OBS.
+5. **Celular**: instala o `copa-aranas-operador.apk` → abre → **Escanear QR code** →
+   aponta pro QR em **Ajustes → Conectar celular** do painel. (Mesmo Wi-Fi do PC.)
 
-Pronto.
+Pronto. **Não feche o painel de controle durante a transmissão** — fechar desliga tudo.
+
+---
+
+## O painel de controle (`PAINEL.bat`)
+
+O programa que salva de travamento. Tem:
+
+- **luzes** de cada porta (verde = no ar) e do OBS
+- **IP deste PC** já na tela, com botão *copiar*
+- **▶ INICIAR / ↻ REINICIAR / ■ PARAR** tudo
+- botões de **RESOLVER PROBLEMAS**:
+  - *Reiniciar só o servidor* — travou o placar, dados não atualizam
+  - *Limpar cache do Overlay/Painel* — tela branca, animação bugada
+  - *Matar processos travados* — "porta ocupada", não inicia
+  - *Reconstruir fotos dos times* — foto de jogador faltando/errada (lê de `00 - Arquivos`)
+  - *Zerar placar e estado* — placar com lixo de teste
+- um **log** ao vivo de tudo
+
+Precisa do Python (a Parte A instala). Se não tiver Python, use o `INICIAR.bat`.
 
 ---
 
 ## Atualizações futuras
 
-- **Código novo**: `git pull` (se clonou do GitHub) ou copie a pasta de novo (menos `node_modules`),
-  depois `npm install`.
+- **Código novo**: `git pull` dentro de `01 - Automação OBS` (se clonou do GitHub),
+  depois `npm install`. Se copiou a pasta na mão, rode `npm install` de novo — mover a
+  pasta quebra os atalhos internos das dependências.
 - **App novo**: baixe o `.apk` mais recente em
   `github.com/dougbi/copa-aranas` → aba **Actions** → run mais recente → **Artifacts**.
   Instala por cima (a assinatura é fixa).
 
 ## Solução de problemas
 
-| Sintoma | Causa provável |
+| Sintoma | Causa provável / solução |
 |---|---|
 | App "sem servidor" | IP do PC mudou → reparear (trocar servidor + QR). Resolva com IP fixo (B6). |
-| "OBS não conectado" no painel | WebSocket desligado, senha errada no `.env`, ou OBS fechado. |
+| Tela branca no OBS / animação travada | Painel de controle → *Limpar cache do Overlay/Painel*. |
+| Não inicia, "porta ocupada" | Painel de controle → *Matar processos travados* → *▶ INICIAR TUDO*. |
+| "OBS não conectado" | WebSocket desligado, senha errada no `.env`, ou OBS fechado. |
 | "Replay Buffer não está ligado" | Clique em "Iniciar Replay Buffer" na doca Controles do OBS. |
 | Celular não acha o PC | Firewall (rode o setup de novo) ou celular em outro Wi-Fi. |
 | Fotos não aparecem no celular | Abra cada time no app uma vez **no Wi-Fi do PC** pra baixar. |
+| `@aranas/shared` não encontrado | Você moveu a pasta → rode `npm install` de novo. |

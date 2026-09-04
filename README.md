@@ -10,6 +10,11 @@ roda como Browser Source com canal alpha real do Chromium.
 | `overlay/`       | React + `@remotion/player` — entra no OBS (fundo transparente)| 5173  |
 | `control-panel/` | Interface do operador (não entra no OBS)                      | 5174  |
 
+> **No dia da transmissão:** 2 cliques em **`PAINEL.bat`** → **▶ INICIAR TUDO**.
+> É um painel de controle (Python/tkinter, `monitor/`) que liga/desliga/reinicia os
+> servidores, mostra o IP do PC e as portas no ar, e tem botões pros travamentos comuns.
+> Sem Python? Use o `INICIAR.bat`.
+
 - **Instalar num PC novo:** [INSTALL.md](INSTALL.md)
 - **App do operador (Android):** [MOBILE.md](MOBILE.md)
 - **App do operador (iPhone / Safari):** [IOS.md](IOS.md)

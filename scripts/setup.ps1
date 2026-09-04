@@ -34,6 +34,17 @@ if (Test-Path "$env:ProgramFiles\obs-studio\bin\64bit\obs64.exe") {
   Write-Host "[ok] OBS instalado — configure ele depois (ver INSTALL.md Parte B)"
 }
 
+# 2b. Python 3 (só pro PAINEL.bat — o painel de controle com interface)
+Refresh-Path
+if (Have python -or (Test-Path "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe")) {
+  Write-Host "[ok] Python já instalado (painel de controle)"
+} else {
+  Write-Host "[..] instalando Python 3.12 (winget)..."
+  winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements --silent
+  Refresh-Path
+  Write-Host "[ok] Python instalado"
+}
+
 # 3. dependências do projeto
 if (Have npm) {
   Write-Host "[..] npm install (pode demorar alguns minutos)..."
@@ -80,7 +91,9 @@ Write-Host ""
 Write-Host "Agora:" -ForegroundColor Cyan
 Write-Host "  1. Configure o OBS (INSTALL.md Parte B) — WebSocket, Replay Buffer, cenas, Browser Sources"
 Write-Host "  2. Preencha server\.env com a senha do OBS"
-Write-Host "  3. Dê 2 cliques em INICIAR.bat"
-Write-Host "  4. No painel (aba Jogo) confira 'Replay (OBS)' verde"
-Write-Host "  5. No celular: instale o .apk e escaneie o QR (Ajustes -> Conectar celular)"
+Write-Host "  3. Dê 2 cliques em PAINEL.bat  (o painel de controle: liga/desliga/monitora tudo)"
+Write-Host "     — ou em INICIAR.bat, se preferir sem interface"
+Write-Host "  4. No painel de controle: botão ▶ INICIAR TUDO, espere as 3 portas ficarem verdes"
+Write-Host "  5. No painel do operador (aba Jogo) confira 'Replay (OBS)' verde"
+Write-Host "  6. No celular: instale o .apk e escaneie o QR (Ajustes -> Conectar celular)"
 Write-Host ""
