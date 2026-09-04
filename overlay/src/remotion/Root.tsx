@@ -105,6 +105,8 @@ export const RemotionRoot: React.FC = () => {
           team: sampleHome,
           player: '9 - Cauê',
           assist: '10 - Juninho',
+          score: '2 - 1',
+          scale: 0.5,
         }}
       />
 

@@ -33,13 +33,20 @@ export function GoalLayer({ event, state }: { event: CueEvent | null; state: Ove
   }, [data]);
 
   const team = state.teams[data?.side ?? 'home'];
+  const score = `${state.score.home} - ${state.score.away}`;
 
   return (
     <Player
       ref={ref}
       className="overlay-layer"
       component={GoalStinger}
-      inputProps={{ team, player: data?.player, assist: data?.assist }}
+      inputProps={{
+        team,
+        player: data?.player,
+        assist: data?.assist,
+        score,
+        scale: state.scoreboardScale ?? 0.28,
+      }}
       durationInFrames={GOAL_DURATION}
       compositionWidth={CANVAS.width}
       compositionHeight={CANVAS.height}

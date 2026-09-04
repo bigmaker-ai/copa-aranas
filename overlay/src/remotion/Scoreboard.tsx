@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   AbsoluteFill,
   interpolate,
@@ -39,8 +40,11 @@ const TIMER_OVERLAP = 24;
 const TIMER_PAD = 60;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** tamanho do nome do time — na altura dos números do placar */
 const nameSize = (s: string) => (s.length > 14 ? 82 : s.length > 10 ? 96 : 110);
+/** os dois lados usam o MESMO corpo — o mais restritivo dos dois */
+const pairSize = (a: string, b: string) => Math.min(nameSize(a), nameSize(b));
 const P = (pts: Array<[number, number]>) => pts.map((p) => p.join(',')).join(' ');
 
 /** cor do time clareada o suficiente pra ler sobre a barra escura */
@@ -341,14 +345,16 @@ const NameCol: React.FC<{
   cityColor: string;
   side: 'home' | 'away';
   width: number;
+  /** corpo do texto (nome e cidade usam o mesmo, animado no rodízio) */
+  fontSize: number;
   reveal: number;
   /** rodízio nome<->cidade ligado */
   swap: boolean;
   /** o que está no ar agora (quando swap) */
   mode: 'name' | 'city';
-}> = ({ name, city, cityColor, side, width, reveal, swap, mode }) => {
+}> = ({ name, city, cityColor, side, width, fontSize, reveal, swap, mode }) => {
   const align = side === 'home' ? 'flex-start' : 'flex-end';
-  const nSize = nameSize(name);
+  const nSize = fontSize;
   const revealClip =
     side === 'home'
       ? `inset(-40% ${(1 - reveal) * 100}% -40% 0)`
@@ -471,19 +477,44 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
     extrapolateRight: 'clamp',
   });
 
-  /* largura elástica e simétrica — nome e cidade têm o MESMO tamanho (p/ o rodízio) */
+  /* largura elástica e simétrica — a barra acompanha o texto QUE ESTÁ NO AR.
+     No rodízio nome<->cidade a barra encolhe/cresce junto com a troca (ex.: time
+     "Goiás" curto vindo de "São Bento do Jacuri" longo — a barra não pode ficar
+     dimensionada pra cidade enquanto mostra o nome curto). */
   const homeAccent = readableAccent(homeColor);
   const awayAccent = readableAccent(awayColor);
-  const nameCol = clamp(
-    Math.max(
-      estNameWidth(homeName, nameSize(homeName)),
-      estNameWidth(awayName, nameSize(awayName)),
-      estNameWidth(homeCity ?? '', nameSize(homeCity ?? '')),
-      estNameWidth(awayCity ?? '', nameSize(awayCity ?? '')),
-    ) + NAME_MARGIN,
-    280,
-    660,
-  );
+
+  const hCity = homeCity || homeName;
+  const aCity = awayCity || awayName;
+  const namesFS = pairSize(homeName, awayName);
+  const citiesFS = pairSize(hCity, aCity);
+  const colFor = (fs: number, a: string, b: string) =>
+    clamp(Math.max(estNameWidth(a, fs), estNameWidth(b, fs)) + NAME_MARGIN, 280, 660);
+  const namesCol = colFor(namesFS, homeName, awayName);
+  const citiesCol = colFor(citiesFS, hCity, aCity);
+
+  /* mix 0 = nome · 1 = cidade — tween por tempo, disparado na troca de nameMode */
+  const swapMix = useRef<{ mode: 'name' | 'city'; from: number; at: number; last: number }>({
+    mode: nameMode,
+    from: nameMode === 'city' ? 1 : 0,
+    at: -999,
+    last: nameMode === 'city' ? 1 : 0,
+  });
+  const wantCity = nameSwap && nameMode === 'city';
+  const target = wantCity ? 1 : 0;
+  if (swapMix.current.mode !== nameMode) {
+    swapMix.current = { mode: nameMode, from: swapMix.current.last, at: frame, last: swapMix.current.last };
+  }
+  const mix = nameSwap
+    ? interpolate(frame - swapMix.current.at, [0, 10], [swapMix.current.from, target], {
+        extrapolateLeft: 'clamp',
+        extrapolateRight: 'clamp',
+      })
+    : 0;
+  swapMix.current.last = mix;
+
+  const nameFS = Math.round(lerp(namesFS, citiesFS, mix));
+  const nameCol = lerp(namesCol, citiesCol, mix);
   const BAR_W = Math.round(2 * (EDGE_PAD + CREST_SLOT) + 2 * nameCol + CENTER_TOP_W);
   const lCX = BAR_W / 2; // centro em coords locais da barra
   const BAR_CX = BAR_X + BAR_W / 2; // centro em coords do bloco
@@ -935,6 +966,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                 cityColor={homeAccent}
                 side="home"
                 width={nameCol}
+                fontSize={nameFS}
                 reveal={nameL}
                 swap={nameSwap}
                 mode={nameMode}
@@ -1053,6 +1085,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                 cityColor={awayAccent}
                 side="away"
                 width={nameCol}
+                fontSize={nameFS}
                 reveal={nameR}
                 swap={nameSwap}
                 mode={nameMode}

@@ -61,6 +61,12 @@ export type GoalStingerProps = {
   team: TeamInfo;
   player?: string;
   assist?: string;
+  /** placar novo já formatado (ex.: "2 - 1") — piscado no fim da animação */
+  score?: string;
+  /** âncora/escala do placar — a animação ocupa o mesmo canto */
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
 };
 
 export type LowerThirdProps = {
