@@ -86,6 +86,13 @@ Pro QR code do celular não mudar toda vez:
 - No **roteador**: reserva de DHCP pro PC, **ou**
 - No **Windows**: Configurações → Rede → Wi-Fi → propriedades → Atribuição de IP → Manual
 
+### B7. (opcional) Moldura de patrocínio estilo Cazé TV
+Se o cliente quiser o jogo encolhendo dentro de uma moldura de patrocinador (com
+rodízio automático) — guia completo em **[PATROCINIO-OBS.md](PATROCINIO-OBS.md)**.
+Precisa instalar 2 plugins do OBS (estão em `00 - Arquivos\05 - Plugins OBS\`) e
+rodar 2 scripts com o OBS aberto; só a transição "Move" tem que ser criada na
+tela (o WebSocket do OBS não permite criar transição por fora).
+
 ---
 
 ## Parte C — rodar e testar
