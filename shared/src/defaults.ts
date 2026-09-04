@@ -9,7 +9,7 @@ export function createInitialState(now: number = Date.now()): OverlayState {
     sponsorName: 'aperam',
     sponsorLogoUrl: '/sponsors/aperam.png',
     competitionLogoUrl: '/competition/copa-aranas.png',
-    scoreboardScale: 0.38,
+    scoreboardScale: 0.28,
     activeSponsor: null,
     sponsorRotation: {
       enabled: false,
