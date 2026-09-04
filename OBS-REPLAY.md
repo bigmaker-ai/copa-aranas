@@ -1,8 +1,8 @@
 # Replay instantâneo (app + OBS)
 
 Fluxo: **gol → "GRAVAR REPLAY"** (o OBS salva os últimos segundos) → **"REPLAY NO AR"**
-(o OBS troca pra cena de replay e toca o vídeo, com o wipe animado por cima) → volta ao
-vivo sozinho quando o vídeo acaba (ou botão **"AO VIVO"**).
+(o OBS toca a **vinheta** de replay primeiro, ~5s, e emenda direto no vídeo do replay)
+→ volta ao vivo sozinho quando o vídeo acaba (ou botão **"AO VIVO"**).
 
 Botões no app: modo **operador** (seção placar/jogo) e no **painel** (aba Jogo → card "Replay (OBS)").
 
@@ -32,6 +32,17 @@ Precisa de **OBS 28 ou mais novo** (o WebSocket já vem embutido).
 - (opcional) coloque nessa cena a mesma câmera/placar que tem na cena ao vivo, pra
   transição ficar suave
 
+### 3b. Vinheta de replay (opcional, já configurada)
+A vinheta oficial (`00 - Arquivos\06 - Vinhetas transmissão\Replay-Vinheta.webm`) toca
+**antes** do vídeo do replay, automático. Pra criar do zero num PC novo:
+```
+node server/setup-vinheta-replay.mjs
+```
+Isso cria a cena `REPLAY-VINHETA` com a Media Source `VinhetaFile` apontando pro
+arquivo. Quando ela termina de tocar, o `server` troca sozinho pra cena `REPLAY` e
+toca o replay de verdade — não precisa mexer em nada na hora do jogo. Se a cena
+`REPLAY-VINHETA` não existir, o replay toca direto (sem vinheta), sem quebrar nada.
+
 ### 4. Apontar o server pro OBS
 No arquivo **`server/.env`** (crie se não existir), adicione:
 
@@ -40,6 +51,8 @@ OBS_URL=ws://127.0.0.1:4455
 OBS_PASSWORD=cole-a-senha-do-passo-1-aqui
 OBS_REPLAY_SCENE=REPLAY
 OBS_REPLAY_SOURCE=ReplayFile
+OBS_VINHETA_SCENE=REPLAY-VINHETA
+OBS_VINHETA_SOURCE=VinhetaFile
 OBS_LIVE_SCENE=Ao Vivo
 ```
 

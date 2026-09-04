@@ -8,14 +8,18 @@ import OBSWebSocket from 'obs-websocket-js';
  *  1. O OBS precisa estar com o **Replay Buffer LIGADO** (Configurações → Saída → Replay Buffer;
  *     e o botão "Iniciar Replay Buffer" na doca de Controles). O tamanho do buffer = duração do replay.
  *  2. `saveReplay()` → OBS grava os últimos N segundos num arquivo.
- *  3. `airReplay()` → aponta a Media Source pro arquivo, troca pra cena de replay, dá play.
- *  4. `backToLive()` (ou automático ao terminar o vídeo) → volta pra cena ao vivo.
+ *  3. `airReplay()` → toca primeiro a VINHETA (cena/fonte fixas — ver setup-vinheta-replay.mjs);
+ *     quando ela acaba, toca o replay de verdade (aponta a Media Source, troca pra cena de replay).
+ *     Se a cena da vinheta não existir, toca o replay direto (sem vinheta).
+ *  4. `backToLive()` (ou automático ao terminar o vídeo do replay) → volta pra cena ao vivo.
  *
  * Config por variável de ambiente (server/.env):
  *   OBS_URL=ws://127.0.0.1:4455
  *   OBS_PASSWORD=...            (a senha do WebSocket Server no OBS)
  *   OBS_REPLAY_SCENE=REPLAY     (cena que tem a Media Source do replay)
  *   OBS_REPLAY_SOURCE=ReplayFile (nome da Media Source)
+ *   OBS_VINHETA_SCENE=REPLAY-VINHETA  (cena com a vinheta que toca ANTES do replay)
+ *   OBS_VINHETA_SOURCE=VinhetaFile
  *   OBS_LIVE_SCENE=             (opcional; vazio = volta pra cena que estava antes)
  */
 
@@ -23,6 +27,8 @@ const URL = process.env.OBS_URL ?? 'ws://127.0.0.1:4455';
 const PASSWORD = process.env.OBS_PASSWORD ?? '';
 const REPLAY_SCENE = process.env.OBS_REPLAY_SCENE ?? 'REPLAY';
 const REPLAY_SOURCE = process.env.OBS_REPLAY_SOURCE ?? 'ReplayFile';
+const VINHETA_SCENE = process.env.OBS_VINHETA_SCENE ?? 'REPLAY-VINHETA';
+const VINHETA_SOURCE = process.env.OBS_VINHETA_SOURCE ?? 'VinhetaFile';
 const LIVE_SCENE = process.env.OBS_LIVE_SCENE ?? '';
 /** moldura de patrocínio estilo Cazé — ver PATROCINIO-OBS.md */
 const SPONSOR_SCENE = process.env.OBS_SPONSOR_SCENE ?? 'JOGO + PATROCINIO';
@@ -36,6 +42,8 @@ let lastLiveScene = '';
 let lastSavedPath = '';
 let sponsorTimer: ReturnType<typeof setTimeout> | null = null;
 let sponsorActive = false;
+/** caminho do replay esperando a vinheta terminar pra entrar no ar */
+let pendingReplayPath: string | null = null;
 
 async function ensure(): Promise<void> {
   if (connected) return;
@@ -72,9 +80,15 @@ setInterval(() => {
   });
 }, 6000);
 
-// volta ao vivo sozinho quando o replay termina
 obs.on('MediaInputPlaybackEnded', (ev) => {
-  if ((ev as { inputName?: string }).inputName === REPLAY_SOURCE) {
+  const inputName = (ev as { inputName?: string }).inputName;
+  if (inputName === VINHETA_SOURCE && pendingReplayPath) {
+    // a vinheta acabou -> agora sim toca o replay de verdade
+    const path = pendingReplayPath;
+    pendingReplayPath = null;
+    playReplayNow(path).catch(() => {});
+  } else if (inputName === REPLAY_SOURCE) {
+    // o replay acabou -> volta ao vivo sozinho
     backToLive().catch(() => {});
   }
 });
@@ -87,6 +101,8 @@ export function obsStatus() {
     url: URL,
     replayScene: REPLAY_SCENE,
     replaySource: REPLAY_SOURCE,
+    vinhetaScene: VINHETA_SCENE,
+    vinhetaSource: VINHETA_SOURCE,
     lastSavedPath,
     sponsorScene: SPONSOR_SCENE,
     sponsorSeconds: SPONSOR_SECONDS,
@@ -151,6 +167,22 @@ export async function saveReplay(): Promise<ObsResult> {
   }
 }
 
+/** aponta a Media Source pro arquivo, troca pra cena de replay, dá play — o replay DE VERDADE */
+async function playReplayNow(path: string): Promise<void> {
+  await obs.call('SetInputSettings', {
+    inputName: REPLAY_SOURCE,
+    inputSettings: { local_file: path, is_local_file: true, looping: false, restart_on_activate: true },
+    overlay: true,
+  });
+  await obs.call('SetCurrentProgramScene', { sceneName: REPLAY_SCENE });
+  await obs
+    .call('TriggerMediaInputAction', {
+      inputName: REPLAY_SOURCE,
+      mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART',
+    })
+    .catch(() => {});
+}
+
 export async function airReplay(): Promise<ObsResult> {
   try {
     await ensure();
@@ -164,18 +196,19 @@ export async function airReplay(): Promise<ObsResult> {
       ?? (cur as { sceneName?: string }).sceneName
       ?? lastLiveScene;
 
-    await obs.call('SetInputSettings', {
-      inputName: REPLAY_SOURCE,
-      inputSettings: { local_file: path, is_local_file: true, looping: false, restart_on_activate: true },
-      overlay: true,
-    });
-    await obs.call('SetCurrentProgramScene', { sceneName: REPLAY_SCENE });
-    await obs
-      .call('TriggerMediaInputAction', {
-        inputName: REPLAY_SOURCE,
+    // tenta tocar a vinheta primeiro (setup-vinheta-replay.mjs); se a cena não
+    // existir (ex.: PC novo sem essa configuração), toca o replay direto
+    pendingReplayPath = null;
+    try {
+      await obs.call('SetCurrentProgramScene', { sceneName: VINHETA_SCENE });
+      await obs.call('TriggerMediaInputAction', {
+        inputName: VINHETA_SOURCE,
         mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART',
-      })
-      .catch(() => {});
+      });
+      pendingReplayPath = path;
+    } catch {
+      await playReplayNow(path);
+    }
     return { ok: true, path };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
@@ -185,6 +218,7 @@ export async function airReplay(): Promise<ObsResult> {
 export async function backToLive(): Promise<ObsResult> {
   try {
     await ensure();
+    pendingReplayPath = null;
     const target = LIVE_SCENE || lastLiveScene;
     if (!target) return { ok: false, error: 'não sei pra qual cena voltar — defina OBS_LIVE_SCENE no .env' };
     await obs.call('SetCurrentProgramScene', { sceneName: target });
