@@ -32,11 +32,6 @@ async function lineupSide(side: 'home' | 'away') {
   }).catch(() => {});
 }
 
-function refereeHasData(state: { referee?: { main?: string; assistant1?: string; assistant2?: string; fourth?: string } }) {
-  const r = state.referee;
-  return !!(r && (r.main || r.assistant1 || r.assistant2 || r.fourth));
-}
-
 async function refereeVisible(visible: boolean) {
   await fetch(`${httpBase()}/api/referee/visible`, {
     method: 'POST',
@@ -101,11 +96,13 @@ function LivePreview({
   total,
   done,
   activeSide,
+  refereeOn,
 }: {
   step: number;
   total: number;
   done: boolean;
   activeSide: 'home' | 'away';
+  refereeOn: boolean;
 }) {
   const [on, setOn] = useState(true);
   const [view, setView] = useState<PreviewView>('lineup');
@@ -122,24 +119,31 @@ function LivePreview({
     </div>
   );
 
-  // seletor casa/visitante (só faz sentido quando a prévia é de escalação)
-  const sideSel = (view === 'lineup' || view === 'all') && (
-    <div className="preview-tabs">
-      <button className={activeSide === 'home' ? 'active' : ''} onClick={() => lineupSide('home')}>
-        casa
-      </button>
-      <button className={activeSide === 'away' ? 'active' : ''} onClick={() => lineupSide('away')}>
-        visitante
-      </button>
-    </div>
-  );
+  // sub-seletor conforme a aba: casa/visitante na escalação, no ar/fora na arbitragem
+  const subSel =
+    view === 'lineup' || view === 'all' ? (
+      <div className="preview-tabs">
+        <button className={activeSide === 'home' ? 'active' : ''} onClick={() => lineupSide('home')}>
+          casa
+        </button>
+        <button className={activeSide === 'away' ? 'active' : ''} onClick={() => lineupSide('away')}>
+          visitante
+        </button>
+      </div>
+    ) : view === 'referee' ? (
+      <div className="preview-tabs">
+        <button className={refereeOn ? 'active' : ''} onClick={() => refereeVisible(!refereeOn)}>
+          {refereeOn ? '■ tirar do ar' : '▶ colocar no ar'}
+        </button>
+      </div>
+    ) : null;
 
   if (full) {
     return (
       <div className={`pv-full${rot ? ' rot' : ''}`}>
         <div className="pv-full-top">
           {tabs}
-          {sideSel}
+          {subSel}
           <button onClick={() => setRot((v) => !v)}>⟳ girar</button>
           <button onClick={() => setFull(false)}>✕ fechar</button>
         </div>
@@ -179,7 +183,7 @@ function LivePreview({
           </button>
         </div>
       </div>
-      {on && sideSel && <div className="preview-head" style={{ paddingTop: 0 }}>{sideSel}</div>}
+      {on && subSel && <div className="preview-head" style={{ paddingTop: 0 }}>{subSel}</div>}
       {on && (
         <div className="preview-stage" onClick={() => setFull(true)}>
           <OverlayFrame view={view} rotate={false} fit={false} />
@@ -276,7 +280,13 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
         )}
       </header>
 
-      <LivePreview step={step} total={total} done={done} activeSide={activeSide} />
+      <LivePreview
+        step={step}
+        total={total}
+        done={done}
+        activeSide={activeSide}
+        refereeOn={!!state.referee?.visible}
+      />
 
       <div className="stepbox">
         <div className="count">
@@ -320,26 +330,46 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
             {state.visibility.scoreboard ? 'esconder placar' : 'mostrar placar'}
           </button>
         </div>
-        {refereeHasData(state) && (
-          <div className="runner-row">
-            <button
-              className={state.referee?.visible ? 'good' : ''}
-              onClick={() => refereeVisible(!state.referee?.visible)}
-            >
-              {state.referee?.visible ? 'esconder arbitragem' : 'mostrar arbitragem'}
-            </button>
-          </div>
-        )}
         <ReplayControls replayActive={!!state.replay?.active} />
+
         <div className="runner-row">
+          <button className="bad" onClick={() => api.score('home', { delta: -1 })}>
+            –
+          </button>
           <button className="good" onClick={() => api.score('home', { delta: 1 })}>
             + {state.teams.home.shortName}
           </button>
-          <span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>
+          <span className="mono" style={{ fontSize: 24, fontWeight: 800 }}>
             {state.score.home} - {state.score.away}
           </span>
           <button className="good" onClick={() => api.score('away', { delta: 1 })}>
             + {state.teams.away.shortName}
+          </button>
+          <button className="bad" onClick={() => api.score('away', { delta: -1 })}>
+            –
+          </button>
+        </div>
+
+        <div className="runner-row" style={{ flexWrap: 'wrap' }}>
+          <span className="mono muted" style={{ minWidth: 62 }}>
+            acrésc. +{state.clock.stoppageMin}
+          </span>
+          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+            <button
+              key={n}
+              className={state.clock.stoppageMin === n ? 'good' : ''}
+              style={{ flex: '0 0 auto', minWidth: 40, padding: '12px 8px' }}
+              onClick={() => api.clock({ action: 'stoppage', minutes: n })}
+            >
+              +{n}
+            </button>
+          ))}
+          <button
+            className="bad"
+            style={{ flex: '0 0 auto', minWidth: 40 }}
+            onClick={() => api.clock({ action: 'stoppage', minutes: 0 })}
+          >
+            ✕
           </button>
         </div>
       </div>
