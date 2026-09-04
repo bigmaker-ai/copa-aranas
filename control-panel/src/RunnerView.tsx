@@ -40,6 +40,71 @@ async function refereeVisible(visible: boolean) {
   }).catch(() => {});
 }
 
+interface RefData {
+  main?: string;
+  assistant1?: string;
+  assistant2?: string;
+  fourth?: string;
+}
+
+/** edição rápida da arbitragem no operador (aparece na aba "arbitragem" da prévia) */
+function RefereeQuick({ data: r, on }: { data: RefData; on: boolean }) {
+  const [f, setF] = useState<RefData>({
+    main: r.main ?? '',
+    assistant1: r.assistant1 ?? '',
+    assistant2: r.assistant2 ?? '',
+    fourth: r.fourth ?? '',
+  });
+  const [saved, setSaved] = useState(true);
+
+  const fields: [keyof RefData, string][] = [
+    ['main', 'Árbitro'],
+    ['assistant1', 'Assistente 1'],
+    ['assistant2', 'Assistente 2'],
+    ['fourth', '4º árbitro'],
+  ];
+
+  const save = async () => {
+    await fetch(`${httpBase()}/api/referee`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(f),
+    }).catch(() => {});
+    setSaved(true);
+  };
+
+  return (
+    <div className="ref-quick">
+      {fields.map(([k, label]) => (
+        <input
+          key={k}
+          placeholder={label}
+          value={f[k] ?? ''}
+          onChange={(e) => {
+            setF({ ...f, [k]: e.target.value });
+            setSaved(false);
+          }}
+          onBlur={save}
+        />
+      ))}
+      <div className="runner-row">
+        <button className={saved ? '' : 'primary'} onClick={save}>
+          {saved ? 'salvo ✓' : 'salvar'}
+        </button>
+        <button
+          className={on ? 'bad' : 'good'}
+          onClick={async () => {
+            if (!saved) await save();
+            refereeVisible(!on);
+          }}
+        >
+          {on ? '■ tirar do ar' : '▶ colocar no ar'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 async function replayPost(path: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await fetch(`${httpBase()}${path}`, { method: 'POST' });
@@ -97,12 +162,14 @@ function LivePreview({
   done,
   activeSide,
   refereeOn,
+  referee,
 }: {
   step: number;
   total: number;
   done: boolean;
   activeSide: 'home' | 'away';
   refereeOn: boolean;
+  referee: RefData;
 }) {
   const [on, setOn] = useState(true);
   const [view, setView] = useState<PreviewView>('lineup');
@@ -119,31 +186,32 @@ function LivePreview({
     </div>
   );
 
-  // sub-seletor conforme a aba: casa/visitante na escalação, no ar/fora na arbitragem
-  const subSel =
-    view === 'lineup' || view === 'all' ? (
-      <div className="preview-tabs">
-        <button className={activeSide === 'home' ? 'active' : ''} onClick={() => lineupSide('home')}>
-          casa
-        </button>
-        <button className={activeSide === 'away' ? 'active' : ''} onClick={() => lineupSide('away')}>
-          visitante
-        </button>
-      </div>
-    ) : view === 'referee' ? (
-      <div className="preview-tabs">
-        <button className={refereeOn ? 'active' : ''} onClick={() => refereeVisible(!refereeOn)}>
-          {refereeOn ? '■ tirar do ar' : '▶ colocar no ar'}
-        </button>
-      </div>
-    ) : null;
+  // sub-seletor conforme a aba: casa/visitante na escalação
+  const sideSel = (view === 'lineup' || view === 'all') && (
+    <div className="preview-tabs">
+      <button className={activeSide === 'home' ? 'active' : ''} onClick={() => lineupSide('home')}>
+        casa
+      </button>
+      <button className={activeSide === 'away' ? 'active' : ''} onClick={() => lineupSide('away')}>
+        visitante
+      </button>
+    </div>
+  );
+  const refToggle = view === 'referee' && (
+    <div className="preview-tabs">
+      <button className={refereeOn ? 'active' : ''} onClick={() => refereeVisible(!refereeOn)}>
+        {refereeOn ? '■ tirar do ar' : '▶ colocar no ar'}
+      </button>
+    </div>
+  );
 
   if (full) {
     return (
       <div className={`pv-full${rot ? ' rot' : ''}`}>
         <div className="pv-full-top">
           {tabs}
-          {subSel}
+          {sideSel}
+          {refToggle}
           <button onClick={() => setRot((v) => !v)}>⟳ girar</button>
           <button onClick={() => setFull(false)}>✕ fechar</button>
         </div>
@@ -183,7 +251,12 @@ function LivePreview({
           </button>
         </div>
       </div>
-      {on && subSel && <div className="preview-head" style={{ paddingTop: 0 }}>{subSel}</div>}
+      {on && sideSel && <div className="preview-head" style={{ paddingTop: 0 }}>{sideSel}</div>}
+      {on && view === 'referee' && (
+        <div className="preview-head" style={{ paddingTop: 0, display: 'block' }}>
+          <RefereeQuick data={referee} on={refereeOn} />
+        </div>
+      )}
       {on && (
         <div className="preview-stage" onClick={() => setFull(true)}>
           <OverlayFrame view={view} rotate={false} fit={false} />
@@ -286,6 +359,7 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
         done={done}
         activeSide={activeSide}
         refereeOn={!!state.referee?.visible}
+        referee={state.referee ?? {}}
       />
 
       <div className="stepbox">
@@ -350,27 +424,22 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
           </button>
         </div>
 
-        <div className="runner-row" style={{ flexWrap: 'wrap' }}>
-          <span className="mono muted" style={{ minWidth: 62 }}>
-            acrésc. +{state.clock.stoppageMin}
-          </span>
-          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-            <button
-              key={n}
-              className={state.clock.stoppageMin === n ? 'good' : ''}
-              style={{ flex: '0 0 auto', minWidth: 40, padding: '12px 8px' }}
-              onClick={() => api.clock({ action: 'stoppage', minutes: n })}
-            >
-              +{n}
-            </button>
-          ))}
-          <button
-            className="bad"
-            style={{ flex: '0 0 auto', minWidth: 40 }}
-            onClick={() => api.clock({ action: 'stoppage', minutes: 0 })}
+        <div className="runner-row">
+          <label className="field" style={{ margin: 0, flex: 1 }}>
+            acréscimos
+          </label>
+          <select
+            value={state.clock.stoppageMin}
+            onChange={(e) => api.clock({ action: 'stoppage', minutes: Number(e.target.value) })}
+            style={{ flex: 1, fontSize: 16, padding: '12px 10px' }}
           >
-            ✕
-          </button>
+            <option value={0}>sem acréscimo</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].map((n) => (
+              <option key={n} value={n}>
+                +{n} min
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

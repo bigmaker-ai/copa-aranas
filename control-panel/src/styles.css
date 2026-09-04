@@ -893,6 +893,20 @@ label.field {
   min-width: 46px;
   text-align: center;
 }
+
+.ref-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+.ref-quick input {
+  font-size: 15px;
+  padding: 10px 12px;
+}
+.ref-quick .runner-row {
+  margin-top: 2px;
+}
 .runner .stepbox {
   background: linear-gradient(180deg, var(--panel), #121821);
   border: 1px solid var(--stroke);
