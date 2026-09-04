@@ -458,7 +458,7 @@ function DisplayCard({ state, api }: { state: State; api: Api }) {
         </label>
         <input
           type="range"
-          min={0.4}
+          min={0.2}
           max={0.85}
           step={0.01}
           value={state.scoreboardScale}
@@ -470,7 +470,7 @@ function DisplayCard({ state, api }: { state: State; api: Api }) {
         </span>
       </div>
       <div className="row">
-        {[0.48, 0.55, 0.62, 0.7].map((s) => (
+        {[0.26, 0.32, 0.4, 0.5].map((s) => (
           <button
             key={s}
             className={Math.abs(state.scoreboardScale - s) < 0.005 ? 'primary' : 'ghost'}
