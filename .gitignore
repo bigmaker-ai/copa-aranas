@@ -26,9 +26,18 @@ control-panel/android/capacitor-cordova-android-plugins/build/
 control-panel/android/local.properties
 control-panel/android/app/src/main/assets/public/
 control-panel/android/app/src/main/assets/capacitor.config.json
-control-panel/ios/
+# iOS — projeto versionado; builds/pods de fora
+control-panel/ios/App/Pods/
+control-panel/ios/App/build/
+control-panel/ios/App/App/public/
+control-panel/ios/App/App/capacitor.config.json
+control-panel/ios/App/Podfile.lock
+control-panel/ios/.gitkeep
 *.apk
+*.ipa
 *.keystore
 *.jks
+*.mobileprovision
+*.p12
 # exceção: o keystore de DEBUG é público (senha padrão "android") e precisa ser fixo
 !control-panel/android/app/debug.keystore
