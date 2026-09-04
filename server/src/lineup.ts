@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LineupBoard, LineupSlot } from '@aranas/shared';
+import type { LineupBoard, LineupSlot, StaffMember } from '@aranas/shared';
 
 const ROSTERS_PATH = path.resolve(process.cwd(), '../overlay/public/rosters.json');
 
@@ -80,6 +80,10 @@ export interface LineupRequest {
   /** números na ordem da formação (GK, defesa→ataque) OU objetos {number,name} */
   starters: Array<number | { number: number; name?: string }>;
   reserves?: Array<number | { number: number; name?: string }>;
+  /** comissão técnica explícita (o 1º é o técnico). Se ausente, usa a do rosters.json. */
+  staff?: Array<string | { name: string; role?: string }>;
+  /** mostrar a comissão completa (padrão true) ou só o técnico */
+  fullStaff?: boolean;
 }
 
 /** Resolve a request do agente/painel num LineupBoard pronto pro overlay. */
@@ -100,27 +104,63 @@ export function buildLineupBoard(req: LineupRequest): LineupBoard {
     };
   };
 
-  // técnico: casa pelo nome/sobrenome, senão usa o texto cru
-  let coachName = (req.coach ?? '').trim();
-  let coachPhoto = '';
-  if (coachName) {
-    const c = roster.coaches.find(
-      (x) =>
-        x.name.toLowerCase().includes(coachName.toLowerCase()) ||
-        coachName.toLowerCase().includes(x.short.toLowerCase()),
+  // acha uma pessoa da comissão do rosters.json por nome/sobrenome
+  const findCoach = (q: string) => {
+    const s = q.trim().toLowerCase();
+    if (!s) return undefined;
+    return roster.coaches.find(
+      (x) => x.name.toLowerCase().includes(s) || s.includes(x.short.toLowerCase()),
     );
-    if (c) {
-      coachName = shortCoach(c.name);
-      coachPhoto = c.photo;
-    } else {
-      coachName = shortCoach(coachName);
+  };
+
+  /* comissão técnica: o 1º é o técnico.
+     - se req.staff veio explícito, usa ele (resolve foto pelo rosters.json)
+     - senão, usa toda a comissão do rosters.json, com o técnico (req.coach) na frente */
+  let staff: StaffMember[] = [];
+  if (req.staff && req.staff.length) {
+    staff = req.staff.map((item, i) => {
+      const name = typeof item === 'string' ? item : item.name;
+      const role = typeof item === 'string' ? undefined : item.role;
+      const c = findCoach(name);
+      return {
+        name: shortCoach(c?.name ?? name),
+        role: role ?? (i === 0 ? 'TÉCNICO' : ''),
+        photo: c?.photo,
+      };
+    });
+  } else {
+    const head = findCoach(req.coach ?? '') ?? roster.coaches[0];
+    const rest = roster.coaches.filter((c) => c !== head);
+    const ordered = head ? [head, ...rest] : rest;
+    staff = ordered.map((c, i) => ({
+      name: shortCoach(c.name),
+      role: i === 0 ? 'TÉCNICO' : '',
+      photo: c.photo,
+    }));
+    // técnico digitado que não casa com ninguém do elenco
+    if (!head && (req.coach ?? '').trim()) {
+      staff = [{ name: shortCoach(req.coach!), role: 'TÉCNICO' }];
     }
-  } else if (roster.coaches[0]) {
-    coachName = shortCoach(roster.coaches[0].name);
-    coachPhoto = roster.coaches[0].photo;
   }
+  if (req.fullStaff === false) staff = staff.slice(0, 1);
+
+  const coachName = staff[0]?.name ?? '';
+  const coachPhoto = staff[0]?.photo ?? '';
 
   const meta = META[req.team] ?? { city: '', logo: `/logos/${req.team}.png` };
+
+  const starters = req.starters.slice(0, 11).map(resolve);
+
+  // reservas: usa a lista enviada; se vier vazia, cai no "banco automático"
+  // (todo mundo do elenco que não é titular) pra nunca ficar sem reservas no ar
+  const starterNums = new Set(starters.map((s) => s.number));
+  let reserves = (req.reserves ?? []).map(resolve);
+  if (reserves.length === 0) {
+    reserves = roster.players
+      .filter((p) => !starterNums.has(p.number))
+      .map((p) => ({ number: p.number, name: p.short.toUpperCase(), photo: p.photo }));
+  }
+  reserves = reserves.slice(0, 12);
 
   return {
     visible: true,
@@ -132,7 +172,8 @@ export function buildLineupBoard(req: LineupRequest): LineupBoard {
     formation: req.formation || '4-3-3',
     coachName,
     coachPhoto,
-    starters: req.starters.slice(0, 11).map(resolve),
-    reserves: (req.reserves ?? []).slice(0, 9).map(resolve),
+    staff,
+    starters,
+    reserves,
   };
 }

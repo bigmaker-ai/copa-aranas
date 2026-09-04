@@ -15,6 +15,13 @@ export const sampleLineupBoard: LineupBoardProps = {
   step: 12, // tudo revelado (p/ o Studio / render de teste)
   coachName: 'ALLEF HÉRICLES',
   coachPhoto: '/coaches/aranas/allef-hericles-costa-paulo.png',
+  staff: [
+    { name: 'ALLEF HÉRICLES', role: 'TÉCNICO', photo: '/coaches/aranas/allef-hericles-costa-paulo.png' },
+    { name: 'EDNEI FERREIRA', role: '', photo: '/coaches/aranas/ednei-ferreira-de-oliveira.png' },
+    { name: 'GLEISSION CORREIA', role: '', photo: '/coaches/aranas/gleission-correia-de-abreu.png' },
+    { name: 'LEANDRO FERREIRA', role: '', photo: '/coaches/aranas/leandro-ferreira-carvalho.png' },
+    { name: 'MARINILSON XAVIER', role: '', photo: '/coaches/aranas/marinilson-xavier-gomes.png' },
+  ],
   starters: [
     p(1, 'ROMÃO'), // GK
     p(2, 'SANTOS'),

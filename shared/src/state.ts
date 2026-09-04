@@ -100,12 +100,21 @@ export interface LineupSlot {
   photo?: string;
 }
 
+/** Membro da comissão técnica (técnico, auxiliar, preparador, etc). */
+export interface StaffMember {
+  /** nome curto exibido */
+  name: string;
+  /** função, se conhecida (ex: "TÉCNICO", "AUXILIAR"). Vazio = sem rótulo. */
+  role?: string;
+  photo?: string;
+}
+
 /** Estado do gráfico de escalação em tela cheia (rota ?view=lineup). */
 export interface LineupBoard {
   visible: boolean;
   /**
    * Passo do "slide" que o operador avança:
-   *  0 = nada · 1 = campo + cabeçalho + técnico + reservas ·
+   *  0 = nada · 1 = campo + cabeçalho + comissão técnica + reservas ·
    *  2..(1+N) = revela o titular 1..N (na ordem do array `starters`)
    */
   step: number;
@@ -117,11 +126,14 @@ export interface LineupBoard {
   teamLogoUrl?: string;
   /** Ex: "4-2-3-1" — define o posicionamento no campo */
   formation: string;
+  /** técnico principal (retrocompat — = staff[0] quando há comissão) */
   coachName: string;
   coachPhoto?: string;
+  /** comissão técnica completa (técnico + auxiliares); técnico é o 1º */
+  staff?: StaffMember[];
   /** 11 titulares em ordem de formação: GK, depois defesa→ataque, esq→dir */
   starters: LineupSlot[];
-  /** reservas exibidos na coluna (até ~7) */
+  /** reservas exibidos na coluna (até ~12) */
   reserves: LineupSlot[];
 }
 

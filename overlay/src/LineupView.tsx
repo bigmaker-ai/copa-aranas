@@ -29,6 +29,7 @@ export function LineupView() {
           formation: b.formation || '4-3-3',
           coachName: b.coachName,
           coachPhoto: b.coachPhoto,
+          staff: b.staff,
           starters: b.starters,
           reserves: b.reserves,
           step: b.step ?? 0,

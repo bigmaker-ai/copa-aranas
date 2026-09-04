@@ -6,7 +6,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import type { LineupSlot } from '@aranas/shared';
+import type { LineupSlot, StaffMember } from '@aranas/shared';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from '../theme.js';
 import { fieldMarkings, formationSlots, type SlotPos } from './fieldLayout.js';
 import { LITE } from '../../env.js';
@@ -21,9 +21,11 @@ export type LineupBoardProps = {
   formation: string;
   coachName: string;
   coachPhoto?: string;
+  /** comissão técnica completa (técnico é o 1º). Se ausente, usa coachName/coachPhoto */
+  staff?: StaffMember[];
   starters: LineupSlot[];
   reserves: LineupSlot[];
-  /** passo do slide: 1 = campo + cabeçalho + técnico + reservas · 2+i revela titular i */
+  /** passo do slide: 1 = campo + cabeçalho + comissão técnica + reservas · 2+i revela titular i */
   step: number;
 };
 
@@ -258,18 +260,74 @@ const Header: React.FC<{ props: LineupBoardProps; shown: boolean }> = ({ props, 
 
 /* ───────────────────────── coluna esquerda ───────────────────────── */
 
+/** miniatura de foto recortada — <img> puro (não quebra o render se a foto faltar) */
+const Thumb: React.FC<{ src?: string; size: number; radius?: number }> = ({ src, size, radius = 9 }) => {
+  const url = asset(src);
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderRadius: radius,
+        overflow: 'hidden',
+        background: 'linear-gradient(180deg, #16241b, #0a1310)',
+        border: `1.5px solid rgba(51,224,42,0.55)`,
+      }}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: '50% 8%',
+            filter: 'brightness(1.12) contrast(1.05)',
+          }}
+        />
+      ) : null}
+    </div>
+  );
+};
+
 const SideColumn: React.FC<{ props: LineupBoardProps; coachShown: boolean; reservesShown: boolean }> = ({
   props,
   coachShown,
   reservesShown,
 }) => {
-  const coachSrc = asset(props.coachPhoto);
   const panel: React.CSSProperties = {
     background: 'linear-gradient(180deg, rgba(9,17,13,0.95), rgba(4,10,7,0.95))',
     border: `1.5px solid rgba(51,224,42,0.55)`,
     borderRadius: 16,
     boxShadow: '0 0 22px rgba(51,224,42,0.16), 0 14px 30px rgba(0,0,0,0.5)',
   };
+
+  // comissão: usa props.staff; se não vier, monta a partir do técnico único
+  const staff =
+    props.staff && props.staff.length
+      ? props.staff
+      : props.coachName
+        ? [{ name: props.coachName, role: 'TÉCNICO', photo: props.coachPhoto }]
+        : [];
+  const head = staff[0];
+  const rest = staff.slice(1, 5);
+
+  const RES_MAX = 8;
+  const shownReserves = props.reserves.slice(0, RES_MAX);
+  const moreReserves = props.reserves.length - shownReserves.length;
+
+  const heading = (txt: string) => (
+    <>
+      <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, color: copa.green, letterSpacing: 3 }}>{txt}</span>
+      <div style={{ height: 1, background: 'rgba(51,224,42,0.4)', margin: '6px 0 9px' }} />
+    </>
+  );
+
   return (
     <div
       style={{
@@ -280,52 +338,99 @@ const SideColumn: React.FC<{ props: LineupBoardProps; coachShown: boolean; reser
         bottom: 34,
         display: 'flex',
         flexDirection: 'column',
-        gap: 16,
+        gap: 15,
         pointerEvents: 'none',
         zIndex: 60,
       }}
     >
-      {/* técnico — foto ~40% */}
-      <div style={{ ...panel, ...reveal(coachShown, 20), height: 138, display: 'flex', alignItems: 'stretch', gap: 14, padding: 13 }}>
-        <div
-          style={{
-            width: '40%',
-            flexShrink: 0,
-            borderRadius: 11,
-            overflow: 'hidden',
-            border: `1.5px solid ${copa.green}`,
-            background: '#0c1611',
-          }}
-        >
-          {coachSrc ? (
-            <Img src={coachSrc} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 6%' }} />
-          ) : null}
+      {/* comissão técnica */}
+      <div
+        style={{
+          ...panel,
+          ...reveal(coachShown, 20),
+          flexShrink: 0,
+          padding: '11px 13px 13px',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {heading(staff.length > 1 ? 'COMISSÃO TÉCNICA' : 'TÉCNICO')}
+
+        {/* técnico — destaque */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+          <Thumb src={head?.photo} size={68} radius={11} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+            <span style={{ fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 16, letterSpacing: 2, color: copa.green }}>
+              {head?.role || 'TÉCNICO'}
+            </span>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 29, color: '#fff', lineHeight: 1.02 }}>
+              {head?.name || '—'}
+            </span>
+          </div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5, minWidth: 0, paddingLeft: 2 }}>
-          <span style={{ fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 19, letterSpacing: 2, color: copa.green }}>
-            TÉCNICO
-          </span>
-          <span style={{ fontFamily: FONT_DISPLAY, fontSize: 32, color: '#fff', lineHeight: 1.02 }}>
-            {props.coachName || '—'}
-          </span>
-        </div>
+
+        {/* auxiliares */}
+        {rest.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
+            {rest.map((m, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                <Thumb src={m.photo} size={40} />
+                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  {m.role ? (
+                    <span
+                      style={{
+                        fontFamily: FONT_CONDENSED,
+                        fontWeight: 700,
+                        fontSize: 12,
+                        letterSpacing: 1.5,
+                        color: copa.green,
+                      }}
+                    >
+                      {m.role}
+                    </span>
+                  ) : null}
+                  <span
+                    style={{
+                      fontFamily: FONT_DISPLAY,
+                      fontSize: 21,
+                      color: '#fff',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {m.name}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* reservas — painel só do tamanho do conteúdo */}
-      <div style={{ ...panel, ...reveal(reservesShown, 24), padding: '11px 13px 13px', display: 'flex', flexDirection: 'column' }}>
-        <span style={{ fontFamily: FONT_DISPLAY, fontSize: 23, color: copa.green, letterSpacing: 3, marginBottom: 3 }}>
-          RESERVAS
-        </span>
-        <div style={{ height: 1, background: 'rgba(51,224,42,0.4)', marginBottom: 8 }} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-          {props.reserves.slice(0, 8).map((r, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {/* reservas */}
+      <div
+        style={{
+          ...panel,
+          ...reveal(reservesShown, 24),
+          flexShrink: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+          padding: '11px 13px 13px',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {heading('RESERVAS')}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {shownReserves.map((r, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
               <span
                 style={{
-                  width: 46,
-                  height: 39,
+                  width: 44,
+                  height: 40,
                   flexShrink: 0,
-                  borderRadius: 7,
+                  borderRadius: 8,
                   border: `1.5px solid ${copa.green}`,
                   background: '#070f0a',
                   display: 'grid',
@@ -337,21 +442,7 @@ const SideColumn: React.FC<{ props: LineupBoardProps; coachShown: boolean; reser
               >
                 {r.number}
               </span>
-              <div
-                style={{
-                  width: 46,
-                  height: 46,
-                  flexShrink: 0,
-                  borderRadius: 8,
-                  overflow: 'hidden',
-                  background: '#0c1611',
-                  border: '1px solid rgba(51,224,42,0.4)',
-                }}
-              >
-                {asset(r.photo) ? (
-                  <Img src={asset(r.photo)!} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 6%' }} />
-                ) : null}
-              </div>
+              <Thumb src={r.photo} size={50} />
               <span
                 style={{
                   fontFamily: FONT_DISPLAY,
@@ -366,6 +457,14 @@ const SideColumn: React.FC<{ props: LineupBoardProps; coachShown: boolean; reser
               </span>
             </div>
           ))}
+          {moreReserves > 0 && (
+            <span style={{ fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 17, color: copa.green, letterSpacing: 1, marginTop: 2 }}>
+              +{moreReserves} no banco
+            </span>
+          )}
+          {shownReserves.length === 0 && (
+            <span style={{ fontFamily: FONT_CONDENSED, fontSize: 18, color: 'rgba(255,255,255,0.5)' }}>—</span>
+          )}
         </div>
       </div>
     </div>

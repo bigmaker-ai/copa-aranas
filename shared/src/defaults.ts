@@ -65,6 +65,7 @@ export function createInitialState(now: number = Date.now()): OverlayState {
       formation: '4-3-3',
       coachName: '',
       coachPhoto: '',
+      staff: [],
       starters: [],
       reserves: [],
     },

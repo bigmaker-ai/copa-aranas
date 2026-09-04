@@ -322,7 +322,7 @@ function ReplayControls({ replayActive }: { replayActive: boolean }) {
 /** o que o passo N revela */
 function stepLabel(step: number, starters: { number: number; name: string }[]): string {
   if (step <= 0) return 'nada no ar';
-  if (step === 1) return 'campo + técnico + reservas';
+  if (step === 1) return 'campo + comissão + reservas';
   const p = starters[step - 2];
   return p ? `+ ${p.number} ${p.name}` : 'completo';
 }
