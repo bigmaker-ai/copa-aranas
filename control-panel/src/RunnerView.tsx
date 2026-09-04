@@ -75,7 +75,7 @@ function OverlayFrame({ view, rotate, fit }: { view: PreviewView; rotate: boolea
             ? `translate(-50%, -50%) rotate(90deg) scale(${scale})`
             : `translate(-50%, -50%) scale(${scale})`,
         }}
-        src={`${overlayBase()}/${VIEW_QS[view]}`}
+        src={`${overlayBase()}/${VIEW_QS[view]}${VIEW_QS[view] ? '&' : '?'}lite=1`}
         title="prévia"
       />
     </div>

@@ -3,6 +3,7 @@ import { PERIOD_SHORT, displayMs, formatClock, type Side } from '@aranas/shared'
 import { PlayerLayer } from './PlayerLayer.js';
 import { GoalLayer } from './GoalLayer.js';
 import { ReplayLayer } from './ReplayLayer.js';
+import { LITE } from './env.js';
 import { useOverlaySocket } from './useOverlaySocket.js';
 import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
@@ -42,7 +43,7 @@ export function OverlayApp() {
   // relógio de parede para o cronômetro (o Player fica pausado no hold)
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), 250);
+    const i = setInterval(() => setNow(Date.now()), LITE ? 1000 : 250);
     return () => clearInterval(i);
   }, []);
 

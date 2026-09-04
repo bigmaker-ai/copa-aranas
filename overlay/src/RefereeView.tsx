@@ -1,4 +1,5 @@
 import { useOverlaySocket } from './useOverlaySocket.js';
+import { LITE } from './env.js';
 
 const GREEN = '#33E02A';
 
@@ -57,7 +58,7 @@ export function RefereeView() {
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            filter: 'brightness(0.4) saturate(0.85) blur(2px)',
+            filter: LITE ? 'brightness(0.4) saturate(0.85)' : 'brightness(0.4) saturate(0.85) blur(2px)',
           }}
         />
         <div

@@ -9,6 +9,7 @@ import {
 import type { LineupSlot } from '@aranas/shared';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from '../theme.js';
 import { fieldMarkings, formationSlots, type SlotPos } from './fieldLayout.js';
+import { LITE } from '../../env.js';
 
 export const LINEUPBOARD_IN = 40;
 export const LINEUPBOARD_OUT = 22;
@@ -65,8 +66,9 @@ const FieldGraphic: React.FC<{ shown: boolean }> = ({ shown }) => {
           position: 'absolute',
           inset: 0,
           overflow: 'visible',
-          filter:
-            'drop-shadow(0 0 24px rgba(51,224,42,0.32)) drop-shadow(0 0 60px rgba(51,224,42,0.16))',
+          filter: LITE
+            ? 'none'
+            : 'drop-shadow(0 0 24px rgba(51,224,42,0.32)) drop-shadow(0 0 60px rgba(51,224,42,0.16))',
         }}
       >
         <defs>
@@ -126,8 +128,9 @@ const PlayerCard: React.FC<{ slot: SlotPos; player: LineupSlot; shown: boolean }
               maxHeight: CARD_H + 6,
               objectFit: 'contain',
               objectPosition: '50% 100%',
-              filter:
-                'brightness(1.05) contrast(1.03) drop-shadow(0 10px 12px rgba(0,0,0,0.5)) drop-shadow(0 0 9px rgba(51,224,42,0.22))',
+              filter: LITE
+                ? 'brightness(1.05) contrast(1.03) drop-shadow(0 6px 8px rgba(0,0,0,0.5))'
+                : 'brightness(1.05) contrast(1.03) drop-shadow(0 10px 12px rgba(0,0,0,0.5)) drop-shadow(0 0 9px rgba(51,224,42,0.22))',
             }}
           />
         ) : null}
@@ -395,7 +398,7 @@ export const LineupBoard: React.FC<LineupBoardProps> = (props) => {
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            filter: 'brightness(0.44) saturate(0.85) blur(2px)',
+            filter: LITE ? 'brightness(0.44) saturate(0.85)' : 'brightness(0.44) saturate(0.85) blur(2px)',
           }}
         />
         <AbsoluteFill style={{ background: 'radial-gradient(130% 100% at 55% 20%, transparent 30%, rgba(0,0,0,0.74) 100%)' }} />
