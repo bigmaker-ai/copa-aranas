@@ -18,7 +18,7 @@ import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
 import { buildLineupBoard, listRosters, loadRosters } from './lineup.js';
-import { airReplay, backToLive, obsStatus, saveReplay } from './obs.js';
+import { airReplay, backToLive, obsStatus, saveReplay, sponsorFrame } from './obs.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -173,6 +173,12 @@ app.post('/api/replay/live', async (_req, res) => {
   broadcastState(store.patch({ replay: { active: false } } as any));
   hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
   res.json(r);
+});
+
+/** moldura de patrocínio (estilo Cazé): troca pra cena do patrocínio por ~10s, volta sozinho */
+app.post('/api/sponsor/frame', async (req, res) => {
+  const on = (req.body as { on?: boolean })?.on !== false;
+  res.json(await sponsorFrame(on));
 });
 
 /* ─── upload de logo de time (base64) → grava em overlay/public/logos/uploads ─── */

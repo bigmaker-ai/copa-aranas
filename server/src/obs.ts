@@ -24,6 +24,9 @@ const PASSWORD = process.env.OBS_PASSWORD ?? '';
 const REPLAY_SCENE = process.env.OBS_REPLAY_SCENE ?? 'REPLAY';
 const REPLAY_SOURCE = process.env.OBS_REPLAY_SOURCE ?? 'ReplayFile';
 const LIVE_SCENE = process.env.OBS_LIVE_SCENE ?? '';
+/** moldura de patrocínio estilo Cazé — ver PATROCINIO-OBS.md */
+const SPONSOR_SCENE = process.env.OBS_SPONSOR_SCENE ?? 'JOGO + PATROCINIO';
+const SPONSOR_SECONDS = Math.max(3, Number(process.env.OBS_SPONSOR_SECONDS ?? 10));
 
 const obs = new OBSWebSocket();
 let connected = false;
@@ -31,6 +34,8 @@ let connecting: Promise<void> | null = null;
 let lastError = '';
 let lastLiveScene = '';
 let lastSavedPath = '';
+let sponsorTimer: ReturnType<typeof setTimeout> | null = null;
+let sponsorActive = false;
 
 async function ensure(): Promise<void> {
   if (connected) return;
@@ -83,8 +88,45 @@ export function obsStatus() {
     replayScene: REPLAY_SCENE,
     replaySource: REPLAY_SOURCE,
     lastSavedPath,
+    sponsorScene: SPONSOR_SCENE,
+    sponsorSeconds: SPONSOR_SECONDS,
+    sponsorActive,
     error: connected ? '' : lastError,
   };
+}
+
+/**
+ * Moldura de patrocínio: `on` → troca pra cena do patrocínio e volta sozinho
+ * depois de OBS_SPONSOR_SECONDS. `off` → volta na hora.
+ */
+export async function sponsorFrame(on: boolean): Promise<ObsResult> {
+  try {
+    await ensure();
+    if (sponsorTimer) {
+      clearTimeout(sponsorTimer);
+      sponsorTimer = null;
+    }
+    if (on) {
+      const cur = await obs.call('GetCurrentProgramScene');
+      const name =
+        (cur as { currentProgramSceneName?: string; sceneName?: string }).currentProgramSceneName ??
+        (cur as { sceneName?: string }).sceneName;
+      if (name && name !== SPONSOR_SCENE) lastLiveScene = name;
+      await obs.call('SetCurrentProgramScene', { sceneName: SPONSOR_SCENE });
+      sponsorActive = true;
+      sponsorTimer = setTimeout(() => {
+        sponsorFrame(false).catch(() => {});
+      }, SPONSOR_SECONDS * 1000);
+      return { ok: true };
+    }
+    const target = LIVE_SCENE || lastLiveScene;
+    if (target) await obs.call('SetCurrentProgramScene', { sceneName: target });
+    sponsorActive = false;
+    return { ok: true };
+  } catch (e) {
+    sponsorActive = false;
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
 }
 
 export async function saveReplay(): Promise<ObsResult> {

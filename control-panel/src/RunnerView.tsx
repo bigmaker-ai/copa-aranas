@@ -291,8 +291,17 @@ function ReplayControls({ replayActive }: { replayActive: boolean }) {
     if (r.ok && path === '/api/replay/live') setSaved(false);
   };
 
+  const sponsor = async () => {
+    setMsg('…');
+    const r = await replayPost('/api/sponsor/frame');
+    setMsg(r.ok ? 'patrocínio no ar' : r.error || 'falhou');
+  };
+
   return (
     <>
+      <div className="runner-row">
+        <button onClick={sponsor}>🏷️ PATROCÍNIO</button>
+      </div>
       <div className="runner-row">
         <button className="primary" onClick={() => run('/api/replay/save', 'replay gravado ✓')}>
           ● GRAVAR REPLAY
