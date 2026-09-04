@@ -96,6 +96,13 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
+  // no iPhone via Safari (rede local, sem HTTPS) a câmera não abre — já começa no manual
+  const canScan =
+    isNative || (typeof window !== 'undefined' && window.isSecureContext);
+  useEffect(() => {
+    if (!canScan) setMode('manual');
+  }, [canScan]);
+
   return (
     <div className="pair">
       <div className="pair-box">
@@ -112,21 +119,27 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
             <canvas ref={canvasRef} style={{ display: 'none' }} />
             <div className="pair-scanline" />
           </div>
-        ) : (
+        ) : canScan ? (
           <button className="big-next" onClick={startCamera}>
             📷 Escanear QR code
           </button>
+        ) : (
+          <p className="pair-hint" style={{ marginBottom: 4 }}>
+            Escaneie o QR com a <b>câmera do iPhone</b> (abre no Safari), ou digite o endereço:
+          </p>
         )}
 
-        <button
-          className="pair-link"
-          onClick={() => {
-            stopCamera();
-            setMode(mode === 'manual' ? 'idle' : 'manual');
-          }}
-        >
-          {mode === 'manual' ? '‹ voltar' : 'ou digitar o endereço'}
-        </button>
+        {canScan && (
+          <button
+            className="pair-link"
+            onClick={() => {
+              stopCamera();
+              setMode(mode === 'manual' ? 'idle' : 'manual');
+            }}
+          >
+            {mode === 'manual' ? '‹ voltar' : 'ou digitar o endereço'}
+          </button>
+        )}
 
         {mode === 'manual' && (
           <form

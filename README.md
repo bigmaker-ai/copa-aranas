@@ -12,6 +12,7 @@ roda como Browser Source com canal alpha real do Chromium.
 
 - **Instalar num PC novo:** [INSTALL.md](INSTALL.md)
 - **App do operador (Android):** [MOBILE.md](MOBILE.md)
+- **App do operador (iPhone / Safari):** [IOS.md](IOS.md)
 - **Replay instantâneo pelo OBS:** [OBS-REPLAY.md](OBS-REPLAY.md)
 - **Arquitetura, schema e protocolo:** [DESIGN.md](DESIGN.md)
 
