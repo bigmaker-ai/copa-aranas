@@ -1,66 +1,67 @@
-# Moldura de patrocínio (estilo Cazé TV)
+# Moldura de patrocínio (estilo Cazé TV) — FUNCIONANDO ✅
 
-O jogo encolhe pra uma janela e entra uma arte de patrocinador em volta, trocando
-sozinha a cada 10s, com o jogo **deslizando** suave (não corta seco).
+O jogo aparece encaixado dentro da moldura do patrocinador (bordas com logo, slogan,
+ícones), trocando sozinho a cada 10s, com o jogo **deslizando** suave.
 
-Botão no app do operador: **🏷️ PATROCÍNIO** — mostra por ~10s e volta ao vivo sozinho.
-Duração no `server/.env` → `OBS_SPONSOR_SECONDS`.
+**Botão no app do operador:** 🏷️ **PATROCÍNIO** — mostra por ~10s e volta ao vivo
+sozinho. Duração em `server/.env` → `OBS_SPONSOR_SECONDS`.
 
 ---
 
-## Como funciona
+## Como foi montado
 
-As 25 artes (`00 - Arquivos\02 - Patrocinadores\artes lado tela`) têm a janela verde
-em posições diferentes. Em vez de refazer as artes, a cena põe **o jogo POR CIMA da
-arte**, numa janela grande (1500×844) que cobre a janela verde de qualquer arte — as
-**bordas** do patrocinador aparecem em volta, o verde some atrás do jogo.
+As 25 artes (`00 - Arquivos\02 - Patrocinadores\artes lado tela`) tinham a janela do
+jogo em posição/tamanho diferente cada uma — não precisou padronizar nenhuma:
+
+1. **`scripts/molduras-janela-transparente.mjs`** — deixa a janela verde de cada arte
+   **transparente** (só a janela; o resto da arte fica igual), salva em
+   `00 - Arquivos\02 - Patrocinadores\molduras-patrocinio\`.
+2. **`server/setup-patrocinio.mjs`** — cria a cena `JOGO + PATROCINIO` no OBS (via
+   WebSocket): jogo numa janela grande (1500×844 @ 60,45 — cobre a janela de
+   qualquer arte) → overlay (placar) na mesma janela → em cima, a **arte girando**
+   (fonte "Apresentação de slides", 10s cada, fade). Como a janela de cada arte já é
+   transparente, o jogo aparece recortado **exatamente no formato daquela arte**,
+   sem precisar padronizar nada.
 
 ```
 cena "JOGO + PATROCINIO" (de baixo pra cima):
-  Cor .................. fundo
-  PATROCINIO-SLIDES ... arte girando (25 imagens, 10s cada, fade)
-  jogo (captura) ...... janela 1500×844 @ 60,45   ← cobre o verde
-  overlay (navegador) . mesma janela (placar encolhe junto)
+  Cor .......................... fundo
+  Dispositivo de captura ....... janela 1500×844 @ 60,45
+  Navegador (overlay/placar) .... mesma janela
+  PATROCINIO-SLIDES ............. arte girando, por cima (janela já transparente)
 ```
+
+Se mudar as artes: rode os dois scripts de novo (nessa ordem) — ou só solte novos
+PNG em `molduras-patrocinio\` (o slideshow lê a pasta toda).
 
 ---
 
-## Montar (Claude faz o grosso)
+## Falta só isso (1 clique, na UI do OBS)
 
-### 1. Plugin Move Transition
-Você já instalou. Confirme: caixa de **Transições** (parte de baixo do OBS) → **+** →
-deve aparecer **"Move"** na lista.
+A transição **Move** precisa ser criada na UI — o WebSocket não cria transição:
 
-### 2. Claude cria a cena
-Com o **OBS aberto** (e o WebSocket ligado), o Claude roda um script que:
-- copia as 25 artes pra `00 - Arquivos\02 - Patrocinadores\molduras-patrocinio\`
-- cria a cena `JOGO + PATROCINIO` com o jogo/overlay na janela + o slideshow das artes
-
-### 3. Você cria a transição Move (1 minuto, na UI)
-1. Caixa de **Transições** → **+** → **Move** → nome **`Patrocínio`**
+1. Caixa de **Transições** (parte de baixo do OBS) → **+** → **Move** → nome `Patrocínio`
 2. Engrenagem (Propriedades):
    - **Duração**: `700 ms`
-   - **Movement type**: algo tipo "Ease In and Out"
-   - Para a fonte **PATROCINIO-SLIDES**: **Position In** → entra deslizando de um lado
-     (ex.: da direita). As outras fontes o Move anima sozinho entre os dois tamanhos.
+   - Fonte **PATROCINIO-SLIDES**: **Position In** → desliza de um lado (ex.: direita)
+   - As outras fontes (jogo, placar) o Move anima sozinho entre os dois tamanhos
+3. Deixe **`Patrocínio`** selecionada como transição ativa (é ela que roda quando o
+   botão do app troca de cena)
 
-### 4. Ligar o botão
-- Deixe **`Patrocínio`** selecionada na caixa de transições (ela vira a transição padrão)
-- Pronto: o botão **🏷️ PATROCÍNIO** no app troca pra cena `JOGO + PATROCINIO` e volta
-  sozinho depois de `OBS_SPONSOR_SECONDS` (padrão 10s), sempre com o Move.
-
-> Alternativa sem app: Configurações → **Atalhos** → tecla pra "Trocar para `Cena`" e
-> outra pra "Trocar para `JOGO + PATROCINIO`".
+Sem isso o botão já funciona — só troca de cena **seco** (corte) em vez de deslizar.
 
 ---
 
 ## Ajuste fino
-- **Placar some atrás da borda**: o overlay está na mesma janela do jogo, então o placar
-  encolhe junto e não vaza. Quer o placar grande nos 10s? Tire o `Navegador` da cena
-  `JOGO + PATROCINIO`.
-- **Sobra um fiozinho de verde na borda**: aumente a janela do jogo (no script, `GAME`)
-  ou peça o ajuste — dá pra medir a maior janela verde das 25 e cravar.
+
+- **Sobrou um fiozinho verde** numa arte específica: aumente `GAME` em
+  `server/setup-patrocinio.mjs` (ex.: `1550×880`) e rode de novo.
+- **Placar some atrás da borda**: normal — ele está na mesma janela do jogo. Se quiser
+  o placar em tamanho normal durante o patrocínio, tire uma das duas fontes
+  `Navegador` da cena `JOGO + PATROCINIO` (deixe só a do placar de fora).
 - **Trocar quais patrocinadores entram**: apague/adicione PNGs em
-  `00 - Arquivos\02 - Patrocinadores\molduras-patrocinio\` e o slideshow acompanha.
+  `00 - Arquivos\02 - Patrocinadores\molduras-patrocinio\`.
 - **Tempo de cada arte**: propriedades da fonte `PATROCINIO-SLIDES` → "Tempo entre imagens".
-- **Tempo total no ar por clique**: `server/.env` → `OBS_SPONSOR_SECONDS`.
+- **Tempo total por clique do botão**: `server/.env` → `OBS_SPONSOR_SECONDS`.
+- **Sem app**: Configurações → Atalhos → tecla pra "Trocar para `Cena`" / "Trocar para
+  `JOGO + PATROCINIO`".

@@ -3,23 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import OBSWebSocket from 'obs-websocket-js';
 
-const SRC_ART = 'D:/Freelas/03 - Copa Aranãs/00 - Arquivos/02 - Patrocinadores/artes lado tela';
+// as artes já vêm com a JANELA TRANSPARENTE de scripts/molduras-janela-transparente.mjs
 const DST_ART = 'D:/Freelas/03 - Copa Aranãs/00 - Arquivos/02 - Patrocinadores/molduras-patrocinio';
 
-// janela do jogo — grande o suficiente pra cobrir a janela verde de QUALQUER arte
+// janela do jogo — grande o suficiente pra ficar atrás da janela de QUALQUER arte
 const GAME = { x: 60, y: 45, w: 1500, h: 844 };
 const SCENE = 'JOGO + PATROCINIO';
 const SLIDES = 'PATROCINIO-SLIDES';
 const SLIDE_MS = 10000;
 
-// 1. copia só os PNG pra uma pasta limpa
-fs.mkdirSync(DST_ART, { recursive: true });
-for (const f of fs.readdirSync(DST_ART)) fs.unlinkSync(path.join(DST_ART, f));
-let n = 0;
-for (const f of fs.readdirSync(SRC_ART)) {
-  if (/\.png$/i.test(f)) { fs.copyFileSync(path.join(SRC_ART, f), path.join(DST_ART, f)); n++; }
+// 1. confere que as artes já foram processadas (janela transparente)
+if (!fs.existsSync(DST_ART) || fs.readdirSync(DST_ART).filter((f) => /\.png$/i.test(f)).length === 0) {
+  console.error('Pasta vazia:', DST_ART);
+  console.error('Rode antes:  node scripts/molduras-janela-transparente.mjs');
+  process.exit(1);
 }
-console.log(`${n} artes -> ${DST_ART}`);
+console.log(`${fs.readdirSync(DST_ART).filter((f) => /\.png$/i.test(f)).length} artes em ${DST_ART}`);
 
 const obs = new OBSWebSocket();
 await obs.connect(process.env.OBS_URL, process.env.OBS_PASSWORD);
@@ -43,9 +42,9 @@ if (scenes.some((s) => s.sceneName === SCENE)) {
   console.log(`\ncena "${SCENE}" criada`);
 }
 
-// 3. reconstrói a pilha na ordem: fundo → SLIDESHOW → jogo → overlay
-//    (o jogo fica POR CIMA da arte, cobrindo a janela verde; as bordas da
-//     arte aparecem em volta)
+// 3. reconstrói a pilha na ordem: fundo → jogo → overlay → SLIDESHOW
+//    (a arte fica POR CIMA — a janela dela já é transparente, então o jogo
+//     aparece através da janela de CADA arte, recortado no tamanho certo)
 const isBg = (k) => k === 'color_source_v3' || k === 'color_source' || k === 'image_source';
 const isGame = (k) => k === 'dshow_input' || k === 'game_capture' || k === 'window_capture';
 const isBrowser = (k) => k === 'browser_source';
@@ -71,16 +70,19 @@ const browsers = src.sceneItems.filter((i) => isBrowser(i.inputKind));
 const others = src.sceneItems.filter((i) => !isBg(i.inputKind) && !isGame(i.inputKind) && !isBrowser(i.inputKind));
 
 for (const it of bg) { await addExisting(it.sourceName); console.log(`  ${it.sourceName} -> fundo`); }
+for (const it of others) { await addExisting(it.sourceName); console.log(`  ${it.sourceName} -> tela cheia`); }
+for (const it of game) { await addExisting(it.sourceName, winTransform); console.log(`  ${it.sourceName} -> JANELA ${GAME.w}x${GAME.h} @ ${GAME.x},${GAME.y}`); }
+for (const it of browsers) { await addExisting(it.sourceName, winTransform); console.log(`  ${it.sourceName} -> janela`); }
 
-// 4. slideshow das artes (logo acima do fundo)
-const slidesExist = await obs.call('GetInputList').then((r) => r.inputs.some((i) => i.inputName === SLIDES));
-if (slidesExist) await obs.call('RemoveInput', { inputName: SLIDES });
+// 4. slideshow das artes — por CIMA de tudo (janela de cada arte já é transparente)
+await obs.call('RemoveInput', { inputName: SLIDES }).catch(() => {});
+await new Promise((r) => setTimeout(r, 300));
 await obs.call('CreateInput', {
   sceneName: SCENE,
   inputName: SLIDES,
   inputKind: 'slideshow_v2',
   inputSettings: {
-    files: fs.readdirSync(DST_ART).map((f) => ({ value: path.join(DST_ART, f).replace(/\\/g, '/') })),
+    files: fs.readdirSync(DST_ART).filter((f) => /\.png$/i.test(f)).map((f) => ({ value: path.join(DST_ART, f).replace(/\\/g, '/') })),
     slide_time: SLIDE_MS,
     transition: 'fade',
     transition_speed: 700,
@@ -89,11 +91,7 @@ await obs.call('CreateInput', {
   },
   sceneItemEnabled: true,
 });
-console.log(`  ${SLIDES} -> arte (${SLIDE_MS / 1000}s cada)`);
-
-for (const it of others) { await addExisting(it.sourceName); console.log(`  ${it.sourceName} -> tela cheia`); }
-for (const it of game) { await addExisting(it.sourceName, winTransform); console.log(`  ${it.sourceName} -> JANELA ${GAME.w}x${GAME.h} @ ${GAME.x},${GAME.y}`); }
-for (const it of browsers) { await addExisting(it.sourceName, winTransform); console.log(`  ${it.sourceName} -> janela`); }
+console.log(`  ${SLIDES} -> arte, por cima (${SLIDE_MS / 1000}s cada)`);
 
 // 5. transição Move — obs-websocket não cria transição; o cliente faz 1 clique na UI
 console.log('\n>>> Falta na UI do OBS: caixa de transicoes -> + -> Move -> nome "Patrocinio"');
