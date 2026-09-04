@@ -32,6 +32,19 @@ async function lineupSide(side: 'home' | 'away') {
   }).catch(() => {});
 }
 
+function refereeHasData(state: { referee?: { main?: string; assistant1?: string; assistant2?: string; fourth?: string } }) {
+  const r = state.referee;
+  return !!(r && (r.main || r.assistant1 || r.assistant2 || r.fourth));
+}
+
+async function refereeVisible(visible: boolean) {
+  await fetch(`${httpBase()}/api/referee/visible`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ visible }),
+  }).catch(() => {});
+}
+
 async function replayPost(path: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const r = await fetch(`${httpBase()}${path}`, { method: 'POST' });
@@ -307,6 +320,16 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
             {state.visibility.scoreboard ? 'esconder placar' : 'mostrar placar'}
           </button>
         </div>
+        {refereeHasData(state) && (
+          <div className="runner-row">
+            <button
+              className={state.referee?.visible ? 'good' : ''}
+              onClick={() => refereeVisible(!state.referee?.visible)}
+            >
+              {state.referee?.visible ? 'esconder arbitragem' : 'mostrar arbitragem'}
+            </button>
+          </div>
+        )}
         <ReplayControls replayActive={!!state.replay?.active} />
         <div className="runner-row">
           <button className="good" onClick={() => api.score('home', { delta: 1 })}>
