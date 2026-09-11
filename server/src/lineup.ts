@@ -30,6 +30,8 @@ let ROSTERS: Record<string, Roster> = {};
 const META: Record<string, { name?: string; city: string; logo: string }> = {
   aranas: { name: 'ARANÃS', city: 'CAPELINHA-MG', logo: '/logos/aranas.png' },
   'aston-villa': { name: 'ASTON VILLA', city: 'PEÇANHA-MG', logo: '/logos/aston-villa.png' },
+  'santa-cruz': { name: 'SANTA CRUZ', city: '', logo: '/logos/santa-cruz.png' },
+  'unidos-do-morro': { name: 'UNIDOS DO MORRO', city: 'ÁGUA BOA-MG', logo: '/logos/unidos-do-morro.png' },
 };
 
 export function loadRosters(): void {

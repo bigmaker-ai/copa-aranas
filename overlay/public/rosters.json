@@ -272,6 +272,279 @@
       }
     ]
   },
+  "aracuai": {
+    "slug": "aracuai",
+    "name": "ARAÇUAÍ",
+    "players": [
+      {
+        "number": 1,
+        "name": "MARCOS VINICIUS PEREIRA RIBEIRO",
+        "short": "RIBEIRO",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/aracuai/1.png"
+      },
+      {
+        "number": 2,
+        "name": "GUSTAVO BATISTA RODRIGUES",
+        "short": "RODRIGUES",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/aracuai/2.png"
+      },
+      {
+        "number": 3,
+        "name": "J0A0 PAULO FERNANDES SANTOS",
+        "short": "SANTOS",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aracuai/3.png"
+      },
+      {
+        "number": 4,
+        "name": "CARLOS EDUARDO FRANCISCO",
+        "short": "FRANCISCO",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aracuai/4.png"
+      },
+      {
+        "number": 5,
+        "name": "JOSE CARLOS BARBOSA SILVA",
+        "short": "SILVA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/aracuai/5.png"
+      },
+      {
+        "number": 5,
+        "name": "SÉRGIO OLIVEIRA SAINTOS",
+        "short": "SAINTOS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aracuai/5.png"
+      },
+      {
+        "number": 6,
+        "name": "WALSON BISCAINO CARDOSO",
+        "short": "CARDOSO",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aracuai/6.png"
+      },
+      {
+        "number": 7,
+        "name": "RAFAEL BATISTA GUSMAO",
+        "short": "GUSMAO",
+        "age": 40,
+        "position": "MF",
+        "photo": "/players/aracuai/7.png"
+      },
+      {
+        "number": 8,
+        "name": "KAUA BATISTA BORGES",
+        "short": "BORGES",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/aracuai/8.png"
+      },
+      {
+        "number": 9,
+        "name": "UILHA SALDANHA VIANA",
+        "short": "VIANA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/aracuai/9.png"
+      },
+      {
+        "number": 10,
+        "name": "THALES COELHO DOS REIS",
+        "short": "REIS",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/aracuai/10.png"
+      },
+      {
+        "number": 12,
+        "name": "WANDERSON ALVES RODRIGUES",
+        "short": "RODRIGUES",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aracuai/12.png"
+      },
+      {
+        "number": 13,
+        "name": "JOAO VICTOR COELHO AMORIM",
+        "short": "AMORIM",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/aracuai/13.png"
+      },
+      {
+        "number": 14,
+        "name": "DIOGO SILVA LUIZ",
+        "short": "LUIZ",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/aracuai/14.png"
+      },
+      {
+        "number": 15,
+        "name": "ALDEMAR FONSECA CAMPOS",
+        "short": "CAMPOS",
+        "age": 42,
+        "position": "MF",
+        "photo": "/players/aracuai/15.png"
+      },
+      {
+        "number": 16,
+        "name": "ALAIN JAKSOM LIMA",
+        "short": "LIMA",
+        "age": 39,
+        "position": "MF",
+        "photo": "/players/aracuai/16.png"
+      },
+      {
+        "number": 17,
+        "name": "VALERIO SOUSA RAMALHO",
+        "short": "RAMALHO",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/aracuai/17.png"
+      },
+      {
+        "number": 18,
+        "name": "DARLAN SOARES OLIVEIRA",
+        "short": "OLIVEIRA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aracuai/18.png"
+      },
+      {
+        "number": 19,
+        "name": "CLISMAN NEPOMUCENO COSTA",
+        "short": "COSTA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/aracuai/19.png"
+      },
+      {
+        "number": 20,
+        "name": "UDSON GONCALVES VIEIRA",
+        "short": "VIEIRA",
+        "age": 43,
+        "position": "MF",
+        "photo": "/players/aracuai/20.png"
+      },
+      {
+        "number": 21,
+        "name": "VITOR GABRIEL PEREIRA GONCALO",
+        "short": "GONCALO",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/aracuai/21.png"
+      },
+      {
+        "number": 22,
+        "name": "GUSTAVO VIEIRA COELHO",
+        "short": "COELHO",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/aracuai/22.png"
+      },
+      {
+        "number": 23,
+        "name": "MANOEL JOSE DA SILVA NEO",
+        "short": "NEO",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aracuai/23.png"
+      },
+      {
+        "number": 24,
+        "name": "ROGERIO COSTA DE SOUZA",
+        "short": "SOUZA",
+        "age": 40,
+        "position": "MF",
+        "photo": "/players/aracuai/24.png"
+      },
+      {
+        "number": 25,
+        "name": "ANDREW PEREIRA OLIVEIRA",
+        "short": "OLIVEIRA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/aracuai/25.png"
+      },
+      {
+        "number": 26,
+        "name": "CLESIO SOARES PEREIRA",
+        "short": "PEREIRA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/aracuai/26.png"
+      },
+      {
+        "number": 27,
+        "name": "WEULLER LUIZ DE AGUILAR SANTOS",
+        "short": "SANTOS",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/aracuai/27.png"
+      },
+      {
+        "number": 28,
+        "name": "YURI RAMALHO PINHEIRO",
+        "short": "PINHEIRO",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/aracuai/28.png"
+      },
+      {
+        "number": 29,
+        "name": "WEVERSON GOMES ALVES",
+        "short": "ALVES",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/aracuai/29.png"
+      },
+      {
+        "number": 30,
+        "name": "NILTON LUIZ DA SILVA",
+        "short": "SILVA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/aracuai/30.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "CAIO AUGUSTO GRACO MARTINS",
+        "short": "MARTINS",
+        "photo": "/coaches/aracuai/caio-augusto-graco-martins.png"
+      },
+      {
+        "name": "CRISTOVAO BATISTA RODRIGUES",
+        "short": "RODRIGUES",
+        "photo": "/coaches/aracuai/cristovao-batista-rodrigues.png"
+      },
+      {
+        "name": "RONE MICHAELDE SOUZA MACHADO",
+        "short": "MACHADO",
+        "photo": "/coaches/aracuai/rone-michaelde-souza-machado.png"
+      },
+      {
+        "name": "TIAGO RODRIGUES FERREIRA",
+        "short": "FERREIRA",
+        "photo": "/coaches/aracuai/tiago-rodrigues-ferreira.png"
+      },
+      {
+        "name": "WESLEY DE OLIVEIRA RODRIGUES",
+        "short": "RODRIGUES",
+        "photo": "/coaches/aracuai/wesley-de-oliveira-rodrigues.png"
+      }
+    ]
+  },
   "aston-villa": {
     "slug": "aston-villa",
     "name": "ASTON VILLA",
@@ -542,6 +815,2612 @@
         "name": "William Vilarino de Pinho",
         "short": "PINHO",
         "photo": "/coaches/aston-villa/william-vilarino-de-pinho.png"
+      }
+    ]
+  },
+  "atalanta": {
+    "slug": "atalanta",
+    "name": "ATALANTA",
+    "players": [],
+    "coaches": [
+      {
+        "name": "Adelcio de Souza Rodrigues",
+        "short": "RODRIGUES",
+        "photo": "/coaches/atalanta/adelcio-de-souza-rodrigues.png"
+      },
+      {
+        "name": "José Rodrigues dos Santos Neto",
+        "short": "NETO",
+        "photo": "/coaches/atalanta/jose-rodrigues-dos-santos-neto.png"
+      },
+      {
+        "name": "Marcelo Dias de Oliveira",
+        "short": "OLIVEIRA",
+        "photo": "/coaches/atalanta/marcelo-dias-de-oliveira.png"
+      },
+      {
+        "name": "Marcelo Ramalho dosSantos",
+        "short": "DOSSANTOS",
+        "photo": "/coaches/atalanta/marcelo-ramalho-dossantos.png"
+      },
+      {
+        "name": "Rubens de Souza Fonseca",
+        "short": "FONSECA",
+        "photo": "/coaches/atalanta/rubens-de-souza-fonseca.png"
+      }
+    ]
+  },
+  "betis": {
+    "slug": "betis",
+    "name": "BETIS",
+    "players": [
+      {
+        "number": 1,
+        "name": "Igor Mateus Francisco Pinheiro",
+        "short": "PINHEIRO",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/betis/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Emerson Kaique Silva Santos",
+        "short": "SANTOS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/betis/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Fabrício Félix de Oliveira",
+        "short": "OLIVEIRA",
+        "age": 40,
+        "position": "MF",
+        "photo": "/players/betis/3.png"
+      },
+      {
+        "number": 4,
+        "name": "José Lúcio Cardoso",
+        "short": "CARDOSO",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/betis/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Roger Felipe Santos",
+        "short": "SANTOS",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/betis/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Alison Lopes",
+        "short": "LOPES",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/betis/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Stenio Pereira Leite",
+        "short": "LEITE",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/betis/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Thiago Joaquim Lisboa",
+        "short": "LISBOA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/betis/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Luiz Guilherme Gomes de Souza",
+        "short": "SOUZA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/betis/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Junior Gabriel Gomes Pinheiro",
+        "short": "PINHEIRO",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/betis/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Marcos Vinícius Antunes Xavier",
+        "short": "XAVIER",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/betis/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Eduardo Coelho Rodrigues",
+        "short": "RODRIGUES",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/betis/12.png"
+      },
+      {
+        "number": 13,
+        "name": "José Renan de Barros Teixeira",
+        "short": "TEIXEIRA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/betis/13.png"
+      },
+      {
+        "number": 14,
+        "name": "João Pedro Cordeiro de Souza",
+        "short": "SOUZA",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/betis/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Sidney Miranda Gomes",
+        "short": "GOMES",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/betis/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Alex Ramos Rodrigues",
+        "short": "RODRIGUES",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/betis/16.png"
+      },
+      {
+        "number": 17,
+        "name": "John Herbert Gomes da Silva",
+        "short": "SILVA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/betis/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Alison Pereira da Silva",
+        "short": "SILVA",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/betis/18.png"
+      },
+      {
+        "number": 18,
+        "name": "Maciel Gomes Oliveira",
+        "short": "OLIVEIRA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/betis/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Roberth Sousa Pinheiro",
+        "short": "PINHEIRO",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/betis/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Hiago Ferreira Pinheiro",
+        "short": "PINHEIRO",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/betis/20.png"
+      },
+      {
+        "number": 22,
+        "name": "Pedro Henrique Barbosa",
+        "short": "BARBOSA",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/betis/22.png"
+      },
+      {
+        "number": 27,
+        "name": "Marley Henrique Rocha Lopes",
+        "short": "LOPES",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/betis/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Júlio César Silva Figueiredo",
+        "short": "FIGUEIREDO",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/betis/28.png"
+      },
+      {
+        "number": 35,
+        "name": "Douglas Ferreira dos Santos",
+        "short": "SANTOS",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/betis/35.png"
+      },
+      {
+        "number": 39,
+        "name": "Leonardo Soares Ramos",
+        "short": "RAMOS",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/betis/39.png"
+      },
+      {
+        "number": 49,
+        "name": "Ramon Guido Dias",
+        "short": "DIAS",
+        "age": 18,
+        "position": "MF",
+        "photo": "/players/betis/49.png"
+      },
+      {
+        "number": 79,
+        "name": "Wesley Teixeira da Silva",
+        "short": "SILVA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/betis/79.png"
+      },
+      {
+        "number": 80,
+        "name": "Wellington Leite da Costa",
+        "short": "COSTA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/betis/80.png"
+      },
+      {
+        "number": 99,
+        "name": "Ivanilton Márcio da Silva",
+        "short": "SILVA",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/betis/99.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Anderson Ferreira Santos",
+        "short": "SANTOS",
+        "photo": "/coaches/betis/anderson-ferreira-santos.png"
+      },
+      {
+        "name": "Fabiano da costa leite",
+        "short": "LEITE",
+        "photo": "/coaches/betis/fabiano-da-costa-leite.png"
+      },
+      {
+        "name": "João Victor Machado Faria",
+        "short": "FARIA",
+        "photo": "/coaches/betis/joao-victor-machado-faria.png"
+      },
+      {
+        "name": "Samuel dos Santos Sousa",
+        "short": "SOUSA",
+        "photo": "/coaches/betis/samuel-dos-santos-sousa.png"
+      }
+    ]
+  },
+  "capivari": {
+    "slug": "capivari",
+    "name": "CAPIVARI",
+    "players": [
+      {
+        "number": 1,
+        "name": "Gabriel da Silva Kinzel",
+        "short": "KINZEL",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/capivari/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Marco Michelda Silva",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/capivari/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Donato Antônio Silva Neto",
+        "short": "NETO",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/capivari/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Ulisses da Silva Souza",
+        "short": "SOUZA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/capivari/4.png"
+      },
+      {
+        "number": 5,
+        "name": "José Carlos Ferreira",
+        "short": "FERREIRA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/capivari/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Mauricio Júnior Lima",
+        "short": "LIMA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/capivari/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Moisés Lima Magalhães",
+        "short": "MAGALHÃES",
+        "age": 38,
+        "position": "MF",
+        "photo": "/players/capivari/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Fernando Alves de Azevedo",
+        "short": "AZEVEDO",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/capivari/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Rodrigo Nascimento de Oliveira Luz",
+        "short": "LUZ",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/capivari/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Jhonatan Henrique Pereira da Silva",
+        "short": "SILVA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/capivari/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Hitalo Henrique de Souza",
+        "short": "SOUZA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/capivari/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Gustavo Silva de Jesus",
+        "short": "JESUS",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/capivari/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Claudinei Vitor Mosquete Bassan",
+        "short": "BASSAN",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/capivari/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Thomáz Cordeiro de Figueiredo",
+        "short": "FIGUEIREDO",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/capivari/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Sávio Adalberto Silva Gandra",
+        "short": "GANDRA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/capivari/15.png"
+      },
+      {
+        "number": 17,
+        "name": "Leandro dos Santos",
+        "short": "SANTOS",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/capivari/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Messia Nobre de Oliveira",
+        "short": "OLIVEIRA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/capivari/18.png"
+      },
+      {
+        "number": 19,
+        "name": "José Luiz de Jesus",
+        "short": "JESUS",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/capivari/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Douglas da Silveira Ferreira",
+        "short": "FERREIRA",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/capivari/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Pedro Augusto Gomes Meira",
+        "short": "MEIRA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/capivari/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Kayque Monteiro Lopes",
+        "short": "LOPES",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/capivari/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Rodrigo da Silva Lima",
+        "short": "LIMA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/capivari/23.png"
+      },
+      {
+        "number": 25,
+        "name": "Fagner Fernandes Vieira",
+        "short": "VIEIRA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/capivari/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Pedro Henrique Peixoto Silva",
+        "short": "SILVA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/capivari/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Emerson Christian Adolfo",
+        "short": "ADOLFO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/capivari/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Jefferson Luiz de Oliveira Anacleto",
+        "short": "ANACLETO",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/capivari/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Matheus Walace Ferreira Escala",
+        "short": "ESCALA",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/capivari/29.png"
+      },
+      {
+        "number": 30,
+        "name": "Jackson Cordeiro dos Santos",
+        "short": "SANTOS",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/capivari/30.png"
+      },
+      {
+        "number": 31,
+        "name": "Wellinghton Ramos dos Santos",
+        "short": "SANTOS",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/capivari/31.png"
+      },
+      {
+        "number": 99,
+        "name": "Matheus Alves Leandro",
+        "short": "LEANDRO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/capivari/99.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Emerson de Oliveira Barbosa",
+        "short": "BARBOSA",
+        "photo": "/coaches/capivari/emerson-de-oliveira-barbosa.png"
+      },
+      {
+        "name": "Isaías Luiz Ferreira",
+        "short": "FERREIRA",
+        "photo": "/coaches/capivari/isaias-luiz-ferreira.png"
+      },
+      {
+        "name": "Mateus Alves Maciel",
+        "short": "MACIEL",
+        "photo": "/coaches/capivari/mateus-alves-maciel.png"
+      },
+      {
+        "name": "Robson Alves Pinto",
+        "short": "PINTO",
+        "photo": "/coaches/capivari/robson-alves-pinto.png"
+      },
+      {
+        "name": "Wanderly Geraldo Goncalves",
+        "short": "GONCALVES",
+        "photo": "/coaches/capivari/wanderly-geraldo-goncalves.png"
+      }
+    ]
+  },
+  "city": {
+    "slug": "city",
+    "name": "CITY",
+    "players": [
+      {
+        "number": 1,
+        "name": "Marcos Vinícios Ramos dos Santos",
+        "short": "SANTOS",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/city/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Deivison da Costa Timóteo",
+        "short": "TIMÓTEO",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/city/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Divino Francisco da silva neto",
+        "short": "NETO",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/city/3.png"
+      },
+      {
+        "number": 4,
+        "name": "João Vitor orador Moura",
+        "short": "MOURA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/city/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Diogo Santos nazario",
+        "short": "NAZARIO",
+        "age": 27,
+        "position": "DF",
+        "photo": "/players/city/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Regis higino Vieira",
+        "short": "VIEIRA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/city/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Eduardo Cordeiro da Silva",
+        "short": "SILVA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/city/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Luiz Fernando Silva Souza",
+        "short": "SOUZA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/city/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Alan Alves Rodrigues",
+        "short": "RODRIGUES",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/city/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Igor Leandro Alves Ferreira",
+        "short": "FERREIRA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/city/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Mateus Fernando Damasceno",
+        "short": "DAMASCENO",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/city/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Alex dos Santos Ferreira",
+        "short": "FERREIRA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/city/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Paulo César de Paula Silva",
+        "short": "SILVA",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/city/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Luiz Felipe Gomes Rocha",
+        "short": "ROCHA",
+        "age": 22,
+        "position": "DF",
+        "photo": "/players/city/14.png"
+      },
+      {
+        "number": 15,
+        "name": "José Augusto Garcia Azevedo",
+        "short": "AZEVEDO",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/city/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Felipe Queiroz Louzada",
+        "short": "LOUZADA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/city/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Deylon santos de carvalho",
+        "short": "CARVALHO",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/city/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Márcio Alves de Almeida",
+        "short": "ALMEIDA",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/city/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Cauã Paulon de Andrade",
+        "short": "ANDRADE",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/city/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Jeremias Dias Moreira",
+        "short": "MOREIRA",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/city/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Mackson Costa Santos",
+        "short": "SANTOS",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/city/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Adriano Gonçalves soares",
+        "short": "SOARES",
+        "age": 44,
+        "position": "MF",
+        "photo": "/players/city/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Jeferson Gomes seara",
+        "short": "SEARA",
+        "age": 27,
+        "position": "DF",
+        "photo": "/players/city/23.png"
+      },
+      {
+        "number": 24,
+        "name": "Guilherme Camargos dos Santos",
+        "short": "SANTOS",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/city/24.png"
+      },
+      {
+        "number": 25,
+        "name": "André Flávio Gonçalves",
+        "short": "GONÇALVES",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/city/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Carlos Henrique ferreira",
+        "short": "FERREIRA",
+        "age": 38,
+        "position": "MF",
+        "photo": "/players/city/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Kennedy Caua Morais Fonseca",
+        "short": "FONSECA",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/city/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Rafael Francisco Soares",
+        "short": "SOARES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/city/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Patrik Gomes de Souza",
+        "short": "SOUZA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/city/29.png"
+      },
+      {
+        "number": 30,
+        "name": "Henrique machado Alves",
+        "short": "ALVES",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/city/30.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Antônio Vitor de Souza",
+        "short": "SOUZA",
+        "photo": "/coaches/city/antonio-vitor-de-souza.png"
+      },
+      {
+        "name": "Ernandes Louzada",
+        "short": "LOUZADA",
+        "photo": "/coaches/city/ernandes-louzada.png"
+      },
+      {
+        "name": "Marco Vinícius Godinho Santana",
+        "short": "SANTANA",
+        "photo": "/coaches/city/marco-vinicius-godinho-santana.png"
+      },
+      {
+        "name": "Marcos Gomes de Jesus",
+        "short": "JESUS",
+        "photo": "/coaches/city/marcos-gomes-de-jesus.png"
+      },
+      {
+        "name": "Wadson Machado dos Santos",
+        "short": "SANTOS",
+        "photo": "/coaches/city/wadson-machado-dos-santos.png"
+      }
+    ]
+  },
+  "cometa": {
+    "slug": "cometa",
+    "name": "COMETA",
+    "players": [
+      {
+        "number": 1,
+        "name": "Wemerson Alves",
+        "short": "ALVES",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/cometa/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Clayton Lopes Santos",
+        "short": "SANTOS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/cometa/2.png"
+      },
+      {
+        "number": 3,
+        "name": "ANDERSON LOPES CORDEIRO",
+        "short": "CORDEIRO",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/cometa/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Wesley Junio Silva Moreira",
+        "short": "MOREIRA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/cometa/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Romero Almeida Figueiredo",
+        "short": "FIGUEIREDO",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/cometa/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Natan Lauar Alecrim",
+        "short": "ALECRIM",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/cometa/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Cleiton Silva Ferreira",
+        "short": "FERREIRA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/cometa/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Welington Rian Rosa da Silva",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/cometa/8.png"
+      },
+      {
+        "number": 10,
+        "name": "Natatiel pereira de Sousa",
+        "short": "SOUSA",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/cometa/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Jose Maria Almeida Do Nascimento",
+        "short": "NASCIMENTO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/cometa/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Douglas Firmino da Silva",
+        "short": "SILVA",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/cometa/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Ian Pablo Ferreira sena",
+        "short": "SENA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/cometa/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Luiz pereira de souza rodrigues",
+        "short": "RODRIGUES",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/cometa/14.png"
+      },
+      {
+        "number": 15,
+        "name": "João Vitor Gonçalves viana",
+        "short": "VIANA",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/cometa/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Marcelino Ramos deAlmeida",
+        "short": "DEALMEIDA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/cometa/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Matheus Fernandes Cordeiro",
+        "short": "CORDEIRO",
+        "age": 16,
+        "position": "MF",
+        "photo": "/players/cometa/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Odilom paulo Junior da costa",
+        "short": "COSTA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/cometa/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Gabriel Vitor Rodrigues dos Santos",
+        "short": "SANTOS",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/cometa/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Manuel Pereira de Almeida",
+        "short": "ALMEIDA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/cometa/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Carlos Eduardo Alves Martins",
+        "short": "MARTINS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/cometa/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Guilherme Augusto Alves Ferreira",
+        "short": "FERREIRA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/cometa/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Maicon Firmino da Silva",
+        "short": "SILVA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/cometa/23.png"
+      },
+      {
+        "number": 25,
+        "name": "Allysson Christian Oliveira da Silva",
+        "short": "SILVA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/cometa/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Daniel.Junioda Silva",
+        "short": "SILVA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/cometa/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Italo Cássio da Silva",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/cometa/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Carlos Adão RodriguesPereira",
+        "short": "RODRIGUESPEREIRA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/cometa/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Renato Santos Pereira",
+        "short": "PEREIRA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/cometa/29.png"
+      },
+      {
+        "number": 30,
+        "name": "PabloJunio da Cruz Anunciação",
+        "short": "ANUNCIAÇÃO",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/cometa/30.png"
+      },
+      {
+        "number": 31,
+        "name": "Wellington Rodrigues.Codta",
+        "short": "RODRIGUES.CODTA",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/cometa/31.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Antônio Abrantes Alves",
+        "short": "ALVES",
+        "photo": "/coaches/cometa/antonio-abrantes-alves.png"
+      },
+      {
+        "name": "Claudeci Borges dos Santos",
+        "short": "SANTOS",
+        "photo": "/coaches/cometa/claudeci-borges-dos-santos.png"
+      },
+      {
+        "name": "Gilberto.Luzia Alves Martins",
+        "short": "MARTINS",
+        "photo": "/coaches/cometa/gilberto-luzia-alves-martins.png"
+      },
+      {
+        "name": "Thayna Oliveira. Abrantes",
+        "short": "ABRANTES",
+        "photo": "/coaches/cometa/thayna-oliveira-abrantes.png"
+      },
+      {
+        "name": "Volmar Guedes Ferreira",
+        "short": "FERREIRA",
+        "photo": "/coaches/cometa/volmar-guedes-ferreira.png"
+      }
+    ]
+  },
+  "guinda-f-c": {
+    "slug": "guinda-f-c",
+    "name": "GUINDA F.C",
+    "players": [
+      {
+        "number": 1,
+        "name": "Samuel Alves Teixeira (F)",
+        "short": "(F)",
+        "age": 38,
+        "position": "GK",
+        "photo": "/players/guinda-f-c/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Rafael Alves P Lopes",
+        "short": "LOPES",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Álvaro De Fátima",
+        "short": "FÁTIMA",
+        "age": null,
+        "position": "DF",
+        "photo": "/players/guinda-f-c/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Wendel Hudson Da SilvaLima",
+        "short": "SILVALIMA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Jhonatan Souza Lima",
+        "short": "LIMA",
+        "age": null,
+        "position": "DF",
+        "photo": "/players/guinda-f-c/5.png"
+      },
+      {
+        "number": 5,
+        "name": "MARCUS VINICIUS BARACHO SANTOS ARAUJO",
+        "short": "ARAUJO",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Felype Augusto Braga Pereira",
+        "short": "PEREIRA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Pedro Augusto Araújo Pinheiro",
+        "short": "PINHEIRO",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Kennedy Santos Marceliano",
+        "short": "MARCELIANO",
+        "age": 31,
+        "position": "FW",
+        "photo": "/players/guinda-f-c/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Danil Cardoso lima",
+        "short": "LIMA",
+        "age": null,
+        "position": "FW",
+        "photo": "/players/guinda-f-c/9.png"
+      },
+      {
+        "number": 10,
+        "name": "Jackson Junio De Oliveira",
+        "short": "OLIVEIRA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Ygor barbosa de JesusLima",
+        "short": "JESUSLIMA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Eduardo Ferreira De Vasconcelos",
+        "short": "VASCONCELOS",
+        "age": null,
+        "position": "GK",
+        "photo": "/players/guinda-f-c/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Charlis do Nascimento De Jesus",
+        "short": "JESUS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Yuri Rickson BarbosaVasconcelos",
+        "short": "BARBOSAVASCONCELOS",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Danylo Fernandes Soares",
+        "short": "SOARES",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/15.png"
+      },
+      {
+        "number": 16,
+        "name": "João Vitor Moura Rocha",
+        "short": "ROCHA",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/16.png"
+      },
+      {
+        "number": 17,
+        "name": "João Pedro Pascoal Soares",
+        "short": "SOARES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/17.png"
+      },
+      {
+        "number": 18,
+        "name": "HigorHenrique de Miranda passos",
+        "short": "PASSOS",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Filipe estrela Rodrigues",
+        "short": "RODRIGUES",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Wesley Junio da cruz Rodrigues",
+        "short": "RODRIGUES",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/20.png"
+      },
+      {
+        "number": 21,
+        "name": "Kildere Ronaldo mendes Santiago",
+        "short": "SANTIAGO",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/21.png"
+      },
+      {
+        "number": 23,
+        "name": "Arthur Francisco Santana",
+        "short": "SANTANA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/23.png"
+      },
+      {
+        "number": 24,
+        "name": "Julio César Marques da Silva",
+        "short": "SILVA",
+        "age": 21,
+        "position": "DF",
+        "photo": "/players/guinda-f-c/24.png"
+      },
+      {
+        "number": 25,
+        "name": "Wyller junior Antunes Rocha",
+        "short": "ROCHA",
+        "age": null,
+        "position": "GK",
+        "photo": "/players/guinda-f-c/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Rian Souza Padilha",
+        "short": "PADILHA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Robson Marias Dos Santos",
+        "short": "SANTOS",
+        "age": 25,
+        "position": "DF",
+        "photo": "/players/guinda-f-c/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Edmilson Luiz De Faria",
+        "short": "FARIA",
+        "age": 34,
+        "position": "FW",
+        "photo": "/players/guinda-f-c/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Cauan vitório marquesSantana",
+        "short": "MARQUESSANTANA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/29.png"
+      },
+      {
+        "number": 30,
+        "name": "Márcio Correia Dos Santos",
+        "short": "SANTOS",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/guinda-f-c/30.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Flávio Eduardo Brigido",
+        "short": "BRIGIDO",
+        "photo": "/coaches/guinda-f-c/flavio-eduardo-brigido.png"
+      },
+      {
+        "name": "Gabriel Gonzaga Brígido",
+        "short": "BRÍGIDO",
+        "photo": "/coaches/guinda-f-c/gabriel-gonzaga-brigido.png"
+      },
+      {
+        "name": "Luis Henrique Diniz Piazza",
+        "short": "PIAZZA",
+        "photo": "/coaches/guinda-f-c/luis-henrique-diniz-piazza.png"
+      },
+      {
+        "name": "Stéfhone Rocha",
+        "short": "ROCHA",
+        "photo": "/coaches/guinda-f-c/stefhone-rocha.png"
+      },
+      {
+        "name": "washington luiz da silva",
+        "short": "SILVA",
+        "photo": "/coaches/guinda-f-c/washington-luiz-da-silva.png"
+      }
+    ]
+  },
+  "juventude": {
+    "slug": "juventude",
+    "name": "JUVENTUDE",
+    "players": [
+      {
+        "number": 1,
+        "name": "Rafael Pereira de Paula",
+        "short": "PAULA",
+        "age": 40,
+        "position": "MF",
+        "photo": "/players/juventude/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Luís Henrique Mendes Maia",
+        "short": "MAIA",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/juventude/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Adriano dos Santos Souza",
+        "short": "SOUZA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/juventude/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Matheus Felipe Ferreira Diniz",
+        "short": "DINIZ",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/juventude/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Filipe Augusto Monteiro do Carmo",
+        "short": "CARMO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/juventude/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Marcelo Vieira Da Silva",
+        "short": "SILVA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/juventude/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Igor Santos Ribeiro",
+        "short": "RIBEIRO",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/juventude/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Marco Alessandro Ferreira Santos",
+        "short": "SANTOS",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/juventude/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Nathan Luis Rocha Oliveira",
+        "short": "OLIVEIRA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/juventude/9.png"
+      },
+      {
+        "number": 10,
+        "name": "LEONARDO CALEGARIO RODRIGUES",
+        "short": "RODRIGUES",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/juventude/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Luís Augusto Aquino Guimarães",
+        "short": "GUIMARÃES",
+        "age": 18,
+        "position": "MF",
+        "photo": "/players/juventude/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Jeferson Cassio Rodrigues Pereira",
+        "short": "PEREIRA",
+        "age": 37,
+        "position": "MF",
+        "photo": "/players/juventude/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Wellington Pablo de Souza Cardoso",
+        "short": "CARDOSO",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/juventude/13.png"
+      },
+      {
+        "number": 14,
+        "name": "Walisson José Pereira",
+        "short": "PEREIRA",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/juventude/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Juan Pablo Pereira Macedo",
+        "short": "MACEDO",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/juventude/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Marcos Vinícius de Brito Júnior",
+        "short": "JÚNIOR",
+        "age": 24,
+        "position": "MF",
+        "photo": "/players/juventude/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Yan Lemos Caitano Da Silva",
+        "short": "SILVA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/juventude/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Jhyonny Max Martins Silva",
+        "short": "SILVA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/juventude/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Jovane Costa Reis",
+        "short": "REIS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/juventude/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Nadson Gennesis Soares Santos",
+        "short": "SANTOS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/juventude/20.png"
+      },
+      {
+        "number": 21,
+        "name": "João Pedro Vieira Ventura",
+        "short": "VENTURA",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/juventude/21.png"
+      },
+      {
+        "number": 22,
+        "name": "Ramon Morais Macedo",
+        "short": "MACEDO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/juventude/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Anderson Carvalho Sousa",
+        "short": "SOUSA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/juventude/23.png"
+      },
+      {
+        "number": 24,
+        "name": "Ernane Eustaquio Lima",
+        "short": "LIMA",
+        "age": 58,
+        "position": "MF",
+        "photo": "/players/juventude/24.png"
+      },
+      {
+        "number": 25,
+        "name": "Bruno Pablo Silva Sampaio",
+        "short": "SAMPAIO",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/juventude/25.png"
+      },
+      {
+        "number": 26,
+        "name": "Luis Gustavo Miranda Santos",
+        "short": "SANTOS",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/juventude/26.png"
+      },
+      {
+        "number": 27,
+        "name": "Pedro Henrique Silva Santos",
+        "short": "SANTOS",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/juventude/27.png"
+      },
+      {
+        "number": 28,
+        "name": "Raí Araújo Alves",
+        "short": "ALVES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/juventude/28.png"
+      },
+      {
+        "number": 29,
+        "name": "Leonardo Freitas Gomes",
+        "short": "GOMES",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/juventude/29.png"
+      },
+      {
+        "number": 30,
+        "name": "Arthur do Rosário Silva Cunha",
+        "short": "CUNHA",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/juventude/30.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Jose Maria Guimarães",
+        "short": "GUIMARÃES",
+        "photo": "/coaches/juventude/jose-maria-guimaraes.png"
+      },
+      {
+        "name": "Kalil Martins Leite",
+        "short": "LEITE",
+        "photo": "/coaches/juventude/kalil-martins-leite.png"
+      },
+      {
+        "name": "Samuel Henrique Ribeiro da Silva",
+        "short": "SILVA",
+        "photo": "/coaches/juventude/samuel-henrique-ribeiro-da-silva.png"
+      },
+      {
+        "name": "Varlei Caitano Da Silva",
+        "short": "SILVA",
+        "photo": "/coaches/juventude/varlei-caitano-da-silva.png"
+      },
+      {
+        "name": "Verbes Alves Guimarães",
+        "short": "GUIMARÃES",
+        "photo": "/coaches/juventude/verbes-alves-guimaraes.png"
+      }
+    ]
+  },
+  "ranca-toco": {
+    "slug": "ranca-toco",
+    "name": "RANCA TOCO",
+    "players": [
+      {
+        "number": 1,
+        "name": "Thiago Vinícius Vilarino",
+        "short": "VILARINO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Nathan cesar Henrique f de Pinho e silva",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Eric Allan Pereira",
+        "short": "PEREIRA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/3.png"
+      },
+      {
+        "number": 4,
+        "name": "João Antônio Procopio da Silva",
+        "short": "SILVA",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/ranca-toco/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Reydner Italo Vieira Gomes",
+        "short": "GOMES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Renato Rocha Costa",
+        "short": "COSTA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/ranca-toco/6.png"
+      },
+      {
+        "number": 7,
+        "name": "Kayo Eduardo Souto Magalhães",
+        "short": "MAGALHÃES",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/ranca-toco/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Thomas Catarina de Oliveira monteiro",
+        "short": "MONTEIRO",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/ranca-toco/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Drarley Queiros freitas",
+        "short": "FREITAS",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/ranca-toco/9.png"
+      },
+      {
+        "number": 11,
+        "name": "Geraldo Gabriel Rodrigues Gomes",
+        "short": "GOMES",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/ranca-toco/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Lucimario Geraldo Ferreira Andrade",
+        "short": "ANDRADE",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/ranca-toco/12.png"
+      },
+      {
+        "number": 14,
+        "name": "João Marcos Vieira Frois",
+        "short": "FROIS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Osvaldo Sousa Ferreira Brito neto",
+        "short": "NETO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Michel Amaral dos Santos",
+        "short": "SANTOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Alessandro Geraldo Rocha de Araújo",
+        "short": "ARAÚJO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Romário Barbosa Moreira",
+        "short": "MOREIRA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/ranca-toco/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Euler das dores Martins Vieira",
+        "short": "VIEIRA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Ronaldo Lopes gonçalves",
+        "short": "GONÇALVES",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/ranca-toco/20.png"
+      },
+      {
+        "number": 22,
+        "name": "Iago Gabriel Vilarino Souza",
+        "short": "SOUZA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/ranca-toco/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Donizete Souto dos Santos",
+        "short": "SANTOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/ranca-toco/23.png"
+      },
+      {
+        "number": 25,
+        "name": "Autieles Ferreira de Souza",
+        "short": "SOUZA",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/ranca-toco/25.png"
+      },
+      {
+        "number": 70,
+        "name": "Vinicius Vilarino Campos",
+        "short": "CAMPOS",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/ranca-toco/70.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "André Luís dias",
+        "short": "DIAS",
+        "photo": "/coaches/ranca-toco/andre-luis-dias.png"
+      },
+      {
+        "name": "Carlos Antônio Dias siqueira",
+        "short": "SIQUEIRA",
+        "photo": "/coaches/ranca-toco/carlos-antonio-dias-siqueira.png"
+      },
+      {
+        "name": "Valter Júnior dos Santos Aguiar",
+        "short": "AGUIAR",
+        "photo": "/coaches/ranca-toco/valter-junior-dos-santos-aguiar.png"
+      },
+      {
+        "name": "Vitor Dias",
+        "short": "DIAS",
+        "photo": "/coaches/ranca-toco/vitor-dias.png"
+      }
+    ]
+  },
+  "santa-cruz": {
+    "slug": "santa-cruz",
+    "name": "SANTA CRUZ",
+    "players": [
+      {
+        "number": 1,
+        "name": "GUSTAVO SOARES DA SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/1.png"
+      },
+      {
+        "number": 2,
+        "name": "FELIPI DE SOUZA RODRIGUES",
+        "short": "RODRIGUES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/2.png"
+      },
+      {
+        "number": 3,
+        "name": "RONAN RAMALHO RAMOS",
+        "short": "RAMOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/3.png"
+      },
+      {
+        "number": 4,
+        "name": "HERICK DANIEL PORTO OLIVEIRA",
+        "short": "OLIVEIRA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/4.png"
+      },
+      {
+        "number": 5,
+        "name": "PAULO GOMES BARBOSA JUNIOR",
+        "short": "JUNIOR",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/5.png"
+      },
+      {
+        "number": 6,
+        "name": "EDSON DIAS MUNIZ",
+        "short": "MUNIZ",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/6.png"
+      },
+      {
+        "number": 7,
+        "name": "DAVISON VIANA MEDINA",
+        "short": "MEDINA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/7.png"
+      },
+      {
+        "number": 8,
+        "name": "JHONATAN FERREIRA DE SOUZA",
+        "short": "SOUZA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/8.png"
+      },
+      {
+        "number": 9,
+        "name": "WENDERSON PEREIRA MACEDO SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/9.png"
+      },
+      {
+        "number": 10,
+        "name": "GUILHERME ANTONIO MARTINS OLIVIERA",
+        "short": "OLIVIERA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/10.png"
+      },
+      {
+        "number": 11,
+        "name": "LUCAS PINHEIRO PARANHOS",
+        "short": "PARANHOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/11.png"
+      },
+      {
+        "number": 12,
+        "name": "GERALDO CESAR DE ALMEIDA",
+        "short": "ALMEIDA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/12.png"
+      },
+      {
+        "number": 13,
+        "name": "JEFERSON HENRIQUE RODRIGUES DE SOUZA",
+        "short": "SOUZA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/13.png"
+      },
+      {
+        "number": 14,
+        "name": "CAIQUE MACEDO LEITE DA SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/14.png"
+      },
+      {
+        "number": 15,
+        "name": "GABRIEL DA SILVA LOPES",
+        "short": "LOPES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/15.png"
+      },
+      {
+        "number": 16,
+        "name": "ADSON SOUSA CASTRO",
+        "short": "CASTRO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/16.png"
+      },
+      {
+        "number": 17,
+        "name": "DENER LEMOS DE SOUZA",
+        "short": "SOUZA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/17.png"
+      },
+      {
+        "number": 18,
+        "name": "PEDRO HENRIQUE RODRIGUES SOUZA",
+        "short": "SOUZA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/18.png"
+      },
+      {
+        "number": 19,
+        "name": "RODRIGO COSME DE ALMEIDA",
+        "short": "ALMEIDA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/19.png"
+      },
+      {
+        "number": 20,
+        "name": "JAIME GONÇALVES DA CRUZ",
+        "short": "CRUZ",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/20.png"
+      },
+      {
+        "number": 21,
+        "name": "ALECXANDER BYAN CAPUCHINHO",
+        "short": "CAPUCHINHO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/21.png"
+      },
+      {
+        "number": 21,
+        "name": "MARIO JUNIOR ALMEIDA DOS SANTOS",
+        "short": "SANTOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/21.png"
+      },
+      {
+        "number": 22,
+        "name": "ROGERIO RIBEIRO FERNANDES",
+        "short": "FERNANDES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/22.png"
+      },
+      {
+        "number": 23,
+        "name": "BRUNO ANTONIO CALDEIRA LEITE",
+        "short": "LEITE",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/23.png"
+      },
+      {
+        "number": 25,
+        "name": "JOSE LUCIO ROCHA SOARES",
+        "short": "SOARES",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/25.png"
+      },
+      {
+        "number": 26,
+        "name": "GUILHERME CORDEIRO DA SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/26.png"
+      },
+      {
+        "number": 28,
+        "name": "EDUARDO MARINHO SOARES DA SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/28.png"
+      },
+      {
+        "number": 29,
+        "name": "DAVI DIAS DOS SANTOS",
+        "short": "SANTOS",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/29.png"
+      },
+      {
+        "number": 30,
+        "name": "GUILHERME MARTINS BRITO",
+        "short": "BRITO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/30.png"
+      },
+      {
+        "number": 31,
+        "name": "VINICIUS FERNANDES AVELINO",
+        "short": "AVELINO",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/santa-cruz/31.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "CLAUDINEI FERREIRA MAIA",
+        "short": "MAIA",
+        "photo": "/coaches/santa-cruz/claudinei-ferreira-maia.png"
+      },
+      {
+        "name": "DANIEL ALVES DOS SANTOS",
+        "short": "SANTOS",
+        "photo": "/coaches/santa-cruz/daniel-alves-dos-santos.png"
+      },
+      {
+        "name": "JOÃO SALVADOR GOMES FERNANDES",
+        "short": "FERNANDES",
+        "photo": "/coaches/santa-cruz/joao-salvador-gomes-fernandes.png"
+      },
+      {
+        "name": "NILTON DOS SANTOS COIMBRA",
+        "short": "COIMBRA",
+        "photo": "/coaches/santa-cruz/nilton-dos-santos-coimbra.png"
+      },
+      {
+        "name": "VITOR GOMES PERREIRA",
+        "short": "PERREIRA",
+        "photo": "/coaches/santa-cruz/vitor-gomes-perreira.png"
+      }
+    ]
+  },
+  "tdg": {
+    "slug": "tdg",
+    "name": "TDG",
+    "players": [
+      {
+        "number": 0,
+        "name": "CARLOS ROBERTO DE JESUS",
+        "short": "JESUS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/tdg/0.png"
+      },
+      {
+        "number": 0,
+        "name": "JEAN PEREIRA COSTA",
+        "short": "COSTA",
+        "age": 21,
+        "position": "DF",
+        "photo": "/players/tdg/0.png"
+      },
+      {
+        "number": 0,
+        "name": "MATHEUS PEREIRA",
+        "short": "PEREIRA",
+        "age": 30,
+        "position": "MF",
+        "photo": "/players/tdg/0.png"
+      },
+      {
+        "number": 1,
+        "name": "FABRICIO PINHEIRO DE ALMEIDA",
+        "short": "ALMEIDA",
+        "age": 45,
+        "position": "GK",
+        "photo": "/players/tdg/1.png"
+      },
+      {
+        "number": 2,
+        "name": "BRUNO FERNANDES",
+        "short": "FERNANDES",
+        "age": 32,
+        "position": "DF",
+        "photo": "/players/tdg/2.png"
+      },
+      {
+        "number": 2,
+        "name": "FELIPE GUILHERME MOREIRA BERNARDO",
+        "short": "BERNARDO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/tdg/2.png"
+      },
+      {
+        "number": 3,
+        "name": "ALYSSON FERNANDES",
+        "short": "FERNANDES",
+        "age": 39,
+        "position": "DF",
+        "photo": "/players/tdg/3.png"
+      },
+      {
+        "number": 3,
+        "name": "JEFFERSON ALVES FERREIRA",
+        "short": "FERREIRA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/tdg/3.png"
+      },
+      {
+        "number": 4,
+        "name": "ROGER DUARTE DE OLIVEIRA",
+        "short": "OLIVEIRA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/tdg/4.png"
+      },
+      {
+        "number": 5,
+        "name": "RAFAEL SILVA DE ALMEIDA",
+        "short": "ALMEIDA",
+        "age": 23,
+        "position": "MF",
+        "photo": "/players/tdg/5.png"
+      },
+      {
+        "number": 6,
+        "name": "COSME ALVES",
+        "short": "ALVES",
+        "age": 31,
+        "position": "DF",
+        "photo": "/players/tdg/6.png"
+      },
+      {
+        "number": 7,
+        "name": "ALLEFE LEWISTAINE",
+        "short": "LEWISTAINE",
+        "age": 32,
+        "position": "FW",
+        "photo": "/players/tdg/7.png"
+      },
+      {
+        "number": 8,
+        "name": "ANDRÉ LUIZ NETO ROCHA",
+        "short": "ROCHA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/tdg/8.png"
+      },
+      {
+        "number": 9,
+        "name": "LUIZ AUGUSTO FURTADO SANTOS",
+        "short": "SANTOS",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/tdg/9.png"
+      },
+      {
+        "number": 11,
+        "name": "THIAGO RIBEIRO CARDOSO",
+        "short": "CARDOSO",
+        "age": 40,
+        "position": "MF",
+        "photo": "/players/tdg/11.png"
+      },
+      {
+        "number": 11,
+        "name": "WASHINGTON LUIZ DA SILVA",
+        "short": "SILVA",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/tdg/11.png"
+      },
+      {
+        "number": 14,
+        "name": "TIAGO DA SILVA ROCHA",
+        "short": "ROCHA",
+        "age": null,
+        "position": "DF",
+        "photo": "/players/tdg/14.png"
+      },
+      {
+        "number": 17,
+        "name": "JOISMERSON GUIMARÃES",
+        "short": "GUIMARÃES",
+        "age": 30,
+        "position": "FW",
+        "photo": "/players/tdg/17.png"
+      },
+      {
+        "number": 30,
+        "name": "KAICK JUNIOR DE OLIVEIRA GUIMARÃES",
+        "short": "GUIMARÃES",
+        "age": 20,
+        "position": "MF",
+        "photo": "/players/tdg/30.png"
+      },
+      {
+        "number": 31,
+        "name": "DANILO ULHOA ARAUJO PEREIRA",
+        "short": "PEREIRA",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/tdg/31.png"
+      },
+      {
+        "number": 77,
+        "name": "DIEGO BARROSO CORDEIRO",
+        "short": "CORDEIRO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/tdg/77.png"
+      },
+      {
+        "number": 93,
+        "name": "DANILOJORGE PINHEIRO",
+        "short": "PINHEIRO",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/tdg/93.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "EDSON RAMOS DE ALMEIDA",
+        "short": "ALMEIDA",
+        "photo": "/coaches/tdg/edson-ramos-de-almeida.png"
+      },
+      {
+        "name": "GLEYSON LEANDRO DE OLIVEIRA",
+        "short": "OLIVEIRA",
+        "photo": "/coaches/tdg/gleyson-leandro-de-oliveira.png"
+      },
+      {
+        "name": "ITALO DOS SANTOS GUIMARAES",
+        "short": "GUIMARAES",
+        "photo": "/coaches/tdg/italo-dos-santos-guimaraes.png"
+      },
+      {
+        "name": "MARCOS LEAL",
+        "short": "LEAL",
+        "photo": "/coaches/tdg/marcos-leal.png"
+      }
+    ]
+  },
+  "the-dogs": {
+    "slug": "the-dogs",
+    "name": "THE DOGS",
+    "players": [],
+    "coaches": [
+      {
+        "name": "ALLEFY DE SOUSA MELO",
+        "short": "MELO",
+        "photo": "/coaches/the-dogs/allefy-de-sousa-melo.png"
+      },
+      {
+        "name": "DAVIDSON SILVA OLIVEIRA",
+        "short": "OLIVEIRA",
+        "photo": "/coaches/the-dogs/davidson-silva-oliveira.png"
+      },
+      {
+        "name": "HENRIQUE RIBEIRO ROCHA",
+        "short": "ROCHA",
+        "photo": "/coaches/the-dogs/henrique-ribeiro-rocha.png"
+      },
+      {
+        "name": "LUÍS OTÁVIO TEIXEIRA MOREIRA",
+        "short": "MOREIRA",
+        "photo": "/coaches/the-dogs/luis-otavio-teixeira-moreira.png"
+      },
+      {
+        "name": "RAMIRES DOS ANJOS DOMINGUES",
+        "short": "DOMINGUES",
+        "photo": "/coaches/the-dogs/ramires-dos-anjos-domingues.png"
+      }
+    ]
+  },
+  "unidos-do-morro": {
+    "slug": "unidos-do-morro",
+    "name": "UNIDOS DO MORRO",
+    "players": [
+      {
+        "number": 1,
+        "name": "Wanderley Batista alves",
+        "short": "ALVES",
+        "age": 47,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/1.png"
+      },
+      {
+        "number": 2,
+        "name": "Jeferson Gustavo ferreira leite",
+        "short": "LEITE",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/2.png"
+      },
+      {
+        "number": 3,
+        "name": "Igor Ricardo Carlos Carvalho",
+        "short": "CARVALHO",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/3.png"
+      },
+      {
+        "number": 4,
+        "name": "Rodrigo Gomes ferreira",
+        "short": "FERREIRA",
+        "age": 25,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/4.png"
+      },
+      {
+        "number": 5,
+        "name": "Alex Junio Santos Araujo",
+        "short": "ARAUJO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/5.png"
+      },
+      {
+        "number": 6,
+        "name": "Gabriel Alcântara limas",
+        "short": "LIMAS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/6.png"
+      },
+      {
+        "number": 7,
+        "name": "João Victor Lopes de sousa",
+        "short": "SOUSA",
+        "age": 22,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/7.png"
+      },
+      {
+        "number": 8,
+        "name": "Murilo Barbosa Lopes",
+        "short": "LOPES",
+        "age": 34,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/8.png"
+      },
+      {
+        "number": 9,
+        "name": "Roney Dieslle Rodriguesperreira Dos Santos",
+        "short": "SANTOS",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/9.png"
+      },
+      {
+        "number": 10,
+        "name": "João Vitor Marques Matos",
+        "short": "MATOS",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/10.png"
+      },
+      {
+        "number": 11,
+        "name": "Wagner Rodrigues Dos Santos",
+        "short": "SANTOS",
+        "age": 32,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/11.png"
+      },
+      {
+        "number": 12,
+        "name": "Paulo Henrique Ramos dos santos",
+        "short": "SANTOS",
+        "age": 21,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/12.png"
+      },
+      {
+        "number": 13,
+        "name": "Harley Batista Figueiredo",
+        "short": "FIGUEIREDO",
+        "age": 30,
+        "position": "DF",
+        "photo": "/players/unidos-do-morro/13.png"
+      },
+      {
+        "number": 14,
+        "name": "João Soares de Souza",
+        "short": "SOUZA",
+        "age": 42,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/14.png"
+      },
+      {
+        "number": 15,
+        "name": "Marcos Vinicius Mendes cordeiro",
+        "short": "CORDEIRO",
+        "age": 29,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/15.png"
+      },
+      {
+        "number": 16,
+        "name": "Jardesom sousa tadim",
+        "short": "TADIM",
+        "age": null,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/16.png"
+      },
+      {
+        "number": 16,
+        "name": "Luciano barroso dos santos",
+        "short": "SANTOS",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/16.png"
+      },
+      {
+        "number": 17,
+        "name": "Leandro Rodrigues Sousa",
+        "short": "SOUSA",
+        "age": 31,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/17.png"
+      },
+      {
+        "number": 18,
+        "name": "Josias Soares Lopes",
+        "short": "LOPES",
+        "age": 33,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/18.png"
+      },
+      {
+        "number": 19,
+        "name": "Nalyson Werneck Gomes de Araújo",
+        "short": "ARAÚJO",
+        "age": 28,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/19.png"
+      },
+      {
+        "number": 20,
+        "name": "Neliano lima da Silva",
+        "short": "SILVA",
+        "age": 46,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/20.png"
+      },
+      {
+        "number": 22,
+        "name": "Cassio pires Farnese sobrinho",
+        "short": "SOBRINHO",
+        "age": 26,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/22.png"
+      },
+      {
+        "number": 23,
+        "name": "Christian Willian Perreira",
+        "short": "PERREIRA",
+        "age": 27,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/23.png"
+      },
+      {
+        "number": 23,
+        "name": "Luiz Henrique Lima Tavares",
+        "short": "TAVARES",
+        "age": 19,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/23.png"
+      },
+      {
+        "number": 77,
+        "name": "Gerley ferreira de Souza",
+        "short": "SOUZA",
+        "age": 35,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/77.png"
+      },
+      {
+        "number": 88,
+        "name": "Dilermando santos Martins",
+        "short": "MARTINS",
+        "age": 36,
+        "position": "MF",
+        "photo": "/players/unidos-do-morro/88.png"
+      }
+    ],
+    "coaches": [
+      {
+        "name": "AdairJose tadim",
+        "short": "TADIM",
+        "photo": "/coaches/unidos-do-morro/adairjose-tadim.png"
+      },
+      {
+        "name": "Jairo Efigênio tadim",
+        "short": "TADIM",
+        "photo": "/coaches/unidos-do-morro/jairo-efigenio-tadim.png"
+      },
+      {
+        "name": "LuizCaetano",
+        "short": "LUIZCAETANO",
+        "photo": "/coaches/unidos-do-morro/luizcaetano.png"
+      },
+      {
+        "name": "Wendel Alves freire",
+        "short": "FREIRE",
+        "photo": "/coaches/unidos-do-morro/wendel-alves-freire.png"
       }
     ]
   }
