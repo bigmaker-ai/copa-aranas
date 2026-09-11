@@ -13,6 +13,9 @@ overlay/public/coaches/
 server/credentials.json
 server/.google-*.json
 server/state.json
+server/runtime-config.json
+server/takes-thumb/
+monitor/__pycache__/
 .DS_Store
 Thumbs.db
 *.log

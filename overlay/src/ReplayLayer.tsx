@@ -16,7 +16,12 @@ export function ReplayLayer({ event, state }: { event: CueEvent | null; state: O
 
   useEffect(() => {
     if (!event || event.id === lastId.current) return;
-    if (event.cue.name !== 'replay:enter' && event.cue.name !== 'replay:exit') return;
+    if (
+      event.cue.name !== 'replay:enter' &&
+      event.cue.name !== 'replay:seam' &&
+      event.cue.name !== 'replay:exit'
+    )
+      return;
     lastId.current = event.id;
     setPlaying(true);
   }, [event]);

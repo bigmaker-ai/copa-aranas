@@ -11,6 +11,8 @@ import {
   type Cue,
   type InboundMessage,
   type OverlayState,
+  type Replay,
+  type ReplayTake,
   type SponsorSlot,
 } from '@aranas/shared';
 import { StateStore } from './state-store.js';
@@ -18,7 +20,32 @@ import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
 import { buildLineupBoard, listRosters, loadRosters } from './lineup.js';
-import { airReplay, backToLive, obsStatus, saveReplay, sponsorFrame } from './obs.js';
+import {
+  airSteps,
+  backToLive,
+  camCheck,
+  camConfig,
+  camIsRecording,
+  camRecord,
+  currentProgramScene,
+  ensureCamFilters,
+  listObsInputs,
+  listObsScenes,
+  obsScreenshot,
+  obsCams,
+  obsEvents,
+  obsStatus,
+  reconnectObs,
+  replayDebug,
+  replayPause,
+  replaySeek,
+  replaySpeed,
+  replayStatus,
+  saveReplay,
+  sponsorFrame,
+} from './obs.js';
+import { loadSettings, updateSettings, type ReplaySettings } from './settings.js';
+import type { PlayStep } from './obs.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -152,27 +179,360 @@ app.post('/api/referee/visible', (req, res) => {
 
 app.get('/api/obs/status', (_req, res) => res.json({ ok: true, ...obsStatus() }));
 
-/** grava os últimos N segundos (Replay Buffer do OBS) num arquivo */
-app.post('/api/replay/save', async (_req, res) => {
-  res.json(await saveReplay());
+const EMPTY_REPLAY: Replay = {
+  active: false,
+  label: 'REPLAY',
+  takes: [],
+  queue: [],
+  speed: 100,
+  nowPlaying: null,
+};
+function replayState(): Replay {
+  return { ...EMPTY_REPLAY, ...(store.get().replay ?? {}) };
+}
+let takeSeq = 0;
+const THUMB_DIR = path.resolve(process.cwd(), 'takes-thumb');
+
+/**
+ * Em que cena/fonte do OBS ESTE take deve tocar:
+ *  1. cena PRÓPRIA da câmera (modo "detalhe") vence;
+ *  2. senão, se for clipe de câmera (🎥), a cena global dos clipes de câmera;
+ *  3. senão, a cena padrão do replay (retorna {} = usa o default do airSteps).
+ */
+function takePlay(tk: ReplayTake, rep: ReplaySettings): { scene?: string; source?: string } {
+  if (tk.playScene) return { scene: tk.playScene, source: tk.playSource };
+  if (tk.kind === 'cam' && rep.camScene)
+    return { scene: rep.camScene, source: rep.camSource || rep.playSource };
+  return {};
+}
+
+/** tira um frame da fonte/cena do OBS e amarra na miniatura do take */
+async function makeThumb(id: string, source: string): Promise<void> {
+  const src = source === '@program' ? await currentProgramScene() : source;
+  if (!src) return;
+  const buf = await obsScreenshot(src);
+  if (!buf) return;
+  try {
+    fs.mkdirSync(THUMB_DIR, { recursive: true });
+    fs.writeFileSync(path.join(THUMB_DIR, `${id}.jpg`), buf);
+  } catch {
+    return;
+  }
+  const takes = replayState().takes.map((t) =>
+    t.id === id ? { ...t, thumb: `/takes-thumb/${id}.jpg` } : t,
+  );
+  broadcastState(store.patch({ replay: { takes } } as any));
+}
+
+/** guarda um take novo no estado (mais recente primeiro, no máximo 20). */
+function addTake(t: Omit<ReplayTake, 'id' | 'createdAt'>, thumbSource?: string): ReplayTake {
+  const take: ReplayTake = {
+    ...t,
+    id: `t${Date.now().toString(36)}${++takeSeq}`,
+    createdAt: Date.now(),
+  };
+  const takes = [take, ...replayState().takes].slice(0, 20);
+  broadcastState(store.patch({ replay: { takes } } as any));
+  if (thumbSource) void makeThumb(take.id, thumbSource);
+  return take;
+}
+
+app.get('/takes-thumb/:id', (req, res) => {
+  const safe = String(req.params.id).replace(/\.jpg$/i, '').replace(/[^a-z0-9]/gi, '');
+  const p = path.join(THUMB_DIR, `${safe}.jpg`);
+  if (fs.existsSync(p)) res.sendFile(p);
+  else res.status(404).end();
 });
 
-/** coloca o último replay gravado no ar (troca de cena no OBS) + wipe/selo no overlay */
-app.post('/api/replay/air', async (_req, res) => {
-  const r = await airReplay();
-  if (r.ok) {
-    broadcastState(store.patch({ replay: { active: true } } as any));
-    hub.broadcast({ type: 'cue', cue: { name: 'replay:enter' }, id: `c${++cueSeq}`, ts: Date.now() });
+/** takes disponíveis + fila (o painel/celular lê isto pra montar a lista) */
+app.get('/api/replay/takes', (_req, res) => {
+  const r = replayState();
+  res.json({ ok: true, takes: r.takes, queue: r.queue, speed: r.speed, nowPlaying: r.nowPlaying });
+});
+
+/** grava os últimos N segundos (Replay Buffer do OBS) → vira um take */
+app.post('/api/replay/save', async (_req, res) => {
+  const r = await saveReplay();
+  if (r.ok && r.path) {
+    const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    addTake({ path: r.path, label: `Lance ${hh}`, kind: 'buffer' }, '@program');
+  } else if (r.ok && !r.path) {
+    return res.json({ ok: false, error: 'o OBS gravou mas não devolveu o arquivo — tente de novo' });
   }
   res.json(r);
+});
+
+/**
+ * Coloca take(s) no ar. Body:
+ *   { ids?: string[], target?: string, speed?: number }
+ * Com `ids` → toca esse(s) clipe(s) (playout individual da lista).
+ * Sem `ids` → toca o último REPLAY DO PROGRAMA (o botão "Replay" / estilo).
+ */
+app.post('/api/replay/air', async (req, res) => {
+  const body = (req.body ?? {}) as { ids?: unknown; speed?: unknown; target?: unknown };
+  const speedOverride = Number(body.speed) > 0 ? Number(body.speed) : undefined;
+  const targetId = typeof body.target === 'string' ? body.target : undefined;
+  const r = replayState();
+  const rep = loadSettings().replay;
+  const t = rep.targets.find((x) => x.id === targetId) ?? rep.targets[0];
+  const speed = speedOverride ?? t?.speed ?? 100;
+
+  const byId = new Map(r.takes.map((tk) => [tk.id, tk]));
+  const ids: string[] = Array.isArray(body.ids) && body.ids.length
+    ? body.ids.map(String)
+    : (() => {
+        // sem ids → só o último replay do PROGRAMA (não a lista toda de clipes)
+        const buf = r.takes.find((tk) => tk.kind === 'buffer');
+        return buf ? [buf.id] : [];
+      })();
+  const playable = ids.filter((id) => byId.get(id)?.path);
+  const steps: PlayStep[] = playable.map((id) => {
+    const tk = byId.get(id)!;
+    return {
+      kind: 'video' as const,
+      path: tk.path,
+      speed,
+      takeId: id,
+      // clipe de câmera → cena própria da câmera ou a cena global dos clipes de câmera
+      ...takePlay(tk, rep),
+    };
+  });
+
+  const result =
+    steps.length > 0
+      ? await airSteps(steps, rep.playScene, rep.playSource, t?.vinheta ?? false)
+      : {
+          ok: false,
+          error: Array.isArray(body.ids)
+            ? 'esse clipe não tem arquivo'
+            : 'nenhum replay do programa ainda — aperte GRAVAR REPLAY',
+        };
+  if (result.ok) {
+    broadcastState(
+      store.patch({
+        replay: { active: true, speed, nowPlaying: playable[0] ?? null },
+      } as any),
+    );
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:enter' }, id: `c${++cueSeq}`, ts: Date.now() });
+  }
+  res.json({ ...result, count: steps.length });
+});
+
+/** lista os "estilos" de replay configurados (o painel do operador faz um botão por estilo) */
+app.get('/api/replay/targets', (_req, res) => {
+  res.json({ ok: true, targets: loadSettings().replay.targets });
+});
+
+/**
+ * Roda uma sequência pré-montada (câmera → câmera → cena → encerra), 1 botão.
+ * Body: { id }. Resolve cada passo:
+ *   programa → o último "GRAVAR REPLAY" · cam → o take mais recente da câmera · scene → segura N s
+ */
+app.post('/api/replay/sequence', async (req, res) => {
+  const id = String((req.body as { id?: unknown })?.id ?? '');
+  const rep = loadSettings().replay;
+  const seq = rep.sequences.find((s) => s.id === id);
+  if (!seq) return res.json({ ok: false, error: 'sequência não encontrada' });
+
+  const takes = replayState().takes;
+  const latest = (pred: (t: ReplayTake) => boolean) => takes.find(pred)?.path;
+
+  const steps: PlayStep[] = [];
+  const skipped: string[] = [];
+  for (const st of seq.steps) {
+    if (st.kind === 'scene' && st.scene) {
+      steps.push({ kind: 'scene', scene: st.scene, seconds: st.seconds ?? 4 });
+    } else if (st.kind === 'programa') {
+      const p = latest((t) => t.kind === 'buffer');
+      if (p)
+        steps.push({
+          kind: 'video',
+          path: p,
+          speed: st.speed ?? 100,
+          takeId: null,
+          maxMs: st.seconds ? st.seconds * 1000 : undefined,
+        });
+      else skipped.push('replay do programa (nada gravado)');
+    } else if (st.kind === 'cam' && st.camId) {
+      const tk = takes.find((t) => t.kind === 'cam' && t.camId === st.camId);
+      if (tk)
+        steps.push({
+          kind: 'video',
+          path: tk.path,
+          speed: st.speed ?? 100,
+          takeId: tk.id,
+          maxMs: st.seconds ? st.seconds * 1000 : undefined,
+          ...takePlay(tk, rep),
+        });
+      else skipped.push(`câmera ${st.camId} (nada gravado)`);
+    }
+  }
+  if (steps.length === 0) {
+    return res.json({
+      ok: false,
+      error: `sem vídeo pra tocar${skipped.length ? ': ' + skipped.join(', ') : ''}`,
+    });
+  }
+
+  const playScene = seq.playScene || rep.playScene;
+  const playSource = seq.playSource || rep.playSource;
+  const r = await airSteps(steps, playScene, playSource, false);
+  if (r.ok) {
+    broadcastState(store.patch({ replay: { active: true, nowPlaying: null } } as any));
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:enter' }, id: `c${++cueSeq}`, ts: Date.now() });
+  }
+  if (skipped.length) console.log('[replay] passos pulados:', skipped.join(' · '));
+  res.json({ ...r, steps: steps.length, skipped });
+});
+
+/** define a fila (ordem dos takes que "tocar a fila" vai emendar) */
+app.post('/api/replay/queue', (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).map(String) : [];
+  broadcastState(store.patch({ replay: { queue: ids } } as any));
+  res.json({ ok: true, queue: ids });
+});
+
+/** apaga um take da lista (não apaga o arquivo do disco) */
+app.post('/api/replay/take/:id/delete', (req, res) => {
+  const id = req.params.id;
+  const r = replayState();
+  broadcastState(
+    store.patch({
+      replay: {
+        takes: r.takes.filter((t) => t.id !== id),
+        queue: r.queue.filter((q) => q !== id),
+      },
+    } as any),
+  );
+  res.json({ ok: true });
+});
+
+/* ───── operar o replay que está no ar (pausar / câmera lenta / avançar-voltar) ───── */
+
+/** posição/estado do vídeo de replay no ar (o operador faz polling disto) */
+app.get('/api/replay/status', async (_req, res) => res.json(await replayStatus()));
+app.get('/api/replay/debug', async (_req, res) => res.json(await replayDebug()));
+
+app.post('/api/replay/control', async (req, res) => {
+  const b = (req.body ?? {}) as {
+    action?: string;
+    speed?: unknown;
+    toMs?: unknown;
+    offsetMs?: unknown;
+  };
+  if (b.action === 'pause') return res.json(await replayPause(true));
+  if (b.action === 'play') return res.json(await replayPause(false));
+  if (b.action === 'speed') return res.json(await replaySpeed(Number(b.speed) || 100));
+  if (b.action === 'seek') {
+    return res.json(
+      await replaySeek(
+        typeof b.toMs === 'number' ? b.toMs : undefined,
+        typeof b.offsetMs === 'number' ? b.offsetMs : undefined,
+      ),
+    );
+  }
+  res.json({ ok: false, error: 'ação desconhecida' });
 });
 
 /** volta pra cena ao vivo + apaga o selo */
 app.post('/api/replay/live', async (_req, res) => {
   const r = await backToLive();
-  broadcastState(store.patch({ replay: { active: false } } as any));
+  broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
   hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
   res.json(r);
+});
+
+/* ───── câmeras independentes (cinegrafista etc — plugin obs-source-record) ───── */
+
+app.get('/api/cam/list', (_req, res) => res.json({ ok: true, cams: obsCams() }));
+
+/** a página /cam do celular faz polling aqui */
+app.get('/api/cam/:id/status', (req, res) => {
+  const cam = camConfig(req.params.id);
+  if (!cam) return res.status(404).json({ ok: false, error: 'câmera desconhecida' });
+  res.json({
+    ok: true,
+    id: cam.id,
+    label: cam.label,
+    recording: camIsRecording(cam.id),
+    obs: obsStatus().connected,
+  });
+});
+
+/** diagnóstico do filtro de gravação (Modo / pasta) */
+app.get('/api/cam/:id/check', async (req, res) => {
+  res.json(await camCheck(req.params.id));
+});
+
+app.post('/api/cam/:id/start', async (req, res) => {
+  res.json(await camRecord(req.params.id, true));
+});
+
+app.post('/api/cam/:id/stop', async (req, res) => {
+  const r = await camRecord(req.params.id, false);
+  const cam = camConfig(req.params.id);
+  if (r.ok && cam && r.path) {
+    addTake(
+      {
+        path: r.path,
+        label: cam.label,
+        kind: 'cam',
+        camId: cam.id,
+        ...(cam.replayScene ? { playScene: cam.replayScene, playSource: cam.replaySource } : {}),
+      },
+      cam.source,
+    );
+  }
+  res.json({ ...r, saved: !!r.path });
+});
+
+/* ───── config em tempo real (o painel monitor.pyw usa isto) ───── */
+
+/** config atual: conexão do OBS + câmeras + cenas/estilos de replay */
+app.get('/api/settings', (_req, res) => {
+  const s = loadSettings();
+  res.json({ ok: true, obs: s.obs, camFilter: s.camFilter, cams: s.cams, replay: s.replay });
+});
+
+/** salva URL/senha do OBS e reconecta na hora */
+app.post('/api/settings/obs', async (req, res) => {
+  const b = (req.body ?? {}) as { url?: string; password?: string };
+  updateSettings({
+    obs: {
+      url: typeof b.url === 'string' && b.url.trim() ? b.url.trim() : loadSettings().obs.url,
+      password: typeof b.password === 'string' ? b.password : loadSettings().obs.password,
+    },
+  });
+  const r = await reconnectObs();
+  res.json({ ok: true, connected: r.connected, error: r.error });
+});
+
+/** salva a lista de câmeras (aplica na hora, sem reiniciar) */
+app.post('/api/settings/cams', (req, res) => {
+  const b = (req.body ?? {}) as { cams?: unknown; camFilter?: string };
+  const s = updateSettings({ cams: b.cams, camFilter: b.camFilter });
+  res.json({ ok: true, cams: s.cams, camFilter: s.camFilter });
+});
+
+/** salva as cenas / estilos de replay (aplica na hora) */
+app.post('/api/settings/replay', (req, res) => {
+  const s = updateSettings({ replay: req.body ?? {} });
+  res.json({ ok: true, replay: s.replay });
+});
+
+/** nomes das fontes do OBS — pro painel oferecer num menu em vez de digitar */
+app.get('/api/obs/inputs', async (_req, res) => {
+  res.json({ ok: true, inputs: await listObsInputs() });
+});
+
+/** nomes das cenas do OBS — pro painel escolher a cena de replay / ao vivo */
+app.get('/api/obs/scenes', async (_req, res) => {
+  res.json({ ok: true, scenes: await listObsScenes() });
+});
+
+/** cria o filtro "Gravar" (Source Record) em cada câmera cadastrada */
+app.post('/api/settings/cams/setup', async (_req, res) => {
+  res.json({ ok: true, results: await ensureCamFilters() });
 });
 
 /** moldura de patrocínio (estilo Cazé): troca pra cena do patrocínio por ~10s, volta sozinho */
@@ -278,6 +638,12 @@ app.post('/api/sponsors/reload', (_req, res) => {
   res.json({ ok: true, count: slots.length });
 });
 
+/** página do cinegrafista (2 botões, abre no navegador do celular): /cam?id=cine */
+app.get('/cam', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cam.html')));
+
+/** doca de navegador do OBS: botão "gravar câmera" encaixado na janela do OBS */
+app.get('/cam-dock', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cam-dock.html')));
+
 const server = http.createServer(app);
 
 /* ─────────────────────────── WebSocket ─────────────────────────── */
@@ -292,6 +658,18 @@ function broadcastClients(): void {
   const c = hub.counts();
   hub.broadcast({ type: 'clients', overlay: c.overlay, control: c.control });
 }
+
+/* replay em sequência: o OBS avisa quando um take acaba (ver obs.ts) */
+obsEvents.on('seam', (takeId?: string) => {
+  // troca de take dentro do mesmo replay — só o wipe cobrindo o corte
+  if (takeId) broadcastState(store.patch({ replay: { nowPlaying: takeId } } as any));
+  hub.broadcast({ type: 'cue', cue: { name: 'replay:seam' }, id: `c${++cueSeq}`, ts: Date.now() });
+});
+obsEvents.on('live', () => {
+  // o replay terminou sozinho -> desliga o selo de canto
+  broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
+  hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+});
 
 /** Cues que também alteram a visibilidade persistente no estado. */
 function visibilityPatchFor(cue: Cue): OverlayState | null {

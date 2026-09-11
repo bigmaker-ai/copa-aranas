@@ -4,6 +4,7 @@ import {
   elapsedInPeriodMs,
   formatClock,
   type Period,
+  type Replay,
   type Side,
 } from '@aranas/shared';
 import { useControlSocket } from './useControlSocket.js';
@@ -701,41 +702,165 @@ function GoalCard({ state, api }: { state: State; api: Api }) {
 
 /* ───────────────────────── Replay ───────────────────────── */
 
+interface CamInfo {
+  id: string;
+  label: string;
+  source: string;
+  recording: boolean;
+}
+
+interface ReplayTargetInfo {
+  id: string;
+  name: string;
+  speed: number;
+}
+interface ReplaySeqInfo {
+  id: string;
+  name: string;
+}
+
+function replayAge(ts: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  return s < 60 ? `há ${s}s` : `há ${Math.floor(s / 60)}min`;
+}
+
+function clipTime(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** operar o replay no ar: pausar · câmera lenta na hora · avançar/voltar */
+function ReplayJogRow({ api }: { api: Api }) {
+  const [st, setSt] = useState({ paused: false, cursorMs: 0, durationMs: 0, speed: 100 });
+  const [scrub, setScrub] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const tick = () =>
+      fetch(`${api.httpBase}/api/replay/status`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (alive && d?.ok && !scrub)
+            setSt({
+              paused: !!d.paused,
+              cursorMs: d.cursorMs || 0,
+              durationMs: d.durationMs || 0,
+              speed: d.speed || 100,
+            });
+        })
+        .catch(() => {});
+    tick();
+    const t = setInterval(tick, 350);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [scrub, api.httpBase]);
+
+  const dur = st.durationMs || 1;
+  const ctrl = (b: {
+    action: 'pause' | 'play' | 'speed' | 'seek';
+    speed?: number;
+    toMs?: number;
+    offsetMs?: number;
+  }) => api.replayControl(b);
+
+  return (
+    <>
+      <div className="row" style={{ alignItems: 'center', gap: 10 }}>
+        <span className="mono muted" style={{ minWidth: 92 }}>
+          {clipTime(st.cursorMs)} / {clipTime(st.durationMs)}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={dur}
+          value={Math.min(st.cursorMs, dur)}
+          style={{ flex: 1 }}
+          onChange={(e) => {
+            setScrub(true);
+            setSt((s) => ({ ...s, cursorMs: Number(e.target.value) }));
+          }}
+          onMouseUp={(e) => {
+            ctrl({ action: 'seek', toMs: Number((e.target as HTMLInputElement).value) });
+            setScrub(false);
+          }}
+        />
+      </div>
+      <div className="row">
+        <button onClick={() => ctrl({ action: 'seek', offsetMs: -2000 })}>◀◀ 2s</button>
+        <button onClick={() => ctrl({ action: 'seek', offsetMs: -500 })}>◀ ½s</button>
+        <button
+          className={st.paused ? 'good' : 'bad'}
+          onClick={() => ctrl({ action: st.paused ? 'play' : 'pause' })}
+        >
+          {st.paused ? '▶ seguir' : '⏸ pausar'}
+        </button>
+        <button onClick={() => ctrl({ action: 'seek', offsetMs: 500 })}>½s ▶</button>
+        <button onClick={() => ctrl({ action: 'seek', offsetMs: 2000 })}>2s ▶▶</button>
+        {[100, 65, 50, 25].map((v) => (
+          <button
+            key={v}
+            className={st.speed === v ? 'primary' : 'ghost'}
+            onClick={() => ctrl({ action: 'speed', speed: v })}
+          >
+            {v}%
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function ReplayCard({ state, api }: { state: State; api: Api }) {
-  const active = !!state.replay?.active;
+  const r: Replay = state.replay ?? {
+    active: false,
+    label: 'REPLAY',
+    takes: [],
+    queue: [],
+    speed: 100,
+    nowPlaying: null,
+  };
+  const active = !!r.active;
+  const takes = r.takes ?? [];
   const [obs, setObs] = useState<{ connected: boolean; error?: string } | null>(null);
+  const [cams, setCams] = useState<CamInfo[]>([]);
+  const [targets, setTargets] = useState<ReplayTargetInfo[]>([]);
+  const [sequences, setSequences] = useState<ReplaySeqInfo[]>([]);
   const [msg, setMsg] = useState('');
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     const load = () =>
       fetch(`${api.httpBase}/api/obs/status`)
-        .then((r) => r.json())
-        .then((d) => setObs({ connected: !!d.connected, error: d.error }))
+        .then((x) => x.json())
+        .then((d) => {
+          setObs({ connected: !!d.connected, error: d.error });
+          setCams(Array.isArray(d.cams) ? d.cams : []);
+          setTargets(Array.isArray(d.replayTargets) ? d.replayTargets : []);
+          setSequences(Array.isArray(d.replaySequences) ? d.replaySequences : []);
+        })
         .catch(() => setObs({ connected: false }));
     load();
-    const t = setInterval(load, 5000);
+    const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, [api.httpBase]);
 
-  const run = async (path: string, okMsg: string) => {
+  const flash = async (p: Promise<{ ok: boolean; error?: string }>, okMsg: string) => {
     setMsg('…');
-    try {
-      const r = await fetch(`${api.httpBase}${path}`, { method: 'POST' }).then((x) => x.json());
-      setMsg(r.ok ? okMsg : r.error || 'falhou');
-      if (r.ok && path.endsWith('/save')) setSaved(true);
-      if (r.ok && path.endsWith('/live')) setSaved(false);
-    } catch {
-      setMsg('sem servidor');
-    }
+    const res = await p;
+    setMsg(res.ok ? okMsg : res.error || 'falhou');
   };
+
+  const air = (t: ReplayTargetInfo) => flash(api.replayAir({ target: t.id }), `${t.name} no ar`);
 
   return (
     <section className="card">
       <h2>Replay (OBS)</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Gol → <b>gravar replay</b> (salva os últimos segundos do OBS) → <b>replay no ar</b> (troca de
-        cena + wipe). Volta ao vivo sozinho quando o vídeo acaba.
+        <b>GRAVAR REPLAY</b> guarda o último lance do programa. Os botões de <b>estilo</b> (Replay,
+        Câmera Lenta…) tocam esse último lance na velocidade do estilo e voltam ao vivo sozinhos.
+        As <b>sequências</b> são as trocas de cena pré-montadas. Os <b>clipes</b> abaixo você joga
+        no ar a qualquer hora, com ou sem replay. Config: PAINEL.bat → “Replay (OBS)”.
       </p>
 
       <div className="row">
@@ -747,27 +872,136 @@ function ReplayCard({ state, api }: { state: State; api: Api }) {
       </div>
 
       <div className="row">
-        <button className="primary big" onClick={() => run('/api/replay/save', 'replay gravado ✓')}>
+        <button className="primary big" onClick={() => flash(api.replaySave(), 'take gravado ✓')}>
           ● GRAVAR REPLAY
         </button>
         {active ? (
-          <button className="bad big" onClick={() => run('/api/replay/live', 'ao vivo')}>
+          <button className="bad big" onClick={() => flash(api.replayLive(), 'ao vivo')}>
             ◀ AO VIVO
           </button>
         ) : (
-          <button
-            className={saved ? 'good big' : 'big'}
-            onClick={() => run('/api/replay/air', 'replay no ar')}
-          >
-            ▶ REPLAY NO AR
-          </button>
+          targets.map((t, i) => (
+            <button
+              key={t.id}
+              className={i === 0 ? 'good big' : 'big'}
+              onClick={() => air(t)}
+            >
+              ▶ {t.name}
+              {t.speed !== 100 ? ` ${t.speed}%` : ''}
+            </button>
+          ))
         )}
-        {msg && <span className="muted">{msg}</span>}
+        {!active && targets.length === 0 && (
+          <span className="muted">nenhum estilo de replay — configure no PAINEL.bat</span>
+        )}
       </div>
 
+      {active && <ReplayJogRow api={api} />}
+
+      {!active && sequences.length > 0 && (
+        <div className="row">
+          {sequences.map((s) => (
+            <button
+              key={s.id}
+              className="primary"
+              onClick={() => flash(api.replaySequence(s.id), `${s.name} no ar`)}
+            >
+              ▶▶ {s.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {msg && (
+        <div className="row">
+          <span className="muted">{msg}</span>
+        </div>
+      )}
+
+      {/* clipes gravados — playout pra usar a qualquer hora */}
+      <label className="field" style={{ marginTop: 8 }}>
+        clipes gravados <span className="muted">(clica no ▶ e vai pro ar)</span>
+      </label>
+      <div
+        style={{
+          border: '1px solid var(--stroke)',
+          borderRadius: 8,
+          padding: 8,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          maxHeight: 300,
+          overflowY: 'auto',
+        }}
+      >
+        {takes.length === 0 && (
+          <span className="muted">nenhum clipe ainda — grave um replay ou uma câmera.</span>
+        )}
+        {takes.map((t) => (
+          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <div
+              style={{
+                width: 64,
+                height: 36,
+                borderRadius: 4,
+                flex: 'none',
+                background: t.thumb ? `center/cover no-repeat url(${api.httpBase}${t.thumb})` : '#0c1512',
+                border: '1px solid var(--stroke)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 15,
+              }}
+            >
+              {!t.thumb && (t.kind === 'cam' ? '🎥' : '📼')}
+            </div>
+            <span style={{ flex: 1 }}>
+              {t.label}
+              {t.recording ? ' · gravando…' : ''}{' '}
+              <span className="muted">{replayAge(t.createdAt)}</span>
+              {r.nowPlaying === t.id && <span style={{ color: 'var(--red)' }}> · NO AR</span>}
+            </span>
+            <button
+              className="good"
+              title="por no ar agora"
+              disabled={active || t.recording}
+              onClick={() => flash(api.replayAir({ ids: [t.id] }), `${t.label} no ar`)}
+            >
+              ▶
+            </button>
+            <button className="ghost" title="remover da lista" onClick={() => api.replayDeleteTake(t.id)}>
+              🗑
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* câmeras independentes */}
+      {cams.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <label className="field">câmeras independentes</label>
+          {cams.map((c) => (
+            <div className="row" key={c.id} style={{ alignItems: 'center' }}>
+              <span style={{ flex: 1 }}>
+                <span className={`dot ${c.recording ? 'on' : 'off'}`} style={{ marginRight: 6 }} />
+                {c.label} <span className="muted">/cam?id={c.id}</span>
+              </span>
+              <button
+                className={c.recording ? 'bad' : 'good'}
+                onClick={() =>
+                  flash(api.camRec(c.id, !c.recording), c.recording ? 'take salvo ✓' : 'gravando')
+                }
+              >
+                {c.recording ? '■ parar' : '● gravar'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <p className="hint" style={{ marginTop: 6 }}>
-        Precisa: OBS 28+ com WebSocket ligado, Replay Buffer ativo, e uma cena de replay. Config no{' '}
-        <b>server/.env</b> (ver MOBILE.md / DESIGN.md).
+        Precisa: OBS 28+ com WebSocket + Replay Buffer. Câmeras extras: plugin obs-source-record,
+        configuradas no <b>PAINEL.bat</b> (card “Câmeras / OBS”) — ver REPLAY-CAMERAS.md.
       </p>
     </section>
   );

@@ -43,6 +43,7 @@ export type Cue =
   | { name: 'sub'; team: Side; playerIn: string; playerOut: string }
   | { name: 'replayWipe' }
   | { name: 'replay:enter' } // entra no replay: wipe + liga o selo de canto
+  | { name: 'replay:seam' } // troca de take dentro do mesmo replay: só o wipe
   | { name: 'replay:exit' }; // volta ao vivo: wipe + desliga o selo
 
 export type CueName = Cue['name'];

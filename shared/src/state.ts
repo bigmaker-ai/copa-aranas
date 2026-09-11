@@ -137,11 +137,45 @@ export interface LineupBoard {
   reserves: LineupSlot[];
 }
 
-/** Estado do replay: selo de canto persistente enquanto o replay está no ar. */
+/**
+ * Um "take" de replay pronto pra ir ao ar: um arquivo de vídeo no disco do PC.
+ * Vem do Replay Buffer do OBS (`kind: 'buffer'`, o lance que acabou de acontecer no
+ * programa) ou da gravação de uma câmera independente (`kind: 'cam'`, ex: o
+ * cinegrafista com o celular). O operador escolhe um ou vários pra tocar em sequência.
+ */
+export interface ReplayTake {
+  id: string;
+  /** caminho absoluto do arquivo no PC do OBS */
+  path: string;
+  /** rótulo curto exibido no painel (ex: "Lance 3", "Cinegrafista") */
+  label: string;
+  /** de qual câmera veio (quando kind = 'cam') */
+  camId?: string;
+  kind: 'buffer' | 'cam';
+  /** epoch ms de quando foi gravado */
+  createdAt: number;
+  /** ainda gravando? (câmera com o REC ligado — o arquivo fecha no "parar") */
+  recording?: boolean;
+  /** cena/fonte do OBS onde ESTE take deve tocar (vazio = a padrão do replay) */
+  playScene?: string;
+  playSource?: string;
+  /** URL de uma miniatura (um frame) — servida pelo servidor */
+  thumb?: string;
+}
+
+/** Estado do replay: selo de canto + a "sala de edição" leve (takes + fila). */
 export interface Replay {
   active: boolean;
   /** texto do selo (ex: "REPLAY", "MELHOR MOMENTO") */
   label: string;
+  /** takes disponíveis, mais recente primeiro (limite ~20) */
+  takes: ReplayTake[];
+  /** ids dos takes na ordem em que vão ao ar quando se toca "a fila" */
+  queue: string[];
+  /** velocidade do último replay colocado no ar: 100 = normal, 50 = ½x, 25 = ¼x */
+  speed: number;
+  /** id do take tocando agora (null = nenhum) */
+  nowPlaying?: string | null;
 }
 
 /** Arbitragem exibida em tela cheia (rota ?view=referee). */

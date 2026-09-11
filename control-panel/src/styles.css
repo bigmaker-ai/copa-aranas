@@ -982,6 +982,24 @@ label.field {
   text-transform: uppercase;
   color: var(--faint);
 }
+.runner-takes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.15);
+}
+.runner-takes .runner-row {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.runner-takes .runner-row button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 13px;
+}
 
 /* ─────────────── pareamento (QR) ─────────────── */
 

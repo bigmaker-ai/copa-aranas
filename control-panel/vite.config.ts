@@ -10,6 +10,7 @@ export default defineConfig({
     },
   },
   server: {
+    host: true, // escuta em 0.0.0.0 — necessário pra abrir de outro PC / celular na rede
     port: 5174,
     strictPort: true,
     fs: { allow: ['..'] },

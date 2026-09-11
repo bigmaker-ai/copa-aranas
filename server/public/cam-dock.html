@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Câmera / Take</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #0c1512;
+    color: #e8f5ec;
+    font-family: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+    font-size: 13px;
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .head {
+    display: flex; align-items: center; gap: 7px;
+    padding-bottom: 9px; margin-bottom: 10px;
+    border-bottom: 1px solid #23352b;
+  }
+  .head .t {
+    font-size: 11px; font-weight: 800; letter-spacing: 1.5px;
+    text-transform: uppercase; color: #8fae9b;
+  }
+  .head .obs { margin-left: auto; font-size: 11px; color: #8fae9b; display: flex; align-items: center; gap: 5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff5a4d; flex: none; }
+  .dot.on { background: #33e02a; box-shadow: 0 0 6px #33e02a; }
+  .dot.rec { background: #ff5a4d; box-shadow: 0 0 6px #ff5a4d; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  .cams { display: flex; flex-direction: column; gap: 9px; }
+  .cam {
+    background: #14211b;
+    border: 1px solid #23352b;
+    border-radius: 9px;
+    padding: 10px;
+  }
+  .cam.recording { border-color: #ff5a4d; }
+  .cam .name { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .cam .sub {
+    font-size: 11px; color: #8fae9b; margin: 3px 0 9px;
+    font-variant-numeric: tabular-nums;
+  }
+  .cam .sub.ok { color: #33e02a; }
+  .cam .sub.err { color: #ff8a7d; }
+
+  button {
+    width: 100%;
+    border: none; border-radius: 8px;
+    padding: 12px 10px;
+    font: inherit; font-weight: 800; letter-spacing: .5px;
+    cursor: pointer;
+    color: #06130b;
+    transition: transform .1s ease, filter .1s ease;
+  }
+  button:active { transform: scale(.98); }
+  button[disabled] { filter: grayscale(.6) brightness(.7); pointer-events: none; }
+  button.rec-off { background: linear-gradient(180deg, #4dffa0, #14c257); }
+  button.rec-on  { background: linear-gradient(180deg, #ff8a7d, #e5382c); color: #fff; }
+
+  .empty {
+    color: #8fae9b; font-size: 12px; line-height: 1.6;
+    background: #14211b; border: 1px solid #23352b; border-radius: 9px; padding: 12px;
+  }
+  .empty code {
+    background: #0c1512; padding: 1px 4px; border-radius: 4px;
+    font-family: Consolas, ui-monospace, monospace; color: #cfe8d6;
+  }
+  .foot { margin-top: 10px; font-size: 10px; color: #57705f; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="t">Câmera / Take</span>
+    <span class="obs"><span class="dot" id="obsDot"></span><span id="obsTxt">…</span></span>
+  </div>
+
+  <div class="cams" id="cams"></div>
+  <div class="foot" id="foot"></div>
+
+<script>
+(function () {
+  var busy = {};          // id -> true enquanto uma ação está no ar
+  var startedAt = {};     // id -> epoch ms (relógio local do "gravando")
+  var flash = {};         // id -> { text, kind, until }
+  var lastCams = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  function fmt(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(s / 60); s = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function api(path, method) {
+    return fetch(path, { method: method || 'GET' }).then(function (r) { return r.json(); });
+  }
+
+  function toggle(cam) {
+    if (busy[cam.id]) return;
+    var on = !cam.recording;
+    busy[cam.id] = true;
+    flash[cam.id] = { text: on ? 'iniciando…' : 'salvando o take…', kind: '', until: Date.now() + 4000 };
+    render(lastCams, true);
+    api('/api/cam/' + encodeURIComponent(cam.id) + '/' + (on ? 'start' : 'stop'), 'POST')
+      .then(function (d) {
+        busy[cam.id] = false;
+        if (d && d.ok) {
+          if (on) { startedAt[cam.id] = Date.now(); flash[cam.id] = { text: 'gravando', kind: '', until: 0 }; }
+          else {
+            startedAt[cam.id] = 0;
+            flash[cam.id] = { text: d.saved ? 'take salvo ✓' : 'parou (confira o arquivo)', kind: d.saved ? 'ok' : '', until: Date.now() + 6000 };
+          }
+        } else {
+          flash[cam.id] = { text: (d && d.error) || 'falhou', kind: 'err', until: Date.now() + 8000 };
+        }
+        poll();
+      })
+      .catch(function () {
+        busy[cam.id] = false;
+        flash[cam.id] = { text: 'sem conexão com o servidor', kind: 'err', until: Date.now() + 8000 };
+        render(lastCams, true);
+      });
+  }
+
+  function render(cams, keepClock) {
+    lastCams = cams;
+    var box = $('cams');
+
+    if (!cams) {
+      box.innerHTML = '<div class="empty">Sem resposta do servidor.<br>O <code>npm run dev</code> (ou o PAINEL.bat) está ligado?</div>';
+      return;
+    }
+    if (cams.length === 0) {
+      box.innerHTML = '<div class="empty">Nenhuma câmera configurada.<br>Coloque em <code>server/.env</code>:<br><code>OBS_CAMS=cam1|Câmera|Nome da fonte no OBS</code><br>e reinicie.</div>';
+      $('foot').textContent = '';
+      return;
+    }
+
+    box.innerHTML = '';
+    cams.forEach(function (cam) {
+      var f = flash[cam.id];
+      var showFlash = f && (f.until === 0 || f.until > Date.now());
+      var rec = cam.recording;
+      if (rec && !startedAt[cam.id]) startedAt[cam.id] = Date.now();
+      if (!rec) startedAt[cam.id] = 0;
+
+      var sub = '';
+      var subCls = '';
+      if (showFlash) { sub = f.text; subCls = f.kind; }
+      else if (rec) { sub = 'gravando  ' + fmt(Date.now() - startedAt[cam.id]); }
+      else { sub = 'pronto'; }
+
+      var el = document.createElement('div');
+      el.className = 'cam' + (rec ? ' recording' : '');
+      el.innerHTML =
+        '<div class="name"><span class="dot ' + (rec ? 'rec' : 'on') + '"></span>' + esc(cam.label) + '</div>' +
+        '<div class="sub ' + subCls + '">' + esc(sub) + '</div>' +
+        '<button class="' + (rec ? 'rec-on' : 'rec-off') + '"' + (busy[cam.id] ? ' disabled' : '') + '>' +
+          (rec ? '■ PARAR' : '● GRAVAR CÂMERA') +
+        '</button>';
+      el.querySelector('button').onclick = function () { toggle(cam); };
+      box.appendChild(el);
+    });
+    $('foot').textContent = 'grava só a câmera · o take entra na lista do replay';
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function poll() {
+    api('/api/obs/status')
+      .then(function (d) {
+        var ok = d && d.ok;
+        $('obsDot').className = 'dot' + (ok && d.connected ? ' on' : '');
+        $('obsTxt').textContent = ok ? (d.connected ? 'OBS ok' : 'OBS off') : '—';
+        render(ok && Array.isArray(d.cams) ? d.cams : (ok ? [] : null));
+      })
+      .catch(function () {
+        $('obsDot').className = 'dot';
+        $('obsTxt').textContent = 'sem servidor';
+        render(null);
+      });
+  }
+
+  poll();
+  setInterval(poll, 2000);
+  setInterval(function () {
+    // atualiza só o relógio de "gravando" sem bater no servidor
+    if (lastCams && lastCams.some(function (c) { return c.recording; })) render(lastCams, true);
+  }, 1000);
+})();
+</script>
+</body>
+</html>

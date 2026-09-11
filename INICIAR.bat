@@ -29,6 +29,16 @@ start "" cmd /c "timeout /t 7 >nul & start "" http://localhost:5174"
 
 call npm run dev
 
+if errorlevel 1 (
+  echo.
+  echo   npm falhou. Se for o Smart App Control bloqueando o esbuild,
+  echo   subindo SO o servidor ^(:4000^) pelo Node...
+  echo.
+  cd server
+  node --experimental-transform-types --loader ../scripts/ts-hooks.mjs src/index.ts
+  cd ..
+)
+
 echo.
 echo Servidores encerrados.
 pause

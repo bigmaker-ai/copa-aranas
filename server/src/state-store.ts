@@ -53,6 +53,15 @@ export class StateStore {
         activeSponsor: null,
         sponsorRotation: { ...base.sponsorRotation, ...raw.sponsorRotation },
         nameSwap: { ...base.nameSwap, ...raw.nameSwap },
+        // replay: mantém os takes/fila (sobrevive a hot-reload no meio do jogo),
+        // mas zera o que é "no ar agora"
+        replay: {
+          ...base.replay!,
+          ...(raw.replay ?? {}),
+          active: false,
+          nowPlaying: null,
+          speed: raw.replay?.speed ?? 100,
+        },
       };
     } catch {
       return null;

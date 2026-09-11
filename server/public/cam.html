@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0a120d" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Câmera — Copa Aranãs</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0a120d;
+    color: #e8f5ec;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) 18px calc(env(safe-area-inset-bottom) + 18px);
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 16px 2px; font-size: 15px;
+  }
+  header .who { font-weight: 800; letter-spacing: .3px; }
+  header .back {
+    display: none;
+    border: 1px solid #24352b; background: #16211a; color: #e8f5ec;
+    font: inherit; font-size: 13px; font-weight: 700;
+    padding: 7px 12px; border-radius: 9px; cursor: pointer;
+  }
+  header .back.show { display: block; }
+  header .conn { margin-left: auto; font-size: 12px; color: #8fae9b; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5a4d; }
+  .dot.on { background: #33e02a; box-shadow: 0 0 8px #33e02a; }
+
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+
+  .timer {
+    font-variant-numeric: tabular-nums;
+    font-size: 44px; font-weight: 800; letter-spacing: 1px;
+    color: #8fae9b; min-height: 52px;
+  }
+  .timer.rec { color: #ff5a4d; }
+
+  button.big {
+    width: min(78vw, 320px); height: min(78vw, 320px);
+    border-radius: 50%; border: none;
+    font-size: 30px; font-weight: 900; letter-spacing: 1px;
+    color: #06130b; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+    transition: transform .12s ease, filter .12s ease;
+    box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  button.big:active { transform: scale(.96); }
+  button.big[disabled] { filter: grayscale(.5) brightness(.7); pointer-events: none; }
+  button.rec-on  { background: radial-gradient(circle at 35% 30%, #4dffa0, #10c257); }
+  button.rec-off { background: radial-gradient(circle at 35% 30%, #ff8a7d, #e5382c); color: #fff; }
+  button.big small { font-size: 14px; font-weight: 700; opacity: .85; letter-spacing: 2px; }
+
+  .msg { min-height: 22px; font-size: 14px; color: #8fae9b; text-align: center; }
+  .msg.ok { color: #33e02a; }
+  .msg.err { color: #ff8a7d; }
+
+  .picker { display: flex; flex-direction: column; gap: 10px; width: min(90vw, 360px); }
+  .picker button {
+    padding: 16px; font-size: 17px; font-weight: 700; border-radius: 12px;
+    border: 1px solid #24352b; background: #16211a; color: #e8f5ec;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .picker button .rec { font-size: 12px; color: #ff5a4d; font-weight: 800; }
+  footer { text-align: center; font-size: 11px; color: #4d6656; padding-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <button class="back" id="back">◀ câmeras</button>
+  <span class="who" id="who">Câmera</span>
+  <span class="conn"><span class="dot" id="obsDot"></span><span id="obsTxt">…</span></span>
+</header>
+
+<main id="main">
+  <div class="timer" id="timer">00:00</div>
+  <button class="big rec-on" id="btn" disabled>…</button>
+  <div class="msg" id="msg">conectando…</div>
+</main>
+
+<footer>Copa Aranãs · mantenha esta tela aberta enquanto grava</footer>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var camId = params.get('id') || '';
+  var recording = false;
+  var busy = false;
+  var startedAt = 0;
+  var tick = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $('btn'), msg = $('msg'), timer = $('timer'), who = $('who'), back = $('back');
+  var obsDot = $('obsDot'), obsTxt = $('obsTxt');
+  var multiCam = false;
+
+  back.addEventListener('click', function () {
+    if (recording) { setMsg('pare a gravação antes de trocar de câmera', 'err'); return; }
+    location.href = location.pathname;   // volta pro menu de câmeras
+  });
+
+  function fmt(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(s / 60);
+    s = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function paintTimer() {
+    if (recording) {
+      timer.textContent = fmt(Date.now() - startedAt);
+      timer.classList.add('rec');
+    } else {
+      timer.textContent = '00:00';
+      timer.classList.remove('rec');
+    }
+  }
+  function setMsg(text, kind) {
+    msg.textContent = text || '';
+    msg.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+  function render() {
+    btn.disabled = busy;
+    if (recording) {
+      btn.className = 'big rec-off';
+      btn.innerHTML = '■ PARAR<small>gravando</small>';
+    } else {
+      btn.className = 'big rec-on';
+      btn.innerHTML = '● GRAVAR<small>pronto</small>';
+    }
+    // botão "câmeras" só quando tem mais de uma e não está gravando
+    back.className = 'back' + (multiCam && !recording ? ' show' : '');
+    paintTimer();
+  }
+
+  function api(path, method) {
+    return fetch(path, { method: method || 'GET' }).then(function (r) { return r.json(); });
+  }
+
+  function poll() {
+    api('/api/cam/' + encodeURIComponent(camId) + '/status').then(function (d) {
+      if (!d || !d.ok) { setMsg(d && d.error ? d.error : 'câmera não encontrada', 'err'); return; }
+      who.textContent = d.label || 'Câmera';
+      document.title = (d.label || 'Câmera') + ' — Copa Aranãs';
+      obsDot.classList.toggle('on', !!d.obs);
+      obsTxt.textContent = d.obs ? 'OBS ok' : 'OBS off';
+      if (!busy && d.recording !== recording) {
+        recording = d.recording;
+        if (recording && !startedAt) startedAt = Date.now();
+        if (!recording) startedAt = 0;
+        render();
+      }
+    }).catch(function () {
+      obsDot.classList.remove('on');
+      obsTxt.textContent = 'sem PC';
+      setMsg('sem conexão com o PC', 'err');
+    });
+  }
+
+  function toggle() {
+    if (busy || !camId) return;
+    busy = true;
+    render();
+    if (!recording) {
+      setMsg('iniciando…');
+      api('/api/cam/' + encodeURIComponent(camId) + '/start', 'POST').then(function (d) {
+        busy = false;
+        if (d && d.ok) {
+          recording = true; startedAt = Date.now();
+          setMsg('gravando — aperte PARAR quando o take acabar');
+          keepAwake();
+        } else {
+          setMsg((d && d.error) || 'não deu pra iniciar', 'err');
+        }
+        render();
+      }).catch(function () { busy = false; setMsg('sem conexão com o PC', 'err'); render(); });
+    } else {
+      setMsg('salvando o take…');
+      api('/api/cam/' + encodeURIComponent(camId) + '/stop', 'POST').then(function (d) {
+        busy = false; recording = false; startedAt = 0;
+        if (d && d.ok) setMsg(d.saved ? 'take salvo ✓ — já dá pra usar na transmissão' : 'gravação parada (confira o arquivo no PC)', d.saved ? 'ok' : '');
+        else setMsg((d && d.error) || 'erro ao parar', 'err');
+        render();
+      }).catch(function () { busy = false; setMsg('sem conexão com o PC', 'err'); render(); });
+    }
+  }
+
+  var wakeLock = null;
+  function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        navigator.wakeLock.request('screen').then(function (w) { wakeLock = w; w.addEventListener('release', function () { wakeLock = null; }); }).catch(function(){});
+      }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { if (recording) keepAwake(); poll(); }
+  });
+
+  function chooseCam() {
+    api('/api/cam/list').then(function (d) {
+      var cams = (d && d.cams) || [];
+      if (cams.length === 1) { camId = cams[0].id; start(); return; }
+      var main = $('main');
+      who.textContent = 'Câmeras';
+      if (cams.length === 0) {
+        main.innerHTML = '<div class="msg err">Nenhuma câmera marcada pra gravar.<br>No PC: PAINEL.bat → card "Câmeras / OBS".</div>';
+        return;
+      }
+      var box = document.createElement('div');
+      box.className = 'picker';
+      box.innerHTML = '<div class="msg">Qual câmera você quer?</div>';
+      cams.forEach(function (c) {
+        var b = document.createElement('button');
+        b.innerHTML = '<span>' + esc(c.label) + '</span>' + (c.recording ? '<span class="rec">● gravando</span>' : '');
+        b.onclick = function () { location.search = '?id=' + encodeURIComponent(c.id); };
+        box.appendChild(b);
+      });
+      main.innerHTML = '';
+      main.appendChild(box);
+    }).catch(function () { setMsg('sem conexão com o PC', 'err'); });
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function start() {
+    btn.addEventListener('click', toggle);
+    // descobre se tem mais de uma câmera (pra mostrar o botão "câmeras")
+    api('/api/cam/list').then(function (d) {
+      multiCam = ((d && d.cams) || []).length > 1;
+      render();
+    }).catch(function () {});
+    render();
+    poll();
+    setInterval(poll, 2000);
+    setInterval(function () { if (recording) paintTimer(); }, 1000);
+  }
+
+  if (camId) start(); else chooseCam();
+})();
+</script>
+</body>
+</html>

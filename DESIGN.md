@@ -212,7 +212,14 @@ O overlay **ignora** `cue` cujo `ts` seja muito antigo (ex: > 5 s) para não dis
 { name: 'card', team, player?, card: 'yellow'|'red' }    // toast temporário
 { name: 'sub', team, playerIn, playerOut }               // toast temporário
 { name: 'replayWipe' }                                   // transição de replay
+{ name: 'replay:enter' | 'replay:seam' | 'replay:exit' } // wipe entrar / trocar take / sair
 ```
+
+> Replay: o `server` guarda uma lista de **takes** (arquivos gravados pelo Replay Buffer
+> ou por câmeras independentes via plugin obs-source-record) em `state.replay.takes`, uma
+> `queue` de ids pra tocar em sequência e `speed` (100/50/25 = câmera lenta). `obs.ts`
+> emenda os takes e emite `seam`/`live` pro `index.ts` disparar os cues. Ver OBS-REPLAY.md
+> e REPLAY-CAMERAS.md.
 
 ---
 

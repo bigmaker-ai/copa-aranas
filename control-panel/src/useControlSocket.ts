@@ -80,6 +80,19 @@ export function useControlSocket() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
+  const post = async (path: string, body?: unknown) => {
+    try {
+      const r = await fetch(`${httpBase()}${path}`, {
+        method: 'POST',
+        headers: body ? { 'content-type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return (await r.json()) as { ok: boolean; error?: string; [k: string]: unknown };
+    } catch {
+      return { ok: false, error: 'sem conexão com o servidor' };
+    }
+  };
+
   const api = {
     patch: (patch: StatePatch) => send({ type: 'state:patch', patch }),
     score: (team: Side, opts: { delta?: number; value?: number }) =>
@@ -100,6 +113,26 @@ export function useControlSocket() {
       const r = await fetch(`${httpBase()}/api/sponsors/reload`, { method: 'POST' });
       return (await r.json()) as { ok: boolean; count?: number };
     },
+
+    /* ─── replay ─── */
+    replaySave: () => post('/api/replay/save'),
+    /** coloca take(s) no ar. `target` = estilo (cena+fonte+velocidade); `speed` sobrepõe */
+    replayAir: (opts?: { ids?: string[]; speed?: number; target?: string }) =>
+      post('/api/replay/air', opts),
+    /** roda uma sequência pré-montada (câmera → câmera → cena → encerra) */
+    replaySequence: (id: string) => post('/api/replay/sequence', { id }),
+    replayLive: () => post('/api/replay/live'),
+    /** operar o replay no ar: pausar / velocidade / pular */
+    replayControl: (body: {
+      action: 'pause' | 'play' | 'speed' | 'seek';
+      speed?: number;
+      toMs?: number;
+      offsetMs?: number;
+    }) => post('/api/replay/control', body),
+    replayQueue: (ids: string[]) => post('/api/replay/queue', { ids }),
+    replayDeleteTake: (id: string) => post(`/api/replay/take/${id}/delete`),
+    camRec: (id: string, on: boolean) => post(`/api/cam/${id}/${on ? 'start' : 'stop'}`),
+
     httpBase: httpBase(),
   };
 

@@ -71,7 +71,7 @@ export function createInitialState(now: number = Date.now()): OverlayState {
     },
     lineupStore: {},
     referee: { visible: false, main: '', assistant1: '', assistant2: '', fourth: '' },
-    replay: { active: false, label: 'REPLAY' },
+    replay: { active: false, label: 'REPLAY', takes: [], queue: [], speed: 100, nowPlaying: null },
     visibility: {
       scoreboard: false,
       clock: false,

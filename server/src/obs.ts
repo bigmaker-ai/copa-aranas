@@ -1,38 +1,54 @@
 import 'dotenv/config';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 import OBSWebSocket from 'obs-websocket-js';
+import { loadSettings, onSettingsChange, type CamConfig } from './settings.js';
+
+export type { CamConfig };
 
 /**
  * Integração com o OBS (obs-websocket v5, embutido no OBS 28+).
  *
- * Fluxo de replay instantâneo:
- *  1. O OBS precisa estar com o **Replay Buffer LIGADO** (Configurações → Saída → Replay Buffer;
- *     e o botão "Iniciar Replay Buffer" na doca de Controles). O tamanho do buffer = duração do replay.
- *  2. `saveReplay()` → OBS grava os últimos N segundos num arquivo.
- *  3. `airReplay()` → toca primeiro a VINHETA (cena/fonte fixas — ver setup-vinheta-replay.mjs);
- *     quando ela acaba, toca o replay de verdade (aponta a Media Source, troca pra cena de replay).
- *     Se a cena da vinheta não existir, toca o replay direto (sem vinheta).
- *  4. `backToLive()` (ou automático ao terminar o vídeo do replay) → volta pra cena ao vivo.
+ * ─── Replay instantâneo (programa) ───────────────────────────────────────────
+ *  1. O OBS precisa estar com o **Replay Buffer LIGADO** (Configurações → Saída → Replay
+ *     Buffer; e "Iniciar Replay Buffer" na doca de Controles). O tamanho do buffer = duração.
+ *  2. `saveReplay()` → OBS grava os últimos N segundos num arquivo (vira um "take").
+ *  3. `airTakes([arquivos], speed)` → toca a VINHETA e emenda os takes em sequência.
+ *       - `speed`: 100 = normal · 50 = câmera lenta ½x · 25 = ¼x (campo speed_percent da Media Source).
+ *       - quando um take acaba, entra o próximo (com um wipe rápido); no fim, volta ao vivo.
+ *  4. `backToLive()` (ou automático) → volta pra cena ao vivo.
  *
- * Config por variável de ambiente (server/.env):
- *   OBS_URL=ws://127.0.0.1:4455
- *   OBS_PASSWORD=...            (a senha do WebSocket Server no OBS)
- *   OBS_REPLAY_SCENE=REPLAY     (cena que tem a Media Source do replay)
- *   OBS_REPLAY_SOURCE=ReplayFile (nome da Media Source)
- *   OBS_VINHETA_SCENE=REPLAY-VINHETA  (cena com a vinheta que toca ANTES do replay)
- *   OBS_VINHETA_SOURCE=VinhetaFile
- *   OBS_LIVE_SCENE=             (opcional; vazio = volta pra cena que estava antes)
+ * ─── Câmeras independentes (ex: cinegrafista com o celular) ──────────────────
+ *  Precisa do plugin **obs-source-record** (https://github.com/exeldro/obs-source-record).
+ *  Cada câmera é uma fonte do OBS com um filtro "Source Record" (nome em settings.camFilter,
+ *  padrão "Gravar", modo "Sempre", começa DESLIGADO). `camRecord(id, true/false)` liga/
+ *  desliga o filtro → o plugin grava/fecha um arquivo. `ensureCamFilters()` cria os filtros
+ *  (o painel chama isso). As câmeras se configuram pelo PAINEL.bat. Ver REPLAY-CAMERAS.md.
+ *
+ * Conexão do OBS + câmeras + cenas/estilos de replay vêm de settings.ts (editável ao vivo
+ * pelo PAINEL.bat). O `.env` (OBS_REPLAY_SCENE, OBS_VINHETA_*, OBS_LIVE_SCENE) só semeia
+ * a config na primeira vez. Sobra por env:
+ *   OBS_CAM_DIR=       (pasta onde o Source Record salva; vazio = pasta de gravação do OBS)
+ *   OBS_SPONSOR_SCENE= / OBS_SPONSOR_SECONDS=   (moldura de patrocínio)
  */
 
-const URL = process.env.OBS_URL ?? 'ws://127.0.0.1:4455';
-const PASSWORD = process.env.OBS_PASSWORD ?? '';
-const REPLAY_SCENE = process.env.OBS_REPLAY_SCENE ?? 'REPLAY';
-const REPLAY_SOURCE = process.env.OBS_REPLAY_SOURCE ?? 'ReplayFile';
-const VINHETA_SCENE = process.env.OBS_VINHETA_SCENE ?? 'REPLAY-VINHETA';
-const VINHETA_SOURCE = process.env.OBS_VINHETA_SOURCE ?? 'VinhetaFile';
-const LIVE_SCENE = process.env.OBS_LIVE_SCENE ?? '';
 /** moldura de patrocínio estilo Cazé — ver PATROCINIO-OBS.md */
 const SPONSOR_SCENE = process.env.OBS_SPONSOR_SCENE ?? 'JOGO + PATROCINIO';
 const SPONSOR_SECONDS = Math.max(3, Number(process.env.OBS_SPONSOR_SECONDS ?? 10));
+const CAM_DIR_ENV = process.env.OBS_CAM_DIR ?? '';
+
+/** conexão + câmeras + cenas de replay vêm do settings.ts (editável ao vivo pelo painel) */
+const obsUrl = () => loadSettings().obs.url || 'ws://127.0.0.1:4455';
+const obsPassword = () => loadSettings().obs.password;
+const camFilterName = () => loadSettings().camFilter || 'Gravar';
+const vinhetaScene = () => loadSettings().replay.vinhetaScene;
+const vinhetaSource = () => loadSettings().replay.vinhetaSource;
+const liveSceneCfg = () => loadSettings().replay.liveScene;
+function replayTarget(id?: string) {
+  const ts = loadSettings().replay.targets;
+  return ts.find((t) => t.id === id) ?? ts[0];
+}
 
 const obs = new OBSWebSocket();
 let connected = false;
@@ -42,24 +58,90 @@ let lastLiveScene = '';
 let lastSavedPath = '';
 let sponsorTimer: ReturnType<typeof setTimeout> | null = null;
 let sponsorActive = false;
-/** caminho do replay esperando a vinheta terminar pra entrar no ar */
-let pendingReplayPath: string | null = null;
+
+/**
+ * Um passo já resolvido pra tocar: um vídeo (take/programa) ou uma cena que segura N segundos.
+ */
+export type PlayStep =
+  | {
+      kind: 'video';
+      path: string;
+      speed: number;
+      takeId: string | null;
+      maxMs?: number;
+      /** cena/fonte próprias deste passo (vazio = a padrão do replay/sequência) */
+      scene?: string;
+      source?: string;
+    }
+  | { kind: 'scene'; scene: string; seconds: number };
+
+/**
+ * Sequência de replay em andamento. `steps` = passos resolvidos; `idx` = o atual;
+ * `playScene`/`playSource` = onde os passos de vídeo tocam. `sceneTimer` = timer do
+ * passo de cena atual. `pendingAfterVinheta` = esperando a vinheta acabar pro passo 0.
+ */
+let queue:
+  | {
+      steps: PlayStep[];
+      idx: number;
+      playScene: string;
+      playSource: string;
+      pendingAfterVinheta: boolean;
+      sceneTimer: ReturnType<typeof setTimeout> | null;
+      /** epoch ms em que o passo atual começou — ignora "ended" fantasma da troca de arquivo */
+      stepStartedAt: number;
+    }
+  | null = null;
+
+/** estado do REC de cada câmera independente */
+const camState = new Map<string, { recording: boolean; startedAt: number }>();
+
+/** Eventos pro index.ts reagir (patch de estado + cues no overlay). */
+export const obsEvents = new EventEmitter();
+// 'seam'  -> trocou de take dentro do mesmo replay (wipe curto)
+// 'live'  -> replay terminou / cortou -> voltou ao vivo (desliga o selo)
 
 async function ensure(): Promise<void> {
   if (connected) return;
   if (connecting) return connecting;
   connecting = (async () => {
     try {
-      await obs.connect(URL, PASSWORD || undefined);
+      await obs.connect(obsUrl(), obsPassword() || undefined);
       connected = true;
       lastError = '';
-      console.log('[obs] conectado em', URL);
+      console.log('[obs] conectado em', obsUrl());
     } finally {
       connecting = null;
     }
   })();
   return connecting;
 }
+
+/** força reconectar (usado quando o operador troca URL/senha no painel) */
+export async function reconnectObs(): Promise<{ connected: boolean; error: string }> {
+  connected = false;
+  connecting = null;
+  try {
+    await obs.disconnect();
+  } catch {
+    /* já estava fora */
+  }
+  try {
+    await ensure();
+  } catch (e) {
+    lastError = String((e as Error)?.message ?? e);
+  }
+  return { connected, error: connected ? '' : lastError };
+}
+
+// se a URL/senha do OBS mudar (painel), reconecta na hora (mudança só de câmera não mexe)
+let lastObsKey = `${obsUrl()}${obsPassword()}`;
+onSettingsChange((s) => {
+  const key = `${s.obs.url}${s.obs.password}`;
+  if (key === lastObsKey) return;
+  lastObsKey = key;
+  reconnectObs().catch(() => {});
+});
 
 obs.on('ConnectionClosed', () => {
   if (connected) console.log('[obs] conexão caiu');
@@ -80,33 +162,49 @@ setInterval(() => {
   });
 }, 6000);
 
+/** fonte de vídeo efetiva do passo atual (o take pode ter fonte própria) */
+function stepSource(): string {
+  if (!queue) return '';
+  const s = queue.steps[queue.idx];
+  return (s?.kind === 'video' && s.source) || queue.playSource;
+}
+
 obs.on('MediaInputPlaybackEnded', (ev) => {
   const inputName = (ev as { inputName?: string }).inputName;
-  if (inputName === VINHETA_SOURCE && pendingReplayPath) {
-    // a vinheta acabou -> agora sim toca o replay de verdade
-    const path = pendingReplayPath;
-    pendingReplayPath = null;
-    playReplayNow(path).catch(() => {});
-  } else if (inputName === REPLAY_SOURCE) {
-    // o replay acabou -> volta ao vivo sozinho
-    backToLive().catch(() => {});
+  if (inputName === vinhetaSource() && queue?.pendingAfterVinheta) {
+    queue.pendingAfterVinheta = false;
+    playStep(0).catch(() => {});
+  } else if (queue && inputName === stepSource() && queue.steps[queue.idx]?.kind === 'video') {
+    // ignora o "ended" fantasma que o OBS dispara na troca de arquivo da Media Source
+    if (Date.now() - queue.stepStartedAt < 900) return;
+    advanceQueue().catch(() => {});
   }
 });
 
 export type ObsResult = { ok: boolean; error?: string; path?: string };
 
+/** só as câmeras marcadas como "pode gravar" (a doca / o /cam usam esta lista) */
+export function obsCams(): Array<CamConfig & { recording: boolean }> {
+  return loadSettings()
+    .cams.filter((c) => c.enabled !== false)
+    .map((c) => ({ ...c, recording: !!camState.get(c.id)?.recording }));
+}
+
 export function obsStatus() {
+  const rep = loadSettings().replay;
   return {
     connected,
-    url: URL,
-    replayScene: REPLAY_SCENE,
-    replaySource: REPLAY_SOURCE,
-    vinhetaScene: VINHETA_SCENE,
-    vinhetaSource: VINHETA_SOURCE,
+    url: obsUrl(),
+    camFilter: camFilterName(),
+    replayTargets: rep.targets,
+    replaySequences: rep.sequences.map((s) => ({ id: s.id, name: s.name })),
+    vinhetaScene: rep.vinhetaScene,
+    vinhetaSource: rep.vinhetaSource,
     lastSavedPath,
     sponsorScene: SPONSOR_SCENE,
     sponsorSeconds: SPONSOR_SECONDS,
     sponsorActive,
+    cams: obsCams(),
     error: connected ? '' : lastError,
   };
 }
@@ -135,7 +233,7 @@ export async function sponsorFrame(on: boolean): Promise<ObsResult> {
       }, SPONSOR_SECONDS * 1000);
       return { ok: true };
     }
-    const target = LIVE_SCENE || lastLiveScene;
+    const target = liveSceneCfg() || lastLiveScene;
     if (target) await obs.call('SetCurrentProgramScene', { sceneName: target });
     sponsorActive = false;
     return { ok: true };
@@ -145,6 +243,12 @@ export async function sponsorFrame(on: boolean): Promise<ObsResult> {
   }
 }
 
+/** o OBS avisa quando termina de salvar um replay — o caminho vem certinho aqui */
+obs.on('ReplayBufferSaved', (ev) => {
+  const p = (ev as { savedReplayPath?: string }).savedReplayPath;
+  if (p) lastSavedPath = p;
+});
+
 export async function saveReplay(): Promise<ObsResult> {
   try {
     await ensure();
@@ -152,64 +256,191 @@ export async function saveReplay(): Promise<ObsResult> {
     if (!st.outputActive) {
       return { ok: false, error: 'o Replay Buffer não está ligado no OBS (doca Controles → Iniciar Replay Buffer)' };
     }
+    const before = lastSavedPath;
     await obs.call('SaveReplayBuffer');
-    // o arquivo aparece um instante depois; busca o caminho
-    await new Promise((r) => setTimeout(r, 400));
-    try {
-      const last = await obs.call('GetLastReplayBufferReplay');
-      lastSavedPath = last.savedReplayPath ?? '';
-    } catch {
-      /* algumas versões demoram — segue */
+    // espera o OBS TERMINAR de salvar (evento ReplayBufferSaved -> lastSavedPath muda).
+    // sem isso, "GetLastReplayBufferReplay" devolve o replay ANTERIOR.
+    for (let i = 0; i < 30 && lastSavedPath === before; i++) {
+      await new Promise((r) => setTimeout(r, 120));
     }
-    return { ok: true, path: lastSavedPath };
+    if (lastSavedPath === before) {
+      // fallback: alguns builds não mandam o evento — pergunta e torce
+      try {
+        const last = await obs.call('GetLastReplayBufferReplay');
+        if (last.savedReplayPath) lastSavedPath = last.savedReplayPath;
+      } catch {
+        /* segue */
+      }
+    }
+    const fresh = lastSavedPath !== before ? lastSavedPath : '';
+    return { ok: true, path: fresh };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
 }
 
-/** aponta a Media Source pro arquivo, troca pra cena de replay, dá play — o replay DE VERDADE */
-async function playReplayNow(path: string): Promise<void> {
+/** toca o passo `idx`: um vídeo (Media Source) ou uma cena que segura N segundos */
+async function playStep(idx: number): Promise<void> {
+  if (!queue) return;
+  const step = queue.steps[idx];
+  if (!step) return;
+  console.log(
+    `[replay] passo ${idx + 1}/${queue.steps.length}:`,
+    step.kind === 'video' ? `vídeo (${step.path.split(/[\\/]/).pop()})` : `cena "${step.scene}" ${step.seconds}s`,
+  );
+  queue.stepStartedAt = Date.now();
+  if (queue.sceneTimer) {
+    clearTimeout(queue.sceneTimer);
+    queue.sceneTimer = null;
+  }
+  if (step.kind === 'scene') {
+    await obs.call('SetCurrentProgramScene', { sceneName: step.scene });
+    queue.sceneTimer = setTimeout(() => {
+      advanceQueue().catch(() => {});
+    }, Math.max(1, step.seconds) * 1000);
+    return;
+  }
+  const scene = step.scene || queue.playScene;
+  const source = step.source || queue.playSource;
   await obs.call('SetInputSettings', {
-    inputName: REPLAY_SOURCE,
-    inputSettings: { local_file: path, is_local_file: true, looping: false, restart_on_activate: true },
+    inputName: source,
+    inputSettings: {
+      local_file: step.path,
+      is_local_file: true,
+      looping: false,
+      restart_on_activate: true,
+      // câmera lenta: 100 = normal, 50 = ½x, 25 = ¼x (OBS aceita 25–200)
+      speed_percent: Math.max(25, Math.min(200, Math.round(step.speed))),
+    },
     overlay: true,
   });
-  await obs.call('SetCurrentProgramScene', { sceneName: REPLAY_SCENE });
+  await obs.call('SetCurrentProgramScene', { sceneName: scene });
   await obs
     .call('TriggerMediaInputAction', {
-      inputName: REPLAY_SOURCE,
+      inputName: source,
       mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART',
     })
     .catch(() => {});
+  // passo de vídeo com tempo máximo (sequências) — avança mesmo se o vídeo for mais longo
+  if (step.maxMs && step.maxMs > 0) {
+    queue.sceneTimer = setTimeout(() => {
+      advanceQueue().catch(() => {});
+    }, step.maxMs);
+  }
 }
 
-export async function airReplay(): Promise<ObsResult> {
+/** passa pro próximo passo (ou volta ao vivo se acabou) */
+async function advanceQueue(): Promise<void> {
+  if (!queue) return;
+  if (queue.sceneTimer) {
+    clearTimeout(queue.sceneTimer);
+    queue.sceneTimer = null;
+  }
+  const next = queue.idx + 1;
+  if (next >= queue.steps.length) {
+    queue = null;
+    await backToLive();
+    return;
+  }
+  queue.idx = next;
+  const step = queue.steps[next];
+  obsEvents.emit('seam', step.kind === 'video' ? step.takeId : null);
+  await playStep(next);
+}
+
+/**
+ * Toca uma sequência de passos já resolvidos, em ordem, avançando sozinho.
+ * @param playScene  cena do OBS onde os passos de VÍDEO tocam
+ * @param playSource Media Source dentro dela
+ * @param wantVinheta toca a vinheta antes do passo 0?
+ */
+export async function airSteps(
+  steps: PlayStep[],
+  playScene: string,
+  playSource: string,
+  wantVinheta: boolean,
+): Promise<ObsResult> {
+  try {
+    await ensure();
+    if (steps.length === 0) {
+      return { ok: false, error: 'nada pra tocar — grave um replay ou uma câmera primeiro' };
+    }
+
+    const cur = await obs.call('GetCurrentProgramScene');
+    lastLiveScene =
+      (cur as { currentProgramSceneName?: string; sceneName?: string }).currentProgramSceneName ??
+      (cur as { sceneName?: string }).sceneName ??
+      lastLiveScene;
+
+    if (queue?.sceneTimer) clearTimeout(queue.sceneTimer);
+    queue = {
+      steps,
+      idx: 0,
+      playScene,
+      playSource,
+      pendingAfterVinheta: false,
+      sceneTimer: null,
+      stepStartedAt: Date.now(),
+    };
+
+    const firstVideo = steps.find((s): s is Extract<PlayStep, { kind: 'video' }> => s.kind === 'video');
+    if (firstVideo) lastSavedPath = firstVideo.path;
+
+    if (wantVinheta) {
+      try {
+        await obs.call('SetCurrentProgramScene', { sceneName: vinhetaScene() });
+        await obs.call('TriggerMediaInputAction', {
+          inputName: vinhetaSource(),
+          mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART',
+        });
+        queue.pendingAfterVinheta = true;
+      } catch {
+        await playStep(0);
+      }
+    } else {
+      await playStep(0);
+    }
+    return { ok: true, path: firstVideo?.path };
+  } catch (e) {
+    queue = null;
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/**
+ * Estilo de replay: toca take(s) numa cena/velocidade (ReplayTarget). Chama o motor de passos.
+ */
+export async function airTakes(
+  paths: string[],
+  speedIn?: number,
+  ids: string[] = [],
+  targetId?: string,
+): Promise<ObsResult> {
+  const list = paths.filter(Boolean);
+  if (list.length === 0) {
+    return { ok: false, error: 'nenhum take pra tocar — grave um replay ou uma câmera primeiro' };
+  }
+  const rep = loadSettings().replay;
+  const t = replayTarget(targetId);
+  if (!t) return { ok: false, error: 'nenhum estilo de replay configurado no painel' };
+  const speed = speedIn && speedIn > 0 ? speedIn : t.speed;
+  const steps: PlayStep[] = list.map((path, i) => ({
+    kind: 'video',
+    path,
+    speed,
+    takeId: ids[i] ?? null,
+  }));
+  return airSteps(steps, rep.playScene, rep.playSource, t.vinheta);
+}
+
+/** compat: toca o último replay gravado */
+export async function airReplay(speed?: number): Promise<ObsResult> {
   try {
     await ensure();
     const last = await obs.call('GetLastReplayBufferReplay').catch(() => null);
     const path = last?.savedReplayPath || lastSavedPath;
     if (!path) return { ok: false, error: 'nenhum replay gravado ainda — aperte "gravar" primeiro' };
-    lastSavedPath = path;
-
-    const cur = await obs.call('GetCurrentProgramScene');
-    lastLiveScene = (cur as { currentProgramSceneName?: string; sceneName?: string }).currentProgramSceneName
-      ?? (cur as { sceneName?: string }).sceneName
-      ?? lastLiveScene;
-
-    // tenta tocar a vinheta primeiro (setup-vinheta-replay.mjs); se a cena não
-    // existir (ex.: PC novo sem essa configuração), toca o replay direto
-    pendingReplayPath = null;
-    try {
-      await obs.call('SetCurrentProgramScene', { sceneName: VINHETA_SCENE });
-      await obs.call('TriggerMediaInputAction', {
-        inputName: VINHETA_SOURCE,
-        mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART',
-      });
-      pendingReplayPath = path;
-    } catch {
-      await playReplayNow(path);
-    }
-    return { ok: true, path };
+    return airTakes([path], speed);
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
@@ -218,12 +449,562 @@ export async function airReplay(): Promise<ObsResult> {
 export async function backToLive(): Promise<ObsResult> {
   try {
     await ensure();
-    pendingReplayPath = null;
-    const target = LIVE_SCENE || lastLiveScene;
-    if (!target) return { ok: false, error: 'não sei pra qual cena voltar — defina OBS_LIVE_SCENE no .env' };
+    if (queue?.sceneTimer) clearTimeout(queue.sceneTimer);
+    queue = null;
+    const target = liveSceneCfg() || lastLiveScene;
+    if (!target) return { ok: false, error: 'não sei pra qual cena voltar — defina a "cena ao vivo" no painel' };
     await obs.call('SetCurrentProgramScene', { sceneName: target });
+    obsEvents.emit('live');
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
+}
+
+/* ───── operar o replay AO VIVO (pausar, câmera lenta na hora, avançar/voltar) ───── */
+
+/** a Media Source do passo de vídeo que está no ar agora, ou null */
+function liveVideoSource(): string | null {
+  if (!queue) return null;
+  return queue.steps[queue.idx]?.kind === 'video' ? stepSource() : null;
+}
+
+export async function replayPause(pause: boolean): Promise<ObsResult> {
+  const src = liveVideoSource();
+  if (!src) return { ok: false, error: 'nenhum replay tocando agora' };
+  try {
+    await ensure();
+    await obs.call('TriggerMediaInputAction', {
+      inputName: src,
+      mediaAction: pause
+        ? 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PAUSE'
+        : 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_PLAY',
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** pula pra `toMs` (absoluto) ou desloca `offsetMs` (relativo, pode ser negativo) */
+export async function replaySeek(toMs?: number, offsetMs?: number): Promise<ObsResult> {
+  const src = liveVideoSource();
+  if (!src) return { ok: false, error: 'nenhum replay tocando agora' };
+  try {
+    await ensure();
+    if (typeof toMs === 'number') {
+      await obs.call('SetMediaInputCursor', {
+        inputName: src,
+        mediaCursor: Math.max(0, Math.round(toMs)),
+      });
+    } else if (typeof offsetMs === 'number') {
+      await obs.call('OffsetMediaInputCursor', {
+        inputName: src,
+        mediaCursorOffset: Math.round(offsetMs),
+      });
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/**
+ * Muda a velocidade do replay no ar. O OBS **recarrega a mídia** (o lance recomeça),
+ * então: emite o wipe pra cobrir, tenta voltar pra ~onde estava, e segue tocando.
+ * Se a posição não "colar" (limitação do OBS), o lance recomeça devagar — o operador
+ * usa a barra pra pular pra frente.
+ */
+export async function replaySpeed(speed: number): Promise<ObsResult> {
+  const src = liveVideoSource();
+  if (!src) return { ok: false, error: 'nenhum replay tocando agora' };
+  const pct = Math.max(25, Math.min(200, Math.round(speed)));
+  try {
+    await ensure();
+    obsEvents.emit('seam', null); // wipe cobre o pisca do reload
+    if (queue) queue.stepStartedAt = Date.now(); // ignora o "ended" fantasma
+
+    let cursor = 0;
+    try {
+      const st = (await obs.call('GetMediaInputStatus', { inputName: src })) as {
+        mediaCursor?: number;
+      };
+      cursor = st.mediaCursor ?? 0;
+    } catch {
+      /* segue */
+    }
+
+    await obs.call('SetInputSettings', {
+      inputName: src,
+      inputSettings: { speed_percent: pct },
+      overlay: true,
+    });
+
+    // best-effort: depois do reload, tenta voltar pra onde estava (algumas vezes)
+    if (cursor > 500) {
+      (async () => {
+        for (let i = 0; i < 5; i++) {
+          await new Promise((r) => setTimeout(r, 150));
+          await obs
+            .call('SetMediaInputCursor', { inputName: src, mediaCursor: cursor })
+            .catch(() => {});
+        }
+      })();
+    }
+
+    if (queue) {
+      const step = queue.steps[queue.idx];
+      if (step?.kind === 'video') step.speed = pct;
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** raio-x da sequência/replay pra depurar */
+export async function replayDebug() {
+  let currentScene = '';
+  let mediaState = '';
+  let mediaCursor = 0;
+  let mediaDuration = 0;
+  try {
+    await ensure();
+    const cur = (await obs.call('GetCurrentProgramScene')) as {
+      currentProgramSceneName?: string;
+      sceneName?: string;
+    };
+    currentScene = cur.currentProgramSceneName ?? cur.sceneName ?? '';
+    if (queue) {
+      const st = (await obs.call('GetMediaInputStatus', { inputName: stepSource() })) as {
+        mediaState?: string;
+        mediaCursor?: number;
+        mediaDuration?: number;
+      };
+      mediaState = st.mediaState ?? '';
+      mediaCursor = st.mediaCursor ?? 0;
+      mediaDuration = st.mediaDuration ?? 0;
+    }
+  } catch (e) {
+    return { error: String((e as Error)?.message ?? e) };
+  }
+  return {
+    connected,
+    currentScene,
+    queue: queue
+      ? {
+          idx: queue.idx,
+          playScene: queue.playScene,
+          playSource: queue.playSource,
+          steps: queue.steps.map((s) =>
+            s.kind === 'video'
+              ? {
+                  kind: 'video',
+                  file: s.path.split(/[\\/]/).pop(),
+                  speed: s.speed,
+                  maxMs: s.maxMs,
+                  scene: s.scene || queue!.playScene,
+                  source: s.source || queue!.playSource,
+                }
+              : { kind: 'scene', scene: s.scene, seconds: s.seconds },
+          ),
+        }
+      : null,
+    media: { mediaState, mediaCursor, mediaDuration },
+  };
+}
+
+export async function replayStatus(): Promise<{
+  ok: boolean;
+  playing: boolean;
+  paused: boolean;
+  cursorMs: number;
+  durationMs: number;
+  speed: number;
+}> {
+  const off = { ok: false, playing: false, paused: false, cursorMs: 0, durationMs: 0, speed: 100 };
+  const src = liveVideoSource();
+  if (!src || !queue) return off;
+  try {
+    await ensure();
+    const st = (await obs.call('GetMediaInputStatus', { inputName: src })) as {
+      mediaState?: string;
+      mediaDuration?: number;
+      mediaCursor?: number;
+    };
+    const step = queue.steps[queue.idx];
+    return {
+      ok: true,
+      playing: st.mediaState === 'OBS_MEDIA_STATE_PLAYING',
+      paused: st.mediaState === 'OBS_MEDIA_STATE_PAUSED',
+      cursorMs: st.mediaCursor ?? 0,
+      durationMs: st.mediaDuration ?? 0,
+      speed: step?.kind === 'video' ? step.speed : 100,
+    };
+  } catch {
+    return off;
+  }
+}
+
+/* ─────────────────── CÂMERAS INDEPENDENTES (plugin obs-source-record) ─────────────────── */
+
+async function camRecordDir(): Promise<string> {
+  if (CAM_DIR_ENV) return CAM_DIR_ENV;
+  try {
+    const r = (await obs.call('GetRecordDirectory')) as { recordDirectory?: string };
+    return r.recordDirectory ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** arquivo de vídeo mais recente da pasta, gravado depois de `since`, de preferência da câmera `hint` */
+function newestVideoSince(dir: string, since: number, hint: string): string | null {
+  try {
+    const vids = fs
+      .readdirSync(dir)
+      .filter((f) => /\.(mp4|mkv|mov|flv|ts|m4v)$/i.test(f))
+      .map((f) => {
+        const full = path.join(dir, f);
+        let mtime = 0;
+        try {
+          mtime = fs.statSync(full).mtimeMs;
+        } catch {
+          /* ignore */
+        }
+        return { f, full, mtime };
+      })
+      .filter((x) => x.mtime >= since - 5000)
+      .sort((a, b) => b.mtime - a.mtime);
+    if (vids.length === 0) return null;
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const h = norm(hint);
+    const match = vids.find((x) => h && norm(x.f).includes(h));
+    return (match ?? vids[0]).full;
+  } catch {
+    return null;
+  }
+}
+
+export function camConfig(id: string): CamConfig | undefined {
+  return loadSettings().cams.find((c) => c.id === id);
+}
+
+const SOURCE_RECORD_KINDS = ['source_record_filter', 'source_record'];
+/** obs-source-record: record_mode 1 = "Sempre / Always" (grava enquanto o filtro estiver LIGADO) */
+const RECORD_MODE_ALWAYS = 1;
+
+/**
+ * Acha o filtro de gravação da fonte, seja qual for o nome:
+ *  1) o nome configurado (camFilter, padrão "Gravar")
+ *  2) qualquer filtro do tipo Source Record
+ *  3) um filtro cujo nome sugira gravação ("source record", "gravar", "record")
+ */
+async function resolveCamFilter(source: string): Promise<string | null> {
+  try {
+    const list = (await obs.call('GetSourceFilterList', { sourceName: source })) as {
+      filters: Array<{ filterName: string; filterKind: string }>;
+    };
+    const want = camFilterName();
+    if (list.filters.some((f) => f.filterName === want)) return want;
+    const byKind = list.filters.find((f) =>
+      SOURCE_RECORD_KINDS.some((k) => (f.filterKind || '').includes(k)),
+    );
+    if (byKind) return byKind.filterName;
+    const byName = list.filters.find((f) =>
+      /source[ _-]?record|gravar|record/i.test(f.filterName || ''),
+    );
+    return byName ? byName.filterName : null;
+  } catch {
+    return null;
+  }
+}
+
+/** nomes das fontes do OBS (pro painel escolher qual é a câmera, sem digitar) */
+export async function listObsInputs(): Promise<Array<{ name: string; kind: string }>> {
+  try {
+    await ensure();
+    const r = (await obs.call('GetInputList')) as {
+      inputs: Array<{ inputName: string; inputKind: string }>;
+    };
+    return r.inputs
+      .map((i) => ({ name: i.inputName, kind: i.inputKind }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
+  }
+}
+
+/** um frame de uma fonte/cena do OBS, em JPEG (Buffer), pra miniatura de take */
+export async function obsScreenshot(name: string, w = 320, h = 180): Promise<Buffer | null> {
+  try {
+    await ensure();
+    const r = (await obs.call('GetSourceScreenshot', {
+      sourceName: name,
+      imageFormat: 'jpg',
+      imageWidth: w,
+      imageHeight: h,
+    })) as { imageData?: string };
+    const data = r.imageData ?? '';
+    const b64 = data.includes(',') ? data.slice(data.indexOf(',') + 1) : data;
+    return b64 ? Buffer.from(b64, 'base64') : null;
+  } catch {
+    return null;
+  }
+}
+
+/** cena do programa agora (pra tirar o frame do replay do programa) */
+export async function currentProgramScene(): Promise<string> {
+  try {
+    await ensure();
+    const cur = (await obs.call('GetCurrentProgramScene')) as {
+      currentProgramSceneName?: string;
+      sceneName?: string;
+    };
+    return cur.currentProgramSceneName ?? cur.sceneName ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** nomes das cenas do OBS (pro painel escolher a cena de replay / ao vivo) */
+export async function listObsScenes(): Promise<string[]> {
+  try {
+    await ensure();
+    const r = (await obs.call('GetSceneList')) as unknown as {
+      scenes: Array<{ sceneName?: string }>;
+    };
+    return r.scenes.map((s) => String(s.sceneName ?? '')).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Garante o filtro "Gravar" (Source Record) em cada câmera — o que o
+ * `setup-cameras.mjs` fazia, agora chamável pelo painel.
+ */
+export async function ensureCamFilters(): Promise<
+  Array<{ id: string; source: string; ok: boolean; note: string }>
+> {
+  const filter = camFilterName();
+  const kinds = ['source_record_filter', 'source_record'];
+  const out: Array<{ id: string; source: string; ok: boolean; note: string }> = [];
+  const cams = loadSettings().cams.filter((c) => c.enabled !== false);
+  try {
+    await ensure();
+  } catch {
+    return cams.map((c) => ({
+      id: c.id,
+      source: c.source,
+      ok: false,
+      note: 'OBS não conectado',
+    }));
+  }
+  const dir = await camRecordDir();
+  for (const cam of cams) {
+    try {
+      // dá erro claro se a fonte não existir
+      await obs.call('GetSourceFilterList', { sourceName: cam.source });
+      // já tem um filtro Source Record (com qualquer nome)?
+      const existing = await resolveCamFilter(cam.source);
+      if (existing) {
+        // deixa em Modo "Sempre" + começa desligado (não mexe no encoder/pasta)
+        await obs
+          .call('SetSourceFilterSettings', {
+            sourceName: cam.source,
+            filterName: existing,
+            filterSettings: { record_mode: RECORD_MODE_ALWAYS },
+            overlay: true,
+          })
+          .catch(() => {});
+        await obs
+          .call('SetSourceFilterEnabled', {
+            sourceName: cam.source,
+            filterName: existing,
+            filterEnabled: false,
+          })
+          .catch(() => {});
+        out.push({
+          id: cam.id,
+          source: cam.source,
+          ok: true,
+          note:
+            existing === filter
+              ? 'filtro pronto (Modo "Sempre")'
+              : `filtro "${existing}" pronto (Modo "Sempre")`,
+        });
+        continue;
+      }
+      let made = false;
+      for (const kind of kinds) {
+        try {
+          await obs.call('CreateSourceFilter', {
+            sourceName: cam.source,
+            filterName: filter,
+            filterKind: kind,
+            filterSettings: {
+              path: dir,
+              filename_formatting: `${cam.id}_%CCYY-%MM-%DD_%hh-%mm-%ss`,
+              rec_format: 'mp4',
+            },
+          });
+          made = true;
+          break;
+        } catch {
+          /* tenta o próximo kind */
+        }
+      }
+      if (made) {
+        await obs
+          .call('SetSourceFilterEnabled', {
+            sourceName: cam.source,
+            filterName: filter,
+            filterEnabled: false,
+          })
+          .catch(() => {});
+        out.push({ id: cam.id, source: cam.source, ok: true, note: 'filtro criado — confira Modo "Sempre" + NVENC no OBS' });
+      } else {
+        out.push({
+          id: cam.id,
+          source: cam.source,
+          ok: false,
+          note: 'não criei o filtro (plugin obs-source-record instalado? fonte existe?)',
+        });
+      }
+    } catch (e) {
+      out.push({
+        id: cam.id,
+        source: cam.source,
+        ok: false,
+        note: `fonte "${cam.source}" não encontrada no OBS`,
+      });
+      void e;
+    }
+  }
+  return out;
+}
+
+/** pasta pra onde o filtro Source Record escreve (setting `path`), ou a pasta de gravação do OBS */
+async function camFilterDir(source: string, filter: string): Promise<string> {
+  try {
+    const f = (await obs.call('GetSourceFilter', {
+      sourceName: source,
+      filterName: filter,
+    })) as { filterSettings?: { path?: string; record_mode?: unknown } };
+    if (f.filterSettings?.path && String(f.filterSettings.path).trim()) {
+      return String(f.filterSettings.path);
+    }
+  } catch {
+    /* segue pro fallback */
+  }
+  return camRecordDir();
+}
+
+/** guarda, por câmera, pasta + filtro descobertos no start (pra achar o arquivo no stop) */
+const camRun = new Map<string, { filter: string; dir: string }>();
+
+/**
+ * Diagnóstico do filtro de gravação de uma câmera (pro painel mostrar o que está errado).
+ */
+export async function camCheck(id: string): Promise<{
+  ok: boolean;
+  source?: string;
+  filter?: string;
+  mode?: unknown;
+  path?: string;
+  hint?: string;
+  error?: string;
+}> {
+  const cam = camConfig(id);
+  if (!cam) return { ok: false, error: 'câmera não está na lista' };
+  try {
+    await ensure();
+    const filter = await resolveCamFilter(cam.source);
+    if (!filter) {
+      return { ok: false, source: cam.source, hint: 'sem filtro Source Record na fonte' };
+    }
+    const f = (await obs.call('GetSourceFilter', {
+      sourceName: cam.source,
+      filterName: filter,
+    })) as { filterSettings?: Record<string, unknown> };
+    const s = f.filterSettings ?? {};
+    // se ainda não tem record_mode salvo, o padrão do plugin é "Sempre" (1)
+    const mode = s.record_mode ?? RECORD_MODE_ALWAYS;
+    const path = String(s.path ?? '') || (await camRecordDir());
+    const modeOk = mode === RECORD_MODE_ALWAYS;
+    return {
+      ok: true,
+      source: cam.source,
+      filter,
+      mode,
+      path,
+      hint: modeOk
+        ? 'ok'
+        : `o Modo do filtro está em ${mode} (não é "Sempre"). O painel corrige pra "Sempre" no "criar gravadores no OBS".`,
+    };
+  } catch (e) {
+    return { ok: false, source: cam.source, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/**
+ * Liga (`on=true`) ou desliga (`on=false`) a gravação de uma câmera independente.
+ * Ao desligar, espera o arquivo fechar e devolve o caminho dele em `path`.
+ */
+export async function camRecord(id: string, on: boolean): Promise<ObsResult> {
+  const cam = camConfig(id);
+  if (!cam) return { ok: false, error: `câmera "${id}" não está na lista de câmeras do painel` };
+  try {
+    await ensure();
+    const filter = await resolveCamFilter(cam.source);
+    if (!filter) {
+      return {
+        ok: false,
+        error: `a fonte "${cam.source}" não tem um filtro Source Record — adicione um no OBS (Filtros → + → Source Record), ou use "criar gravadores no OBS" no painel`,
+      };
+    }
+
+    if (on) {
+      // garante Modo "Sempre" (grava enquanto o filtro estiver ligado) sem mexer
+      // no encoder/pasta que o operador escolheu
+      await obs
+        .call('SetSourceFilterSettings', {
+          sourceName: cam.source,
+          filterName: filter,
+          filterSettings: { record_mode: RECORD_MODE_ALWAYS },
+          overlay: true,
+        })
+        .catch(() => {});
+      const dir = await camFilterDir(cam.source, filter);
+      camRun.set(id, { filter, dir });
+      await obs.call('SetSourceFilterEnabled', {
+        sourceName: cam.source,
+        filterName: filter,
+        filterEnabled: true,
+      });
+      camState.set(id, { recording: true, startedAt: Date.now() });
+      return { ok: true };
+    }
+
+    await obs.call('SetSourceFilterEnabled', {
+      sourceName: cam.source,
+      filterName: filter,
+      filterEnabled: false,
+    });
+    const started = camState.get(id)?.startedAt ?? Date.now() - 60_000;
+    camState.set(id, { recording: false, startedAt: 0 });
+    // o plugin leva um instante pra fechar o arquivo (moov atom etc.)
+    await new Promise((r) => setTimeout(r, 2000));
+    const dir = camRun.get(id)?.dir || (await camFilterDir(cam.source, filter));
+    camRun.delete(id);
+    const file = dir ? newestVideoSince(dir, started, cam.id) : null;
+    return { ok: true, path: file ?? undefined };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+export function camIsRecording(id: string): boolean {
+  return !!camState.get(id)?.recording;
 }

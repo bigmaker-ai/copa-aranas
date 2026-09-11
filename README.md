@@ -18,7 +18,8 @@ roda como Browser Source com canal alpha real do Chromium.
 - **Instalar num PC novo:** [INSTALL.md](INSTALL.md)
 - **App do operador (Android):** [MOBILE.md](MOBILE.md)
 - **App do operador (iPhone / Safari):** [IOS.md](IOS.md)
-- **Replay instantâneo pelo OBS:** [OBS-REPLAY.md](OBS-REPLAY.md)
+- **Replay instantâneo pelo OBS (câmera lenta, fila de takes):** [OBS-REPLAY.md](OBS-REPLAY.md)
+- **Câmeras extras (grava a fonte só dela → take):** [REPLAY-CAMERAS.md](REPLAY-CAMERAS.md)
 - **Moldura de patrocínio (estilo Cazé TV):** [PATROCINIO-OBS.md](PATROCINIO-OBS.md)
 - **Arquitetura, schema e protocolo:** [DESIGN.md](DESIGN.md)
 

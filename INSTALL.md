@@ -45,6 +45,26 @@ O que ele faz:
 
 Se o Node/Python acabaram de ser instalados, **feche e reabra o PowerShell** antes de continuar.
 
+### ⚠️ Smart App Control (Controle Inteligente de Aplicativos)
+
+Se o Windows 11 estiver com o **Smart App Control** ligado, ele **bloqueia programa sem
+assinatura** — e isso quebra várias coisas de uma vez:
+
+- o instalador de plugins do OBS (obs-source-record) não instala
+- o `esbuild` não roda → o **PAINEL.bat / INICIAR.bat não sobem o overlay nem o painel**
+- `npm run build` falha
+
+**Como saber:** Segurança do Windows → *Controle de app e navegador* → *Smart App Control*.
+Se estiver **Ativado**, desligue: mesma tela → **Desativado**.
+
+> É **permanente** (só volta reinstalando o Windows), mas este PC roda um toolchain de
+> desenvolvimento + plugins de OBS — o Smart App Control é feito pra PC de escritório
+> travado, não pra isso.
+
+**Se não puder desligar agora:** o PAINEL.bat sobe **só o servidor** (`:4000`) por um
+caminho alternativo (Node puro, sem esbuild) — dá pra usar câmeras, replay e a doca, mas
+**o overlay gráfico não vai funcionar** até o Smart App Control ser desligado.
+
 ---
 
 ## Parte B — você faz no OBS (uma vez)
@@ -66,6 +86,8 @@ Se o Node/Python acabaram de ser instalados, **feche e reabra o PowerShell** ant
 ### B4. Cena e fonte de replay
 - Crie uma cena chamada **`REPLAY`**
 - Dentro dela, uma **Fonte de Mídia** chamada **`ReplayFile`** (arquivo vazio, não repetir)
+- Câmera lenta (½x/¼x) e fila de vários takes já funcionam sem config extra — ver
+  **[OBS-REPLAY.md](OBS-REPLAY.md)**
 
 ### B5. Browser Sources do overlay
 Na sua cena principal, adicione **Fontes de Navegador** (1920×1080 cada):
@@ -86,7 +108,12 @@ Pro QR code do celular não mudar toda vez:
 - No **roteador**: reserva de DHCP pro PC, **ou**
 - No **Windows**: Configurações → Rede → Wi-Fi → propriedades → Atribuição de IP → Manual
 
-### B7. (opcional) Moldura de patrocínio estilo Cazé TV
+### B7. (opcional) Câmeras extras (grava a fonte só dela → take)
+Pegar um momento de uma câmera que **não está no ar** e usar depois. Precisa do plugin
+**obs-source-record**. As câmeras se configuram no **PAINEL.bat** (card "Câmeras / OBS"),
+não no `.env`. Guia: **[REPLAY-CAMERAS.md](REPLAY-CAMERAS.md)**.
+
+### B8. (opcional) Moldura de patrocínio estilo Cazé TV
 Se o cliente quiser o jogo encolhendo dentro de uma moldura de patrocinador (com
 rodízio automático) — guia completo em **[PATROCINIO-OBS.md](PATROCINIO-OBS.md)**.
 Precisa instalar 2 plugins do OBS (estão em `00 - Arquivos\05 - Plugins OBS\`) e
