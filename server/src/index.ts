@@ -191,6 +191,8 @@ function replayState(): Replay {
   return { ...EMPTY_REPLAY, ...(store.get().replay ?? {}) };
 }
 let takeSeq = 0;
+/** de que tipo é o replay no ar agora — usado só pra saber se toca o wipe na volta ao vivo */
+let currentReplayKind: 'buffer' | 'cam' | 'mixed' | null = null;
 const THUMB_DIR = path.resolve(process.cwd(), 'takes-thumb');
 
 /**
@@ -298,6 +300,10 @@ app.post('/api/replay/air', async (req, res) => {
     };
   });
 
+  if (steps.length > 0) {
+    const kinds = new Set(playable.map((id) => byId.get(id)!.kind));
+    currentReplayKind = kinds.size === 1 ? [...kinds][0] : 'mixed';
+  }
   const result =
     steps.length > 0
       ? await airSteps(steps, rep.playScene, rep.playSource, t?.vinheta ?? false)
@@ -373,6 +379,11 @@ app.post('/api/replay/sequence', async (req, res) => {
       error: `sem vídeo pra tocar${skipped.length ? ': ' + skipped.join(', ') : ''}`,
     });
   }
+  currentReplayKind = seq.steps.some((s) => s.kind === 'programa')
+    ? 'mixed'
+    : seq.steps.some((s) => s.kind === 'cam')
+      ? 'cam'
+      : null;
 
   const playScene = seq.playScene || rep.playScene;
   const playSource = seq.playSource || rep.playSource;
@@ -434,11 +445,17 @@ app.post('/api/replay/control', async (req, res) => {
   res.json({ ok: false, error: 'ação desconhecida' });
 });
 
-/** volta pra cena ao vivo + apaga o selo */
+/** volta pra cena ao vivo + apaga o selo (sem wipe se era só clipe de câmera) */
 app.post('/api/replay/live', async (_req, res) => {
+  const wasActive = replayState().active;
   const r = await backToLive();
   broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
-  hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+  // só manda o cue de saída se realmente tinha um replay no ar (evita wipe fantasma
+  // se o operador aperta "AO VIVO" depois que já voltou sozinho)
+  if (wasActive && currentReplayKind !== 'cam') {
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+  }
+  currentReplayKind = null;
   res.json(r);
 });
 
@@ -668,7 +685,11 @@ obsEvents.on('seam', (takeId?: string) => {
 obsEvents.on('live', () => {
   // o replay terminou sozinho -> desliga o selo de canto
   broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
-  hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+  // sem wipe na volta quando era só clipe de câmera (cinegrafista) — só no replay do programa
+  if (currentReplayKind !== 'cam') {
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
+  }
+  currentReplayKind = null;
 });
 
 /** Cues que também alteram a visibilidade persistente no estado. */
