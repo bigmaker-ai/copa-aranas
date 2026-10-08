@@ -83,7 +83,33 @@
     border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
     background: #0e1814;
   }
-  .filters { display: flex; gap: 4px; padding: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 9px; font-weight: 800; letter-spacing: 1px; color: var(--muted); }
+  .tabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--green); background: #12201a; }
+  #calPanel { display: none; overflow-y: auto; flex: 1; padding: 10px; line-height: 1.45; }
+  body.tab-campo #calPanel { display: block; }
+  body.tab-campo .filters, body.tab-campo #list { display: none; }
+  .cal-h { font-weight: 800; font-size: 12px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin: 12px 0 6px; }
+  .cal-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .cal-key { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
+  .cal-key.sel { border-color: var(--amber); }
+  .cal-key img { width: 96px; height: 54px; object-fit: cover; border-radius: 4px; background: #000; }
+  .cal-ok { color: var(--green); font-size: 11px; } .cal-bad { color: #ff9b8f; font-size: 11px; }
+  .lm { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .lm:hover { background: #16251e; }
+  .lm.on { background: #3a2c08; outline: 1px solid var(--amber); }
+  .lm .ck { width: 16px; text-align: center; }
+  .lm .x { margin-left: auto; color: var(--muted); padding: 0 4px; }
+  #calDiag { width: 100%; height: 150px; background: #0b1410; border: 1px solid var(--line); border-radius: 6px; }
+  #calFit { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #0b1410; }
+  #keyImg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; display: none; }
+  body.cal-edit #keyImg { display: block; }
+  body.cal-edit #stage video { visibility: hidden; }
+  body.cal-edit #stage { outline-color: var(--amber); }
+  #geoChip { font-size: 11px; padding: 3px 7px; border-radius: 4px; background: #1d2a23; color: var(--muted); }
+  #geoChip.ok { color: #052; background: var(--green); font-weight: 800; }
+  #geoChip.busy { color: #3b2a00; background: var(--amber); font-weight: 800; }
+  .filters { gap: 4px; padding: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
   .filters button { padding: 4px 8px; font-size: 12px; }
   .filters input { width: 100%; margin-top: 4px; }
   #list { overflow-y: auto; flex: 1; padding: 6px; }
@@ -130,6 +156,15 @@
   .hud span { background: rgba(0,0,0,.65); padding: 3px 7px; border-radius: 4px; }
   #hudSpeed.slow { color: var(--amber); }
   #hudPause { color: var(--amber); display: none; }
+  #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #stage.placing { cursor: copy; }
+  #guide {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: none;
+    background: rgba(0,0,0,.8); border: 1px solid #ffd400; color: #ffe680; padding: 6px 12px;
+    border-radius: 6px; font-weight: 700; pointer-events: none; text-align: center; max-width: 80%;
+  }
+  #bShow.on { background: var(--red); border-color: var(--red); color: #fff; }
+  #bDef { color: #18d6ff; } #bAtk { color: #ff7a93; }
   #mini {
     position: absolute; right: 10px; bottom: 10px; width: 192px; height: 108px;
     border: 1px solid rgba(255,255,255,.5); background: #000; display: none; cursor: pointer;
@@ -190,6 +225,11 @@
 
 <main>
   <aside>
+    <div class="tabs">
+      <button id="tabClips" class="on">CLIPES</button>
+      <button id="tabCampo">CAMPO 3D</button>
+    </div>
+    <div id="calPanel"></div>
     <div class="filters">
       <button data-f="all" class="on">Todos</button>
       <button data-f="buffer">Replays</button>
@@ -204,8 +244,11 @@
     <div class="stageWrap">
       <div id="stage">
         <video id="v" playsinline preload="auto" muted></video>
+        <img id="keyImg" alt="">
         <div id="hint"><div>Escolha um replay na lista à esquerda<br><span style="font-size:12px">roda do mouse = zoom · arrastar = mover · duplo clique = sem zoom</span></div></div>
         <div class="hud"><span id="hudSpeed">1.00x</span><span id="hudZoom">1.0x</span><span id="hudPause">❚❚ PAUSA</span></div>
+        <canvas id="lines"></canvas>
+        <div id="guide"></div>
         <canvas id="mini" width="192" height="108" title="clique pra mover o zoom"></canvas>
       </div>
     </div>
@@ -250,6 +293,20 @@
         <button id="bClr" title="Limpar marcas">×</button>
       </div>
       <div class="grp">
+        <span class="lbl">Impedimento</span>
+        <button id="bCal" title="Traçar 2 linhas do campo paralelas à linha de fundo (C)">📐 calibrar</button>
+        <button id="bDef" title="Marcar o pé do último defensor (D)">+ defensor</button>
+        <button id="bAtk" title="Marcar o pé do atacante (A)">+ atacante</button>
+        <button id="bLim" title="Opcional: clique na lateral do outro lado — as linhas param ali (F)">fim</button>
+        <button id="bUndo" title="Desfazer o último ponto (Backspace)">↶</button>
+        <button id="bLClr" title="Apagar linhas e calibração (X)">×</button>
+        <label class="muted"><input type="checkbox" id="chkBand" checked> faixa</label>
+        <label class="muted" title="Parede em pé (só com o campo calibrado)"><input type="checkbox" id="chkWall" checked> parede</label>
+        <label class="muted" title="Distância entre os dois em metros (só com o campo calibrado)"><input type="checkbox" id="chkDist" checked> distância</label>
+        <span id="geoChip" title="Campo 3D: calibre na aba CAMPO 3D no começo do jogo">3D: sem calibração</span>
+        <button id="bShow" title="Mostrar / esconder as linhas no ar (V)">LINHAS NO AR</button>
+      </div>
+      <div class="grp">
         <span class="lbl">Som no ar</span>
         <select id="selAudio">
           <option value="normal">só em 1x</option>
@@ -263,12 +320,16 @@
       <kbd>Espaço</kbd> tocar/pausar · <kbd>←</kbd><kbd>→</kbd> quadro · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> 1 s ·
       <kbd>J</kbd>/<kbd>L</kbd> mais lento/rápido · <kbd>K</kbd> pausa · <kbd>1</kbd>–<kbd>8</kbd> velocidades ·
       <kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zoom · <kbd>I</kbd>/<kbd>O</kbd> trecho · <kbd>R</kbd> repetir ·
-      <kbd>↑</kbd><kbd>↓</kbd> outro clipe · <kbd>Enter</kbd> NO AR · <kbd>Esc</kbd> AO VIVO
+      <kbd>↑</kbd><kbd>↓</kbd> outro clipe · <kbd>Enter</kbd> NO AR · <kbd>Esc</kbd> AO VIVO<br>
+      Impedimento: <kbd>C</kbd> calibrar · <kbd>D</kbd> defensor · <kbd>A</kbd> atacante · <kbd>F</kbd> fim da linha · <kbd>V</kbd> linhas no ar ·
+      <kbd>Backspace</kbd> desfaz · <kbd>X</kbd> apaga · arraste os pontos pra ajustar
     </div>
   </section>
 </main>
 <div id="toast"></div>
 
+<script src="/fieldgeo.js"></script>
+<script src="/offside.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -291,6 +352,13 @@
   let scrubbing = false;
   let pendingSeek = null;
   const meta = new Map();   // id -> { thumb, dur }
+  /* linha de impedimento */
+  const freshLines = () => ({
+    show: false, ref: [], marks: [], band: $('chkBand').checked,
+    wall: $('chkWall').checked, dist: $('chkDist').checked, geo: null,
+  });
+  let lines = freshLines();
+  let mode = null;          // null | 'ref' | 'def' | 'atk' | 'lim' — o que o próximo clique no vídeo marca
 
   function toast(msg, err) {
     const t = $('toast');
@@ -334,9 +402,10 @@
       t: pendingSeek ?? v.currentTime ?? 0,
       paused: v.paused || scrubbing,
       rate,
-      zoom: { ...zoomT },
+      zoom: { ...(editKey ? zoomSaved : zoomT) },
       smooth: $('chkSmooth').checked,
       audio: $('selAudio').value,
+      lines,
     };
   }
   function send() {
@@ -348,6 +417,7 @@
     Object.assign(zoomT, s.zoom); Object.assign(zoomV, s.zoom);
     $('chkSmooth').checked = s.smooth !== false;
     $('selAudio').value = s.audio || 'normal';
+    if (s.lines) { lines = s.lines; $('chkBand').checked = s.lines.band !== false; }
     loadClip(s.clip, { t: s.t, play: !s.paused, silent: true });
     armed = true;
   }
@@ -362,6 +432,7 @@
     $('hint').style.display = 'none';
     v.src = `/studio-media/${id}`;
     v.playbackRate = rate;
+    setTimeout(trackClip, 50);
     v.addEventListener('loadedmetadata', () => {
       v.playbackRate = rate;
       v.currentTime = opt.t || 0;
@@ -370,8 +441,10 @@
     }, { once: true });
     v.addEventListener('error', () => toast('não consegui abrir esse vídeo (formato?) — veja o ⚙', true), { once: true });
     if (!opt.silent) {
-      // clipe novo entra sem zoom
+      // clipe novo entra sem zoom e sem linhas (a calibração é do quadro, não vale pra outra câmera)
       Object.assign(zoomT, { s: 1, x: 0.5, y: 0.5 });
+      lines = freshLines();
+      setMode(null);
     }
     renderList();
     if (!opt.silent) send(); // troca o clipe na saída já (a posição chega no loadedmetadata)
@@ -623,30 +696,455 @@
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
   stage.addEventListener('wheel', (e) => {
-    if (!clipId) return;
+    if (!clipId && !editKey) return;
     e.preventDefault();
     const [u, w] = stageUV(e);
     zoomAt(zoomT.s * Math.exp(-e.deltaY * 0.0015), u, w);
   }, { passive: false });
-  let pan = null;
+  let pan = null;    // { x, y, sx, sy, moved }
+  let drag = null;   // alça sendo arrastada: { list: 'ref'|'marks', i }
+  /** pixel do palco → vídeo normalizado (considera o zoom que está na tela) */
+  /** o que está no palco: o vídeo, ou a foto da referência em calibração */
+  const media = () => (editKey ? { videoWidth: editKey.w, videoHeight: editKey.h } : v);
+  function stageToVideo(e) {
+    const r = stage.getBoundingClientRect();
+    const rect = Offside.contentRect(media(), r.width, r.height);
+    return Offside.fromScreen([e.clientX - r.left, e.clientY - r.top], rect, zoomV, r.width, r.height);
+  }
+  function hitHandle(e) {
+    const r = stage.getBoundingClientRect();
+    const rect = Offside.contentRect(v, r.width, r.height);
+    const u = [e.clientX - r.left, e.clientY - r.top];
+    const near = (p) => {
+      const q = Offside.toScreen(p, rect, zoomV, r.width, r.height);
+      return Math.hypot(q[0] - u[0], q[1] - u[1]) < 12;
+    };
+    if (editKey) {
+      for (const [k, q] of Object.entries(editKey.pts)) if (near(q)) return { list: 'cpt', k };
+      for (const [k, qs] of Object.entries(editKey.lines)) for (let i = 0; i < qs.length; i++) if (near(qs[i])) return { list: 'cline', k, i };
+      for (let i = 0; i < editKey.circle.length; i++) if (near(editKey.circle[i])) return { list: 'ccirc', i };
+      return null;
+    }
+    for (let i = lines.marks.length - 1; i >= 0; i--) if (near([lines.marks[i].x, lines.marks[i].y])) return { list: 'marks', i };
+    if (lines.limit && near(lines.limit)) return { list: 'limit' };
+    for (let i = lines.ref.length - 1; i >= 0; i--) if (near(lines.ref[i])) return { list: 'ref', i };
+    return null;
+  }
   stage.addEventListener('pointerdown', (e) => {
-    if (!clipId || e.target === $('mini')) return;
+    if ((!clipId && !editKey) || e.target === $('mini')) return;
     stage.setPointerCapture(e.pointerId);
-    pan = { x: e.clientX, y: e.clientY };
-    stage.classList.add('panning');
+    drag = v.paused || editKey ? hitHandle(e) : null;
+    if (!drag) pan = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
   });
   stage.addEventListener('pointermove', (e) => {
+    if (drag) {
+      const p = stageToVideo(e);
+      if (drag.list === 'cpt') { editKey.pts[drag.k] = p; refit(); return; }
+      if (drag.list === 'cline') { editKey.lines[drag.k][drag.i] = p; refit(); return; }
+      if (drag.list === 'ccirc') { editKey.circle[drag.i] = p; refit(); return; }
+      if (drag.list === 'limit') lines.limit = p;
+      else if (drag.list === 'ref') lines.ref[drag.i] = p;
+      else Object.assign(lines.marks[drag.i], { x: p[0], y: p[1] });
+      send();
+      return;
+    }
     if (!pan) return;
+    if (!pan.moved && Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) < 5) return; // ainda é clique
+    pan.moved = true;
+    stage.classList.add('panning');
     const r = stage.getBoundingClientRect();
     zoomT.x -= (e.clientX - pan.x) / r.width / zoomT.s;
     zoomT.y -= (e.clientY - pan.y) / r.height / zoomT.s;
-    pan = { x: e.clientX, y: e.clientY };
+    pan = { ...pan, x: e.clientX, y: e.clientY };
     clampZoom(zoomT);
     send();
   });
-  const endPan = () => { pan = null; stage.classList.remove('panning'); };
-  stage.addEventListener('pointerup', endPan);
-  stage.addEventListener('pointercancel', endPan);
+  stage.addEventListener('pointerup', (e) => {
+    if (pan && !pan.moved && editKey && calTool) placeCal(stageToVideo(e));
+    else if (pan && !pan.moved && mode) placePoint(stageToVideo(e));
+    pan = null; drag = null;
+    stage.classList.remove('panning');
+  });
+  stage.addEventListener('pointercancel', () => { pan = null; drag = null; stage.classList.remove('panning'); });
+
+  /* ─────────────── linha de impedimento ─────────────── */
+  const GUIDE = {
+    ref0: 'Linha A: clique 2 pontos numa linha do campo PARALELA à linha de fundo (ex: linha da grande área)',
+    ref2: 'Linha B: agora 2 pontos de OUTRA linha paralela (ex: linha de fundo ou da pequena área) — quanto mais longe da A, melhor',
+    def: 'Clique no pé do ÚLTIMO DEFENSOR (a parte do corpo mais perto do gol, projetada no chão)',
+    atk: 'Clique no pé do ATACANTE (a parte do corpo mais perto do gol, projetada no chão)',
+    lim: 'Clique na LATERAL do outro lado do campo — as linhas param ali (clique de novo em "fim" pra tirar)',
+  };
+  function setMode(m) {
+    mode = m;
+    stage.classList.toggle('placing', !!m);
+    const g = $('guide');
+    const key = m === 'ref' ? (lines.ref.length < 2 ? 'ref0' : 'ref2') : m;
+    g.textContent = m ? GUIDE[key] + '   (Esc cancela)' : '';
+    g.style.display = m ? 'block' : 'none';
+    ['bCal', 'bDef', 'bAtk', 'bLim'].forEach((id) => $(id).classList.remove('on'));
+    if (m) $({ ref: 'bCal', def: 'bDef', atk: 'bAtk', lim: 'bLim' }[m]).classList.add('on');
+  }
+  async function startMode(m) {
+    if (editKey) return toast('termine a calibração do campo primeiro (Concluir)', true);
+    if (!clipId) return toast('escolha um clipe primeiro', true);
+    v.pause(); // a linha é a FOTO do lance
+    if (m === 'ref') lines.geo = null; // 📐 = modo de 2 linhas (sem calibração 3D)
+    if ((m === 'def' || m === 'atk') && calibReady() && !lines.ref.length) {
+      if (!geoFresh()) await locateNow();
+      if (lines.geo) { setMode(mode === m ? null : m); send(); return; }
+      toast('não achei o campo neste quadro — use 📐 (2 linhas) ou marque uma referência nova', true);
+    }
+    if (m === 'lim' && lines.geo) return toast('no modo 3D a linha já vai de lateral a lateral', true);
+    if (m !== 'ref' && lines.ref.length < 4) {
+      toast('calibre primeiro (📐): 2 linhas paralelas à linha de fundo', true);
+      m = 'ref';
+    }
+    if (m === 'ref' && lines.ref.length >= 4) lines.ref = [];
+    // "fim" já marcado → tira (volta a ir de borda a borda)
+    if (m === 'lim' && lines.limit && mode !== 'lim') { lines.limit = null; setMode(null); send(); return; }
+    setMode(mode === m ? null : m);
+    send();
+  }
+  function placePoint(p) {
+    if (mode === 'ref') {
+      lines.ref.push(p);
+      if (lines.ref.length >= 4) {
+        setMode(null);
+        if (!Offside.vanishing(lines.ref)) { toast('as 2 linhas ficaram iguais — calibre de novo', true); lines.ref = []; }
+        else toast('calibrado ✔ — agora marque defensor (D) e atacante (A)');
+      } else setMode('ref');
+    } else if (mode === 'lim') {
+      lines.limit = p;
+      setMode(null);
+    } else if (mode === 'def' || mode === 'atk') {
+      // um defensor e um atacante: marcar de novo substitui (uma linha de cada cor)
+      lines.marks = lines.marks.filter((m) => m.role !== mode);
+      lines.marks.push({ x: p[0], y: p[1], role: mode });
+      setMode(null);
+    }
+    send();
+  }
+  function undoPoint() {
+    if (editKey) return undoCal();
+    if (mode === 'ref' && lines.ref.length) lines.ref.pop();
+    else if (lines.marks.length) lines.marks.pop();
+    else if (lines.ref.length) lines.ref.pop();
+    if (mode) setMode(mode);
+    send();
+  }
+  function toggleShow() {
+    if (!lines.show && !Offside.hasLines(lines)) {
+      return toast('calibre e marque pelo menos um jogador primeiro', true);
+    }
+    lines.show = !lines.show;
+    if (lines.show) v.pause();
+    send();
+  }
+  $('bCal').onclick = () => startMode('ref');
+  $('bDef').onclick = () => startMode('def');
+  $('bAtk').onclick = () => startMode('atk');
+  $('bLim').onclick = () => startMode('lim');
+  $('bUndo').onclick = undoPoint;
+  $('bLClr').onclick = () => { lines = freshLines(); setMode(null); send(); };
+  $('chkWall').onchange = () => { lines.wall = $('chkWall').checked; send(); };
+  $('chkDist').onchange = () => { lines.dist = $('chkDist').checked; send(); };
+
+  /* ─────────────── CAMPO 3D: calibração (uma por jogo) ───────────────
+   * Cada referência = um quadro bem aberto (área esquerda, meio, área direita) onde o
+   * operador clica nas marcações oficiais. O servidor (OpenCV) liga cada replay a uma
+   * referência e devolve campo → quadro. Daí sai a linha 3D, a parede e a distância.
+   */
+  let calib = null, calibList = [];
+  let editKey = null, zoomSaved = null, calTool = null, fitRes = null;
+  const calHist = [];
+  const calibReady = () => !!calib && calib.keys.some((k) => k.H);
+  const geoFresh = () => lines.geo && lines.geo.clip === clipId && Math.abs(lines.geo.t - v.currentTime) < 0.012;
+
+  async function loadCalib() {
+    try {
+      const r = await fetch('/api/calib').then((x) => x.json());
+      calib = r.calib; calibList = r.list || [];
+    } catch { /* servidor fora */ }
+    renderCalib(); paintGeo();
+  }
+  function setTab(t) {
+    document.body.classList.toggle('tab-campo', t === 'campo');
+    $('tabClips').classList.toggle('on', t !== 'campo');
+    $('tabCampo').classList.toggle('on', t === 'campo');
+    if (t === 'campo') renderCalib();
+  }
+  $('tabClips').onclick = () => setTab('clips');
+  $('tabCampo').onclick = () => setTab('campo');
+
+  const REGION_NAME = { area: 'Grande área', meio: 'Meio de campo' };
+  function toolsFor(region) {
+    const P = region === 'meio' ? FieldGeo.MEIO_POINTS : FieldGeo.AREA_POINTS;
+    const out = Object.entries(P).map(([id, x]) => ({ type: 'pt', id, name: x.name }));
+    for (const [id, x] of Object.entries(FieldGeo.LINES[region] || {})) out.push({ type: 'line', id, name: `${x.name} (vários pontos ao longo dela)` });
+    if (region === 'meio') out.push({ type: 'circle', id: 'circle', name: 'Pontos no círculo central (6 ou mais, espalhados)' });
+    return out;
+  }
+  const toolDone = (t) => (t.type === 'pt' ? !!editKey.pts[t.id] : t.type === 'line' ? (editKey.lines[t.id] || []).length : editKey.circle.length);
+
+  function renderCalib() {
+    const el = $('calPanel');
+    if (!el) return;
+    if (editKey) return renderEdit(el);
+    const keys = calib?.keys || [];
+    el.innerHTML = `
+      <div class="cal-h">Jogo</div>
+      <div class="cal-row"><b>${calib ? escapeHtml(calib.name) : 'nenhuma calibração'}</b></div>
+      <div class="cal-row" style="margin-top:6px">
+        <button id="calNew">＋ novo jogo (campo novo)</button>
+        ${calibList.length > 1 ? `<select id="calOld"><option value="">jogos anteriores…</option>${calibList.filter((c) => c.id !== calib?.id).map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (${c.keys})</option>`).join('')}</select>` : ''}
+      </div>
+      <div class="cal-h">Referências (${keys.filter((k) => k.H).length} prontas)</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">No começo do jogo, com a câmera <b>bem aberta</b>: pause num quadro que mostre a
+        grande área (de cada lado) e outro do meio de campo, e use como referência. Depois o programa se acha sozinho nos replays.</div>
+      ${keys.map((k) => `
+        <div class="cal-key" data-k="${k.id}">
+          <img src="/calib-img/${calib.id}/${k.id}" alt="">
+          <div style="min-width:0">
+            <b>${escapeHtml(k.label)}</b>
+            <div class="${k.H ? 'cal-ok' : 'cal-bad'}">${k.H ? `✔ encaixado · erro ${(k.rms ?? 0).toFixed(1)} px` : '✖ falta marcar os pontos'}</div>
+            <div class="cal-row" style="margin-top:4px"><button data-edit="${k.id}">marcar pontos</button><button data-del="${k.id}" title="apagar">×</button></div>
+          </div>
+        </div>`).join('')}
+      <div class="cal-h">Nova referência (do quadro pausado)</div>
+      <div class="cal-row">
+        <button id="calAddArea">＋ grande área</button>
+        <button id="calAddMeio">＋ meio de campo</button>
+      </div>`;
+    $('calNew').onclick = async () => {
+      const name = `Jogo ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      const r = await post('/api/calib/new', { name });
+      if (r.ok) { calib = r.calib; await loadCalib(); toast('jogo novo: marque as referências deste campo'); }
+    };
+    if ($('calOld')) $('calOld').onchange = async (e) => {
+      if (!e.target.value) return;
+      const r = await post(`/api/calib/use/${e.target.value}`);
+      if (r.ok) { await loadCalib(); trackClip(); }
+    };
+    $('calAddArea').onclick = () => addKey('area');
+    $('calAddMeio').onclick = () => addKey('meio');
+    el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => startEdit(calib.keys.find((k) => k.id === b.dataset.edit))));
+    el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+      const r = await post(`/api/calib/key/${b.dataset.del}/delete`);
+      if (r.ok) { calib = r.calib; renderCalib(); paintGeo(); trackClip(); }
+    }));
+  }
+
+  async function addKey(region) {
+    if (!clipId) return toast('abra um clipe e pause num quadro bem aberto', true);
+    v.pause();
+    const r = await post('/api/calib/key', { clip: clipId, t: v.currentTime, region });
+    if (!r.ok) return toast(r.error || 'não consegui salvar o quadro', true);
+    calib = r.calib;
+    startEdit(r.key);
+  }
+
+  function startEdit(k) {
+    editKey = JSON.parse(JSON.stringify(k));
+    editKey.pts ||= {}; editKey.circle ||= []; editKey.lines ||= {};
+    calHist.length = 0;
+    zoomSaved = { ...zoomT };
+    Object.assign(zoomT, { s: 1, x: 0.5, y: 0.5 });
+    $('keyImg').src = `/calib-img/${calib.id}/${k.id}?v=${Date.now()}`;
+    document.body.classList.add('cal-edit');
+    setMode(null);
+    calTool = toolsFor(editKey.region).find((t) => !toolDone(t)) || null;
+    refit(false);
+    setTab('campo');
+  }
+  async function endEdit() {
+    const k = editKey;
+    editKey = null;
+    document.body.classList.remove('cal-edit');
+    $('guide').style.display = 'none';
+    Object.assign(zoomT, zoomSaved);
+    calTool = null; fitRes = null;
+    const r = await post(`/api/calib/key/${k.id}`, { pts: k.pts, circle: k.circle, lines: k.lines, H: k.H, rms: k.rms, region: k.region, label: k.label });
+    if (!r.ok) toast(r.error || 'não salvou', true);
+    await loadCalib();
+    lines.geo = null;
+    trackClip();
+  }
+  let saveTimer = null;
+  function refit(save = true) {
+    fitRes = FieldGeo.fit(editKey, editKey.w, editKey.h);
+    editKey.H = fitRes.H || null;
+    editKey.rms = fitRes.rms;
+    if (save) {
+      clearTimeout(saveTimer);
+      const k = editKey;
+      saveTimer = setTimeout(() => post(`/api/calib/key/${k.id}`, { pts: k.pts, circle: k.circle, lines: k.lines, H: k.H, rms: k.rms }), 400);
+    }
+    renderCalib();
+  }
+  function placeCal(p) {
+    const t = calTool;
+    calHist.push(JSON.stringify({ pts: editKey.pts, lines: editKey.lines, circle: editKey.circle }));
+    if (t.type === 'pt') {
+      editKey.pts[t.id] = p;
+      // próximo ponto que falta (as linhas e o círculo ficam: vários cliques)
+      calTool = toolsFor(editKey.region).find((x) => x.type === 'pt' && !editKey.pts[x.id]) || t;
+      if (calTool === t) calTool = toolsFor(editKey.region).find((x) => x.type !== 'pt') || t;
+    } else if (t.type === 'line') (editKey.lines[t.id] ||= []).push(p);
+    else editKey.circle.push(p);
+    refit();
+  }
+  function undoCal() {
+    const h = calHist.pop();
+    if (!h) return;
+    Object.assign(editKey, JSON.parse(h));
+    refit();
+  }
+
+  function renderEdit(el) {
+    const tools = toolsFor(editKey.region);
+    const fr = fitRes || {};
+    const cam = fr.cam;
+    el.innerHTML = `
+      <div class="cal-row"><b>${escapeHtml(editKey.label)}</b>
+        <select id="calRegion"><option value="area">Grande área</option><option value="meio">Meio de campo</option></select></div>
+      <canvas id="calDiag" width="560" height="300"></canvas>
+      <div class="muted" style="font-size:12px">Escolha a marcação na lista e clique nela no quadro. Dê zoom (roda do mouse) pra clicar no lugar exato.
+        Arraste um ponto pra corrigir. <kbd>Backspace</kbd> desfaz. Pule o que não aparece.</div>
+      <div id="calFit">${fr.H
+        ? `<span class="cal-ok">✔ encaixe: erro médio ${fr.rms.toFixed(1)} px</span>${cam ? `<br><span class="muted">câmera a ~${cam.height.toFixed(1)} m de altura</span>` : ''}<br><span class="muted">confira: as linhas tracejadas têm que cair em cima das linhas do campo</span>`
+        : `<span class="cal-bad">${fr.error || 'marque os pontos'}</span>`}</div>
+      ${tools.map((t, i) => `
+        <div class="lm${calTool && calTool.id === t.id ? ' on' : ''}" data-i="${i}">
+          <span class="ck">${toolDone(t) ? '✔' : '·'}</span><span>${t.type === 'pt' ? `<b>${t.id}</b> ` : ''}${t.name}${t.type !== 'pt' && toolDone(t) ? ` (${toolDone(t)})` : ''}</span>
+          ${toolDone(t) ? `<span class="x" data-rm="${i}" title="apagar">×</span>` : ''}
+        </div>`).join('')}
+      <div class="cal-row" style="margin-top:10px"><button id="calDone" class="on">Concluir</button></div>`;
+    $('calRegion').value = editKey.region;
+    $('calRegion').onchange = (e) => { editKey.region = e.target.value; editKey.label = REGION_NAME[editKey.region]; editKey.pts = {}; editKey.circle = []; editKey.lines = {}; calTool = toolsFor(editKey.region)[0]; refit(); };
+    el.querySelectorAll('.lm').forEach((d) => (d.onclick = (e) => {
+      const t = tools[+d.dataset.i];
+      if (e.target.dataset.rm != null) {
+        calHist.push(JSON.stringify({ pts: editKey.pts, lines: editKey.lines, circle: editKey.circle }));
+        if (t.type === 'pt') delete editKey.pts[t.id]; else if (t.type === 'line') delete editKey.lines[t.id]; else editKey.circle = [];
+        refit(); return;
+      }
+      calTool = t; renderCalib();
+    }));
+    $('calDone').onclick = endEdit;
+    drawDiag();
+  }
+
+  /** desenho do campo visto de cima, com a marcação escolhida em destaque */
+  function drawDiag() {
+    const c = $('calDiag'); if (!c) return;
+    const g = c.getContext('2d');
+    const meio = editKey.region === 'meio';
+    const W = c.width, Hh = c.height;
+    g.fillStyle = '#0f3d22'; g.fillRect(0, 0, W, Hh);
+    // x do campo → horizontal, y → vertical (lado da câmera embaixo)
+    const xr = meio ? [-14, 14] : [-2, 26], yr = [-24, 24];
+    const T = (X) => [(X[0] - xr[0]) / (xr[1] - xr[0]) * W, Hh - (X[1] - yr[0]) / (yr[1] - yr[0]) * Hh];
+    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2;
+    for (const poly of FieldGeo.templatePolys(editKey.region)) {
+      g.beginPath(); poly.forEach((X, i) => (i ? g.lineTo(...T(X)) : g.moveTo(...T(X)))); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '16px Segoe UI'; g.fillText('câmera ▼', W / 2 - 34, Hh - 6);
+    const P = meio ? FieldGeo.MEIO_POINTS : FieldGeo.AREA_POINTS;
+    for (const [id, x] of Object.entries(P)) {
+      const s = T(x.p), on = calTool && calTool.id === id;
+      g.fillStyle = editKey.pts[id] ? '#33e02a' : on ? '#ffb020' : '#cfd8d3';
+      g.beginPath(); g.arc(s[0], s[1], on ? 9 : 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#000'; g.font = 'bold 11px Consolas'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(id, s[0], s[1] + 0.5);
+    }
+    if (calTool && calTool.type === 'line') {
+      const L = FieldGeo.LINES[editKey.region][calTool.id];
+      g.strokeStyle = '#ffb020'; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(...T([L.v, yr[0]])); g.lineTo(...T([L.v, yr[1]])); g.stroke();
+    }
+    if (calTool && calTool.type === 'circle') {
+      g.strokeStyle = '#ffb020'; g.lineWidth = 5; g.beginPath();
+      for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2; const s = T([FieldGeo.R * Math.cos(a), FieldGeo.R * Math.sin(a)]); i ? g.lineTo(...s) : g.moveTo(...s); }
+      g.stroke();
+    }
+  }
+
+  /** desenha os cliques + o modelo encaixado por cima da foto da referência */
+  function drawCalib(ctx, W, Hh) {
+    ctx.clearRect(0, 0, W, Hh);
+    const m = media();
+    const rect = Offside.contentRect(m, W, Hh);
+    const S = (q) => Offside.toScreen(q, rect, zoomV, W, Hh);
+    if (editKey.H) {
+      ctx.strokeStyle = fitRes && fitRes.rms < 3 ? '#00e5ff' : '#ffb020';
+      ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+      for (const poly of FieldGeo.templatePolys(editKey.region)) {
+        ctx.beginPath(); let pen = false;
+        for (const X of poly) {
+          const q = FieldGeo.toImage(editKey.H, X);
+          if (q[2] <= 0) { pen = false; continue; }
+          const s = S(q); pen ? ctx.lineTo(...s) : ctx.moveTo(...s); pen = true;
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    for (const [id, q] of Object.entries(editKey.pts)) {
+      const s = S(q);
+      ctx.fillStyle = '#ffb020'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(s[0], s[1], 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Consolas'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.strokeText(id, s[0] + 8, s[1] - 4); ctx.fillText(id, s[0] + 8, s[1] - 4);
+    }
+    ctx.fillStyle = '#ff6bd5';
+    for (const qs of Object.values(editKey.lines)) for (const q of qs) { const s = S(q); ctx.fillRect(s[0] - 4, s[1] - 4, 8, 8); }
+    ctx.fillStyle = '#7dffb0';
+    for (const q of editKey.circle) { const s = S(q); ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fill(); }
+    const g = $('guide');
+    if (calTool) { g.style.display = 'block'; g.textContent = `Clique: ${calTool.type === 'pt' ? calTool.id + ' — ' : ''}${calTool.name}`; }
+  }
+
+  /* ─────────────── localizar o replay no campo ─────────────── */
+  let trackFor = null;
+  function paintGeo(state, txt) {
+    const c = $('geoChip');
+    c.className = state || '';
+    c.textContent = txt || (calibReady() ? '3D: campo calibrado' : '3D: sem calibração');
+  }
+  async function trackClip() {
+    if (!calibReady() || !clipId) return paintGeo();
+    const id = clipId;
+    trackFor = id;
+    paintGeo('busy', '3D: mapeando câmera…');
+    const r = await post('/api/calib/track', { clip: id });
+    if (trackFor !== id) return;
+    if (r.ok) paintGeo(r.located ? 'ok' : '', r.located ? `3D: câmera mapeada (${Math.round(100 * r.located / Math.max(1, r.frames))}%)` : '3D: não achei a câmera neste clipe');
+    else paintGeo('', '3D: ' + (r.error || 'falhou'));
+  }
+  async function locateNow() {
+    const t = v.currentTime, id = clipId;
+    paintGeo('busy', '3D: localizando…');
+    const r = await post('/api/calib/locate', { clip: id, t });
+    if (id !== clipId) return;
+    if (r.ok) {
+      lines.geo = { H: r.H, region: r.region, clip: id, t, via: r.via };
+      paintGeo('ok', `3D: ${r.label} (${r.via === 'direto' ? 'direto' : 'seguindo a câmera'})`);
+    } else {
+      lines.geo = null;
+      paintGeo('', '3D: ' + (r.error || 'não achei'));
+    }
+    send();
+  }
+  // mudou de quadro com linhas 3D na tela → relocaliza (os pés continuam onde o operador clicou)
+  let relocTimer = null;
+  v.addEventListener('seeked', () => {
+    if (!lines.geo || geoFresh() || !v.paused) return;
+    clearTimeout(relocTimer);
+    relocTimer = setTimeout(() => { if (v.paused && lines.geo && !geoFresh()) locateNow(); }, 180);
+  });
+  $('chkBand').onchange = () => { lines.band = $('chkBand').checked; send(); };
+  $('bShow').onclick = toggleShow;
   stage.addEventListener('dblclick', (e) => { if (e.target !== $('mini')) resetZoom(); });
   function resetZoom() { Object.assign(zoomT, { s: 1, x: 0.5, y: 0.5 }); send(); }
   $('zIn').onclick = () => zoomAt(zoomT.s * 1.25);
@@ -675,6 +1173,7 @@
     zoomV.y += (zoomT.y - zoomV.y) * k;
     const s = zoomV.s;
     v.style.transform = `translate(${(0.5 - s * zoomV.x) * 100}%, ${(0.5 - s * zoomV.y) * 100}%) scale(${s})`;
+    $('keyImg').style.transform = v.style.transform;
     $('hudZoom').textContent = zoomT.s.toFixed(1) + 'x';
     $('zoomVal').textContent = zoomT.s.toFixed(1) + 'x';
 
@@ -687,6 +1186,17 @@
       mini.strokeStyle = '#ffb020'; mini.lineWidth = 2;
       mini.strokeRect(zoomV.x * 192 - w / 2, zoomV.y * 108 - h / 2, w, h);
     }
+
+    // linhas (no Studio: referências + alças sempre que pausado)
+    const lc = $('lines');
+    const LW = lc.clientWidth, LH = lc.clientHeight;
+    if (lc.width !== LW || lc.height !== LH) { lc.width = LW; lc.height = LH; }
+    const lctx = lc.getContext('2d');
+    if (editKey) drawCalib(lctx, LW, LH);
+    else if (clipId && (v.paused || mode)) Offside.draw(lctx, { W: LW, H: LH, video: v, zoom: zoomV, lines, editor: true });
+    else lctx.clearRect(0, 0, LW, LH);
+    $('bShow').classList.toggle('on', lines.show);
+    $('bShow').textContent = lines.show ? (v.paused ? '● LINHAS NO AR' : '● LINHAS (pause p/ ver)') : 'LINHAS NO AR';
 
     // timeline + tempo
     const dur = v.duration || 0;
@@ -761,7 +1271,7 @@
 
   /* ─────────────── teclado ─────────────── */
   window.addEventListener('keydown', (e) => {
-    if (e.target.matches('input[type=search], select')) return;
+    if (e.target.matches?.('input[type=search], select')) return;
     const k = e.key;
     const sel = () => {
       const vis = visibleClips();
@@ -793,8 +1303,15 @@
         }
         break;
       }
+      case k === 'c' || k === 'C': startMode('ref'); break;
+      case k === 'd' || k === 'D': startMode('def'); break;
+      case k === 'a' || k === 'A': startMode('atk'); break;
+      case k === 'v' || k === 'V': toggleShow(); break;
+      case k === 'f' || k === 'F': startMode('lim'); break;
+      case k === 'x' || k === 'X': $('bLClr').click(); break;
+      case k === 'Backspace': undoPoint(); break;
       case k === 'Enter': goAir(); break;
-      case k === 'Escape': goLive(); break;
+      case k === 'Escape': editKey ? endEdit() : mode ? setMode(null) : goLive(); break;
       default: return;
     }
     e.preventDefault();
@@ -806,6 +1323,7 @@
   paintRate();
   paintPlay();
   connect();
+  loadCalib();
   refreshClips();
   pollInfo();
   setInterval(refreshClips, 4000);

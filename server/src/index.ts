@@ -52,6 +52,7 @@ import {
 } from './obs.js';
 import { loadSettings, updateSettings, type ReplaySettings } from './settings.js';
 import type { PlayStep } from './obs.js';
+import { registerCalibRoutes } from './calib.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -691,6 +692,8 @@ app.get('/replay-studio', (_req, res) =>
   res.sendFile(path.resolve(process.cwd(), 'public/replay-studio.html')),
 );
 app.get('/replay-out', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-out.html')));
+app.get('/offside.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/offside.js')));
+app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/fieldgeo.js')));
 
 /** todos os vídeos das pastas de replay (takes da lista ganham rótulo/miniatura) */
 app.get('/api/studio/clips', async (_req, res) => {
@@ -743,20 +746,28 @@ app.get('/api/studio/clips', async (_req, res) => {
   res.json({ ok: true, clips: clips.slice(0, 300) });
 });
 
-/** entrega o vídeo (com Range → dá pra pular pra qualquer ponto) — só das pastas liberadas */
-app.get('/studio-media/:id', async (req, res) => {
+/** id do clipe → caminho no disco (só das pastas liberadas), ou null */
+async function resolveStudioClip(id: string): Promise<string | null> {
   let p = '';
   try {
-    p = path.resolve(Buffer.from(String(req.params.id), 'base64url').toString('utf8'));
+    p = path.resolve(Buffer.from(String(id), 'base64url').toString('utf8'));
   } catch {
-    return res.status(400).end();
+    return null;
   }
   const dirs = (await studioAllowedDirs()).map((d) => d.toLowerCase());
-  if (!VIDEO_EXT.test(p) || !dirs.includes(path.dirname(p).toLowerCase()) || !fs.existsSync(p)) {
-    return res.status(404).end();
-  }
+  if (!VIDEO_EXT.test(p) || !dirs.includes(path.dirname(p).toLowerCase()) || !fs.existsSync(p)) return null;
+  return p;
+}
+
+/** entrega o vídeo (com Range → dá pra pular pra qualquer ponto) — só das pastas liberadas */
+app.get('/studio-media/:id', async (req, res) => {
+  const p = await resolveStudioClip(String(req.params.id));
+  if (!p) return res.status(404).end();
   res.sendFile(p, { dotfiles: 'allow', acceptRanges: true, cacheControl: false });
 });
+
+/* calibração do campo (impedimento 3D) — ver calib.ts */
+registerCalibRoutes(app, resolveStudioClip);
 
 app.get('/api/studio/info', async (req, res) => {
   const n = studioNames();

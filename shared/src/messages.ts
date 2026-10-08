@@ -87,6 +87,23 @@ export interface StudioState {
   smooth: boolean;
   /** som na saída: 'off' mudo · 'normal' só em velocidade 1x · 'on' sempre */
   audio: 'off' | 'normal' | 'on';
+  /** linha de impedimento (desenhada por cima do vídeo — ver server/public/offside.js) */
+  lines?: StudioLines;
+}
+
+/**
+ * Linha de impedimento pelo método do ponto de fuga. Coordenadas em vídeo normalizado (0–1).
+ * `ref` = 2 linhas do campo paralelas à linha de fundo (4 pontos: A0, A1, B0, B1).
+ * `marks` = pé de cada jogador marcado. A saída só mostra com o vídeo PAUSADO.
+ */
+export interface StudioLines {
+  show: boolean;
+  ref: Array<[number, number]>;
+  marks: Array<{ x: number; y: number; role: 'def' | 'atk' }>;
+  /** pinta a faixa entre o último defensor e o atacante */
+  band: boolean;
+  /** opcional: ponto na lateral do outro lado — as linhas param ali (senão vão até a borda) */
+  limit?: [number, number] | null;
 }
 
 /* ─────────────────── CLIENTE -> SERVIDOR ─────────────────── */

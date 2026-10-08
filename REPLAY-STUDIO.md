@@ -47,6 +47,72 @@ Diferente do replay "automático" (estilos/sequências, Media Source): aqui a ve
 - Fora do ar a saída **continua seguindo** o Studio. Então, ao apertar NO AR, já entra no quadro certo.
 - Fechar e reabrir o Studio retoma o mesmo clipe e o mesmo ponto, sem mexer no que está no ar.
 
+## Impedimento 3D (campo calibrado): o jeito principal
+
+Com a câmera num tripé (ela só gira e dá zoom), basta calibrar **uma vez no começo de cada
+jogo**. Depois, em qualquer replay, o programa se acha sozinho: ele compara o fundo do quadro
+(placas, alambrado, arquibancada) com os quadros calibrados e segue a câmera quadro a quadro
+dentro do clipe. Você só clica no pé do defensor e do atacante.
+
+**No começo do jogo (aba CAMPO 3D):**
+1. **＋ novo jogo (campo novo)**.
+2. Abra um clipe com a câmera **bem aberta**. Pause num quadro que mostre uma grande área e clique
+   em **＋ grande área**. A foto desse quadro vira uma "referência".
+3. Escolha a marcação na lista (G1, G3, PK…) e clique nela no quadro. Dê zoom com a roda do mouse
+   para acertar o ponto. Marque **pelo menos 4** pontos que apareçam e, se der, vários pontos ao
+   longo da **linha de fundo**. As linhas tracejadas do modelo têm que cair em cima das linhas do
+   campo. O painel mostra o erro médio (bom: abaixo de 2 px) e a altura estimada da câmera.
+4. **Concluir**. Faça o mesmo com a **outra grande área** e com o **meio de campo**
+   (+ meio de campo: precisa da **marca do centro C**, de M1/M2 e de 4+ pontos no círculo).
+   O programa usa a referência mais perto do lance.
+5. Mudou de campo? **＋ novo jogo**. Jogos anteriores ficam na lista.
+
+**No replay:** abra o clipe. O selo "3D" mostra "mapeando câmera…" e depois "câmera mapeada".
+Pause no passe, aperte `D`, clique no pé do último defensor, aperte `A` e clique no atacante.
+`V` coloca no ar. Aparecem:
+- as linhas no gramado, de lateral a lateral;
+- a **parede** translúcida em pé (2,2 m);
+- a marca no chão sob cada jogador;
+- a **distância** entre os dois (ex: "1,38 m").
+
+As caixas **parede** e **distância** ligam e desligam cada uma. Se você mudar de quadro, as
+linhas se relocalizam sozinhas.
+
+Testado com um vídeo sintético de câmera em tripé girando e com zoom de até 2x: o pé do jogador
+caiu a 0–8 cm da posição real no campo e a distância saiu com 2 cm de erro.
+
+**Limites:**
+- Zoom muito fechado, só com gramado, pode não ter fundo para comparar. Nesse caso, marque uma
+  referência mais perto daquele enquadramento ou use o modo 2 linhas (abaixo).
+- O meio de campo sem a marca do centro é matematicamente ambíguo, por isso ela é obrigatória.
+- Precisa do Python com OpenCV (`pip install opencv-python numpy`) no PC do servidor.
+
+## Linha de impedimento (modo 2 linhas, sem calibração)
+
+No quadro pausado, o programa desenha as linhas **na perspectiva do campo**: uma azul no último
+defensor, uma vermelha no atacante e a faixa entre elas. Não precisa de IA nem das medidas do campo.
+
+1. Pause no momento do passe (quadro a quadro com `←` `→`).
+2. **📐 calibrar** (`C`): clique 2 pontos numa linha do campo **paralela à linha de fundo**
+   (linha A). Depois, 2 pontos de **outra** linha paralela (linha B). Bons pares:
+   - linha da grande área + linha de fundo;
+   - linha da grande área + linha da pequena área;
+   - linha do meio-campo + linha da grande área (lance longe da área).
+   Quanto mais longe uma linha da outra e mais compridos os trechos clicados, mais precisa fica a calibração.
+3. **+ defensor** (`D`): clique no chão, debaixo da parte do corpo do último defensor mais perto do gol.
+   **+ atacante** (`A`): o mesmo para o atacante.
+4. **LINHAS NO AR** (`V`): as linhas entram na saída com animação. Elas só aparecem com o vídeo
+   **pausado**. Se der play, elas somem, e voltam quando pausar de novo.
+5. Opcional, **fim** (`F`): clique na lateral do outro lado do campo para as linhas pararem ali,
+   em vez de irem até a borda da imagem e entrarem na arquibancada.
+
+- Todos os pontos (amarelos A/B, círculos dos jogadores, losango do fim) podem ser **arrastados**
+  para ajustar, com as linhas no ar ou não. `Backspace` desfaz o último ponto e `X` apaga tudo.
+- O zoom continua funcionando: dá para ampliar o lance com as linhas por cima.
+- Trocar de clipe apaga a calibração, porque ela vale só para aquele enquadramento.
+- A calibração considera a imagem "reta". Lente grande-angular muito curva (olho de peixe) entorta
+  as linhas do campo e pode tirar alguns centímetros de precisão nas bordas.
+
 ## De onde vêm os vídeos
 
 Da pasta de gravação do OBS (Replay Buffer + gravações), da pasta `OBS_CAM_DIR` (se tiver) e

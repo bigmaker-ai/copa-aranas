@@ -44,3 +44,8 @@ control-panel/ios/.gitkeep
 *.p12
 # exceção: o keystore de DEBUG é público (senha padrão "android") e precisa ser fixo
 !control-panel/android/app/debug.keystore
+
+# calibrações de campo (quadros de cada jogo) — o worker em server/calib/*.py fica versionado
+server/calib/c*/
+server/calib/active.txt
+server/calib/__pycache__/

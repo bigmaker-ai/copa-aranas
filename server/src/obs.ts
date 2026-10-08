@@ -1033,6 +1033,10 @@ export async function studioDirs(): Promise<string[]> {
     /* OBS fora — fica só com o que der */
   }
   if (CAM_DIR_ENV) out.add(path.resolve(CAM_DIR_ENV));
+  // pastas extras (ex: vídeos de teste / de outro jogo), separadas por ";"
+  for (const d of (process.env.STUDIO_DIRS ?? '').split(';').map((x) => x.trim()).filter(Boolean)) {
+    out.add(path.resolve(d));
+  }
   return [...out];
 }
 

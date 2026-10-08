@@ -16,6 +16,7 @@
     position: absolute; left: 0; top: 0; width: 100%; height: 100%;
     object-fit: contain; transform-origin: 0 0; will-change: transform;
   }
+  #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #dbg {
     position: absolute; left: 8px; bottom: 8px; font: 12px Consolas, monospace;
     color: #9f9; background: rgba(0,0,0,.6); padding: 4px 6px; display: none;
@@ -24,8 +25,10 @@
 </style>
 </head>
 <body>
-<div id="stage"><video id="v" playsinline preload="auto" muted></video></div>
+<div id="stage"><video id="v" playsinline preload="auto" muted></video><canvas id="lines"></canvas></div>
 <div id="dbg"></div>
+<script src="/fieldgeo.js"></script>
+<script src="/offside.js"></script>
 <script>
 (() => {
   const v = document.getElementById('v');
@@ -39,6 +42,9 @@
   let ready = false;
   let pendingSeek = null;
   const zoom = { s: 1, x: 0.5, y: 0.5 }; // zoom que está NA TELA (anda até o alvo)
+  const cv = document.getElementById('lines');
+  const ctx = cv.getContext('2d');
+  let linesOnAt = 0; // quando as linhas apareceram (animação de entrada)
 
   /* ───────── conexão ───────── */
   function connect() {
@@ -121,7 +127,19 @@
     const s = zoom.s;
     v.style.transform =
       `translate(${(0.5 - s * zoom.x) * 100}%, ${(0.5 - s * zoom.y) * 100}%) scale(${s})`;
+    drawLines(now);
     requestAnimationFrame(frame);
+  }
+
+  /* linha de impedimento: só com o vídeo pausado (é a foto do lance) */
+  function drawLines(now) {
+    const W = cv.clientWidth, Hh = cv.clientHeight;
+    if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+    const L = S && S.lines;
+    const on = !!(L && L.show && S.paused && ready && S.clip === loadedClip && Offside.hasLines(L));
+    if (!on) { if (linesOnAt) { ctx.clearRect(0, 0, W, Hh); linesOnAt = 0; } return; }
+    if (!linesOnAt) linesOnAt = now;
+    Offside.draw(ctx, { W, H: Hh, video: v, zoom, lines: L, reveal: (now - linesOnAt) / 450 });
   }
 
   connect();
