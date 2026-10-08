@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Replay Studio — Copa Aranãs</title>
+<!--
+  REPLAY STUDIO — o "EVS" da transmissão. Abre pelo REPLAY-STUDIO.bat (janela própria).
+  Lista TODOS os replays/gravações das pastas do OBS, toca, pausa, quadro a quadro,
+  câmera lenta contínua e zoom. Tudo que aparece aqui sai IGUAL e na hora na cena
+  "REPLAY MANUAL" do OBS (fonte navegador /replay-out). NO AR corta pra ela; AO VIVO volta.
+-->
+<style>
+  :root {
+    --bg: #0c1512; --panel: #14211b; --line: #23352b; --muted: #8fae9b; --text: #e8f5ec;
+    --green: #33e02a; --red: #ff3b30; --amber: #ffb020; --blue: #3aa0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+    display: grid; grid-template-rows: auto 1fr; overflow: hidden; user-select: none;
+  }
+  button {
+    font: inherit; color: var(--text); background: #22342a; border: 1px solid #2e4538;
+    border-radius: 7px; padding: 6px 10px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover { background: #2b4234; }
+  button:active { transform: translateY(1px); }
+  button.on { background: var(--blue); border-color: var(--blue); color: #001323; font-weight: 700; }
+  input[type=checkbox] { accent-color: var(--green); }
+  select, input[type=search] {
+    font: inherit; color: var(--text); background: #0f1a15; border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 7px;
+  }
+  .muted { color: var(--muted); }
+  kbd {
+    font: 11px Consolas, monospace; background: #0f1a15; border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted);
+  }
+
+  /* ───── topo ───── */
+  header {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+    background: #0a120f; border-bottom: 1px solid var(--line);
+  }
+  header .brand { font-weight: 900; letter-spacing: 2px; font-size: 13px; }
+  header .brand span { color: var(--green); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; }
+  .dot.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .spacer { flex: 1; }
+  #btnSave { background: #3a1d1d; border-color: #5a2a2a; font-weight: 700; }
+  #btnAir {
+    background: var(--red); border-color: var(--red); color: #fff; font-weight: 900;
+    letter-spacing: 1px; padding: 8px 18px; font-size: 14px;
+  }
+  #btnLive {
+    background: var(--green); border-color: var(--green); color: #052; font-weight: 900;
+    letter-spacing: 1px; padding: 8px 18px; font-size: 14px;
+  }
+  .onair-tag {
+    display: none; background: var(--red); color: #fff; font-weight: 900; letter-spacing: 2px;
+    padding: 5px 10px; border-radius: 5px; animation: pulse 1.2s infinite;
+  }
+  body.onair .onair-tag { display: inline-block; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  details.setup { position: relative; }
+  details.setup summary { list-style: none; cursor: pointer; }
+  details.setup summary::-webkit-details-marker { display: none; }
+  .gear { display: inline-block; background: #22342a; border: 1px solid #2e4538; border-radius: 7px; padding: 6px 10px; }
+  details.setup .box {
+    position: absolute; right: 0; top: 36px; z-index: 20; width: 380px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.5); line-height: 1.5;
+  }
+  .box code { font: 12px Consolas, monospace; color: var(--green); word-break: break-all; }
+  #setupNotes { margin-top: 6px; font-size: 12px; white-space: pre-line; }
+
+  /* ───── corpo ───── */
+  main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+  aside {
+    border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
+    background: #0e1814;
+  }
+  .filters { display: flex; gap: 4px; padding: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .filters button { padding: 4px 8px; font-size: 12px; }
+  .filters input { width: 100%; margin-top: 4px; }
+  #list { overflow-y: auto; flex: 1; padding: 6px; }
+  .clip {
+    display: grid; grid-template-columns: 112px 1fr; gap: 8px; padding: 6px; border-radius: 8px;
+    cursor: pointer; border: 1px solid transparent; margin-bottom: 4px;
+  }
+  .clip:hover { background: #16251e; }
+  .clip.sel { border-color: var(--blue); background: #12243a; }
+  .clip .th {
+    width: 112px; height: 63px; border-radius: 5px; background: #000 center/cover no-repeat;
+    position: relative;
+  }
+  .clip .dur {
+    position: absolute; right: 3px; bottom: 3px; background: rgba(0,0,0,.75);
+    font: 11px Consolas, monospace; padding: 0 4px; border-radius: 3px;
+  }
+  .clip .nm { font-weight: 700; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clip .meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .badge { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; margin-right: 4px; }
+  .b-buffer { background: #12324d; color: #8cc8ff; }
+  .b-cam { background: #3d2d0d; color: #ffcb6b; }
+  .b-file { background: #26302b; color: #aab; }
+  .b-rec { background: var(--red); color: #fff; }
+  #empty { padding: 20px; color: var(--muted); line-height: 1.6; }
+
+  section.work { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 12px; gap: 8px; }
+  .stageWrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #stage {
+    position: relative; aspect-ratio: 16 / 9; max-width: 100%; max-height: 100%; width: 100%;
+    background: #000; overflow: hidden; border-radius: 6px; outline: 3px solid #1c2b23;
+    cursor: crosshair;
+  }
+  body.onair #stage { outline-color: var(--red); }
+  #stage.panning { cursor: grabbing; }
+  #stage video {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    object-fit: contain; transform-origin: 0 0; pointer-events: none;
+  }
+  .hud {
+    position: absolute; left: 10px; top: 8px; display: flex; gap: 6px; pointer-events: none;
+    font: 700 13px Consolas, monospace;
+  }
+  .hud span { background: rgba(0,0,0,.65); padding: 3px 7px; border-radius: 4px; }
+  #hudSpeed.slow { color: var(--amber); }
+  #hudPause { color: var(--amber); display: none; }
+  #mini {
+    position: absolute; right: 10px; bottom: 10px; width: 192px; height: 108px;
+    border: 1px solid rgba(255,255,255,.5); background: #000; display: none; cursor: pointer;
+  }
+  #hint {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); text-align: center; line-height: 1.8; pointer-events: none;
+  }
+
+  /* timeline */
+  #tl { position: relative; height: 34px; background: #0f1a15; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  #tlFill { position: absolute; left: 0; top: 0; bottom: 0; background: #1d3a2a; border-radius: 6px 0 0 6px; }
+  #tlLoop { position: absolute; top: 0; bottom: 0; background: rgba(58,160,255,.18); border-left: 2px solid var(--blue); border-right: 2px solid var(--blue); display: none; }
+  #tlHead { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 6px #fff; }
+  #tlHover { position: absolute; top: -22px; transform: translateX(-50%); font: 11px Consolas, monospace; background: #000; padding: 1px 4px; border-radius: 3px; display: none; }
+  #tl:hover #tlHover { display: block; }
+
+  .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .grp { display: flex; align-items: center; gap: 4px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--line); }
+  .grp:last-child { border-right: 0; }
+  .grp .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-right: 2px; }
+  #btnPlay { width: 46px; font-size: 15px; font-weight: 900; }
+  #tc { font: 700 15px Consolas, monospace; min-width: 170px; text-align: center; }
+  #speedRange { width: 110px; accent-color: var(--amber); }
+  #zoomVal { font: 700 13px Consolas, monospace; min-width: 44px; text-align: center; }
+  .keys { font-size: 11px; color: var(--muted); line-height: 1.9; }
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #000;
+    border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; display: none; z-index: 50;
+  }
+  #toast.err { border-color: var(--red); color: #ffb3ad; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">REPLAY <span>STUDIO</span></div>
+  <span class="muted"><span id="obsDot" class="dot"></span> OBS</span>
+  <span class="onair-tag">● NO AR</span>
+  <div class="spacer"></div>
+  <button id="btnSave" title="Salva os últimos segundos do Replay Buffer do OBS">⏺ GRAVAR REPLAY</button>
+  <label class="muted" title="Liga o selo REPLAY e o wipe do overlay ao entrar/sair"><input type="checkbox" id="chkSelo" checked> selo + wipe</label>
+  <button id="btnAir" title="Corta o programa do OBS pra este replay (Enter)">▶ NO AR</button>
+  <button id="btnLive" title="Volta pra cena ao vivo (Esc)">AO VIVO</button>
+  <details class="setup">
+    <summary><span class="gear" title="Configurar a saída no OBS">⚙</span></summary>
+    <div class="box">
+      <b>Saída no OBS</b><br>
+      Cena <code id="sceneName">REPLAY MANUAL</code> com uma fonte navegador apontando para
+      <code id="outUrl">…</code><br>
+      <button id="btnSetup" style="margin-top:8px">Montar / atualizar cena no OBS</button>
+      <div id="setupNotes" class="muted"></div>
+      <hr style="border-color:#23352b">
+      <span class="muted">Coloque o overlay (selo REPLAY/placar) por cima nessa cena se quiser.
+      Abrir em outro PC da rede: <code id="studioUrl">…</code></span>
+    </div>
+  </details>
+</header>
+
+<main>
+  <aside>
+    <div class="filters">
+      <button data-f="all" class="on">Todos</button>
+      <button data-f="buffer">Replays</button>
+      <button data-f="cam">Câmeras</button>
+      <button data-f="file">Outros</button>
+      <input type="search" id="search" placeholder="buscar…">
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <section class="work">
+    <div class="stageWrap">
+      <div id="stage">
+        <video id="v" playsinline preload="auto" muted></video>
+        <div id="hint"><div>Escolha um replay na lista à esquerda<br><span style="font-size:12px">roda do mouse = zoom · arrastar = mover · duplo clique = sem zoom</span></div></div>
+        <div class="hud"><span id="hudSpeed">1.00x</span><span id="hudZoom">1.0x</span><span id="hudPause">❚❚ PAUSA</span></div>
+        <canvas id="mini" width="192" height="108" title="clique pra mover o zoom"></canvas>
+      </div>
+    </div>
+
+    <div id="tl"><div id="tlFill"></div><div id="tlLoop"></div><div id="tlHead"></div><div id="tlHover"></div></div>
+
+    <div class="bar">
+      <div class="grp">
+        <button id="bStart" title="Início (Home)">⏮</button>
+        <button id="bBack1" title="-1 s (Shift+←)">−1s</button>
+        <button id="bFrameB" title="Quadro anterior (←)">◀|</button>
+        <button id="btnPlay" title="Tocar / pausar (Espaço)">▶</button>
+        <button id="bFrameF" title="Próximo quadro (→)">|▶</button>
+        <button id="bFwd1" title="+1 s (Shift+→)">+1s</button>
+        <button id="bEnd" title="Fim (End)">⏭</button>
+      </div>
+      <div id="tc">00:00.00 / 00:00.00</div>
+    </div>
+
+    <div class="bar">
+      <div class="grp" id="speeds">
+        <span class="lbl">Velocidade</span>
+        <button data-r="0.1">0.1</button><button data-r="0.25">¼</button><button data-r="0.33">⅓</button>
+        <button data-r="0.5">½</button><button data-r="0.75">¾</button><button data-r="1">1x</button>
+        <button data-r="1.5">1.5</button><button data-r="2">2x</button>
+        <input type="range" id="speedRange" min="0.1" max="2" step="0.05" value="1">
+      </div>
+      <div class="grp">
+        <span class="lbl">Zoom</span>
+        <button id="zOut" title="Menos zoom (-)">−</button>
+        <span id="zoomVal">1.0x</span>
+        <button id="zIn" title="Mais zoom (+)">+</button>
+        <button data-z="1.5">1.5</button><button data-z="2">2x</button><button data-z="3">3x</button>
+        <button id="zReset" title="Sem zoom (0 / duplo clique)">sem zoom</button>
+        <label class="muted"><input type="checkbox" id="chkSmooth" checked> suave</label>
+      </div>
+      <div class="grp">
+        <span class="lbl">Trecho</span>
+        <button id="bIn" title="Marcar entrada (I)">IN</button>
+        <button id="bOut" title="Marcar saída (O)">OUT</button>
+        <label class="muted"><input type="checkbox" id="chkLoop"> repetir</label>
+        <button id="bClr" title="Limpar marcas">×</button>
+      </div>
+      <div class="grp">
+        <span class="lbl">Som no ar</span>
+        <select id="selAudio">
+          <option value="normal">só em 1x</option>
+          <option value="on">sempre</option>
+          <option value="off">mudo</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="keys">
+      <kbd>Espaço</kbd> tocar/pausar · <kbd>←</kbd><kbd>→</kbd> quadro · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> 1 s ·
+      <kbd>J</kbd>/<kbd>L</kbd> mais lento/rápido · <kbd>K</kbd> pausa · <kbd>1</kbd>–<kbd>8</kbd> velocidades ·
+      <kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zoom · <kbd>I</kbd>/<kbd>O</kbd> trecho · <kbd>R</kbd> repetir ·
+      <kbd>↑</kbd><kbd>↓</kbd> outro clipe · <kbd>Enter</kbd> NO AR · <kbd>Esc</kbd> AO VIVO
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const v = $('v');
+  const stage = $('stage');
+  const SPEEDS = [0.1, 0.25, 0.33, 0.5, 0.75, 1, 1.5, 2];
+  const ZMAX = 6;
+
+  /* ─────────────── estado ─────────────── */
+  let clips = [];
+  let filter = 'all';
+  let clipId = null;
+  let rate = 1;
+  const zoomT = { s: 1, x: 0.5, y: 0.5 };  // alvo (o que vai pro OBS)
+  const zoomV = { s: 1, x: 0.5, y: 0.5 };  // o que está na tela (anda suave, igual à saída)
+  let markIn = null, markOut = null;
+  let onAir = false;
+  let armed = false;        // só manda estado depois que o operador escolheu algo (não apaga o ar ao abrir)
+  let fps = 30;
+  let scrubbing = false;
+  let pendingSeek = null;
+  const meta = new Map();   // id -> { thumb, dur }
+
+  function toast(msg, err) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = err ? 'err' : '';
+    t.style.display = 'block';
+    clearTimeout(toast.h);
+    toast.h = setTimeout(() => (t.style.display = 'none'), 2600);
+  }
+  const fmt = (s) => {
+    if (!isFinite(s)) s = 0;
+    const m = Math.floor(s / 60), r = s - m * 60;
+    return `${String(m).padStart(2, '0')}:${r.toFixed(2).padStart(5, '0')}`;
+  };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  /* ─────────────── espelho → OBS ─────────────── */
+  let ws = null;
+  let gotInitial = false;
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'studio:sub' }));
+      if (armed) send();
+    };
+    ws.onmessage = (ev) => {
+      let m;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      // ao abrir, retoma de onde o Studio estava (a saída do OBS está nesse quadro)
+      if (m.type === 'studio' && m.s && !gotInitial) {
+        gotInitial = true;
+        if (!armed && m.s.clip) restore(m.s);
+      }
+    };
+    ws.onclose = () => setTimeout(connect, 1000);
+    ws.onerror = () => ws.close();
+  }
+  function state() {
+    return {
+      clip: clipId,
+      t: pendingSeek ?? v.currentTime ?? 0,
+      paused: v.paused || scrubbing,
+      rate,
+      zoom: { ...zoomT },
+      smooth: $('chkSmooth').checked,
+      audio: $('selAudio').value,
+    };
+  }
+  function send() {
+    if (!armed || !ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ type: 'studio', s: state() }));
+  }
+  function restore(s) {
+    rate = s.rate || 1;
+    Object.assign(zoomT, s.zoom); Object.assign(zoomV, s.zoom);
+    $('chkSmooth').checked = s.smooth !== false;
+    $('selAudio').value = s.audio || 'normal';
+    loadClip(s.clip, { t: s.t, play: !s.paused, silent: true });
+    armed = true;
+  }
+
+  /* ─────────────── carregar clipe ─────────────── */
+  function loadClip(id, opt = {}) {
+    if (!id) return;
+    clipId = id;
+    armed = true;
+    markIn = markOut = null;
+    $('chkLoop').checked = false;
+    $('hint').style.display = 'none';
+    v.src = `/studio-media/${id}`;
+    v.playbackRate = rate;
+    v.addEventListener('loadedmetadata', () => {
+      v.playbackRate = rate;
+      v.currentTime = opt.t || 0;
+      if (opt.play) v.play().catch(() => {});
+      send();
+    }, { once: true });
+    v.addEventListener('error', () => toast('não consegui abrir esse vídeo (formato?) — veja o ⚙', true), { once: true });
+    if (!opt.silent) {
+      // clipe novo entra sem zoom
+      Object.assign(zoomT, { s: 1, x: 0.5, y: 0.5 });
+    }
+    renderList();
+    if (!opt.silent) send(); // troca o clipe na saída já (a posição chega no loadedmetadata)
+  }
+
+  /* ─────────────── lista de clipes ─────────────── */
+  let lastSig = '';
+  async function refreshClips() {
+    try {
+      const r = await fetch('/api/studio/clips').then((x) => x.json());
+      const sig = JSON.stringify(r.clips);
+      if (r.ok && sig !== lastSig) { lastSig = sig; clips = r.clips; renderList(); }
+    } catch { /* servidor caiu — tenta de novo no próximo ciclo */ }
+  }
+  function visibleClips() {
+    const q = $('search').value.trim().toLowerCase();
+    return clips.filter((c) => (filter === 'all' || c.kind === filter) &&
+      (!q || c.label.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)));
+  }
+  const BADGE = { buffer: 'REPLAY', cam: 'CÂMERA', file: 'ARQUIVO' };
+  function renderList() {
+    const list = $('list');
+    const vis = visibleClips();
+    if (!vis.length) {
+      list.innerHTML = `<div id="empty">Nenhum vídeo ainda.<br>Aperte <b>⏺ GRAVAR REPLAY</b> (precisa do Replay Buffer ligado no OBS)
+        ou grave uma câmera.<br><br>A lista mostra todos os vídeos da pasta de gravação do OBS.</div>`;
+      return;
+    }
+    const scroll = list.scrollTop;
+    list.innerHTML = '';
+    for (const c of vis) {
+      const m = meta.get(c.id) || {};
+      const d = document.createElement('div');
+      d.className = 'clip' + (c.id === clipId ? ' sel' : '');
+      d.dataset.id = c.id;
+      const when = new Date(c.createdAt).toLocaleTimeString('pt-BR');
+      const mb = (c.size / 1048576).toFixed(c.size > 1e8 ? 0 : 1);
+      const thumb = c.thumb || m.thumb;
+      d.innerHTML = `
+        <div class="th" style="${thumb ? `background-image:url('${thumb}')` : ''}">
+          ${m.dur ? `<span class="dur">${fmt(m.dur).replace(/\.\d+$/, '')}</span>` : ''}
+        </div>
+        <div style="min-width:0">
+          <div class="nm" title="${c.name}">${escapeHtml(c.label)}</div>
+          <div class="meta"><span class="badge b-${c.kind}">${BADGE[c.kind]}</span>${c.growing ? '<span class="badge b-rec">GRAVANDO</span>' : ''}</div>
+          <div class="meta">${when} · ${mb} MB</div>
+        </div>`;
+      d.onclick = () => {
+        if (c.id === clipId) return;
+        if (onAir) { toast('no ar: clique DUAS vezes pra trocar o clipe'); return; }
+        loadClip(c.id);
+      };
+      d.ondblclick = () => { if (c.id !== clipId) loadClip(c.id); };
+      list.appendChild(d);
+      if (!m.done && !c.growing) io.observe(d);
+    }
+    list.scrollTop = scroll;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  document.querySelectorAll('.filters button').forEach((b) => (b.onclick = () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('.filters button').forEach((x) => x.classList.toggle('on', x === b));
+    renderList();
+  }));
+  $('search').oninput = renderList;
+
+  /* miniatura + duração de quem aparece na lista (um vídeo escondido, um por vez) */
+  const thumbQ = [];
+  const io = new IntersectionObserver((ents) => {
+    for (const e of ents) if (e.isIntersecting) {
+      io.unobserve(e.target);
+      const id = e.target.dataset.id;
+      if (!thumbQ.includes(id) && !meta.get(id)?.done) thumbQ.push(id);
+    }
+    pumpThumbs();
+  }, { root: $('list') });
+  const tv = document.createElement('video');
+  tv.muted = true; tv.preload = 'auto';
+  const tc = document.createElement('canvas');
+  tc.width = 224; tc.height = 126;
+  let thumbBusy = false;
+  function waitEv(el, ev, ms) {
+    return new Promise((ok, no) => {
+      const t = setTimeout(() => no(new Error('timeout')), ms);
+      el.addEventListener(ev, () => { clearTimeout(t); ok(); }, { once: true });
+      el.addEventListener('error', () => { clearTimeout(t); no(new Error('erro')); }, { once: true });
+    });
+  }
+  async function pumpThumbs() {
+    if (thumbBusy) return;
+    thumbBusy = true;
+    while (thumbQ.length) {
+      const id = thumbQ.shift();
+      const m = { done: true };
+      try {
+        tv.src = `/studio-media/${id}`;
+        await waitEv(tv, 'loadedmetadata', 6000);
+        if (isFinite(tv.duration)) m.dur = tv.duration;
+        tv.currentTime = Math.min(1.5, (tv.duration || 3) * 0.3);
+        await waitEv(tv, 'seeked', 5000);
+        tc.getContext('2d').drawImage(tv, 0, 0, tc.width, tc.height);
+        m.thumb = tc.toDataURL('image/jpeg', 0.7);
+      } catch { /* sem miniatura — segue */ }
+      meta.set(id, m);
+      const el = $('list').querySelector(`.clip[data-id="${id}"] .th`);
+      if (el) {
+        const c = clips.find((x) => x.id === id);
+        if (!c?.thumb && m.thumb) el.style.backgroundImage = `url('${m.thumb}')`;
+        if (m.dur) el.innerHTML = `<span class="dur">${fmt(m.dur).replace(/\.\d+$/, '')}</span>`;
+      }
+    }
+    tv.removeAttribute('src'); tv.load();
+    thumbBusy = false;
+  }
+
+  /* ─────────────── transporte ─────────────── */
+  function seekTo(t) {
+    if (!clipId || !isFinite(v.duration)) return;
+    t = clamp(t, 0, v.duration);
+    if (v.seeking) pendingSeek = t;
+    else v.currentTime = t;
+    send();
+  }
+  v.addEventListener('seeked', () => {
+    if (pendingSeek != null) { const t = pendingSeek; pendingSeek = null; v.currentTime = t; }
+    send();
+  });
+  function togglePlay() {
+    if (!clipId) return;
+    if (v.paused) {
+      if (v.ended || v.currentTime >= v.duration - 0.05) v.currentTime = markIn ?? 0;
+      v.play().catch(() => {});
+    } else v.pause();
+  }
+  function step(frames) {
+    if (!clipId) return;
+    v.pause();
+    seekTo((pendingSeek ?? v.currentTime) + frames / fps);
+  }
+  function setRate(r) {
+    rate = clamp(Math.round(r * 100) / 100, 0.1, 2);
+    v.playbackRate = rate;
+    send();
+    paintRate();
+  }
+  function paintRate() {
+    $('speedRange').value = rate;
+    $('hudSpeed').textContent = rate.toFixed(2) + 'x';
+    $('hudSpeed').classList.toggle('slow', rate < 1);
+    document.querySelectorAll('#speeds button').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.r - rate) < 0.005));
+  }
+  ['play', 'pause', 'ratechange'].forEach((e) => v.addEventListener(e, () => { send(); paintPlay(); }));
+  v.addEventListener('ended', () => { send(); paintPlay(); });
+  function paintPlay() {
+    $('btnPlay').textContent = v.paused ? '▶' : '❚❚';
+    $('hudPause').style.display = clipId && v.paused ? 'inline' : 'none';
+  }
+  // re-ancora a saída de tempos em tempos enquanto toca (corrige qualquer escorregada)
+  setInterval(() => { if (!v.paused) send(); }, 250);
+
+  // fps real do vídeo (pro quadro a quadro)
+  if ('requestVideoFrameCallback' in v) {
+    let lastMT = null;
+    const deltas = [];
+    const cb = (_n, md) => {
+      if (lastMT != null && !v.paused) {
+        const d = (md.mediaTime - lastMT) / (v.playbackRate || 1);
+        if (d > 0.008 && d < 0.1) {
+          deltas.push(d); if (deltas.length > 30) deltas.shift();
+          const sorted = [...deltas].sort((a, b) => a - b);
+          const med = sorted[sorted.length >> 1];
+          fps = med < 0.022 ? 60 : med < 0.036 ? 30 : 25;
+        }
+      }
+      lastMT = md.mediaTime;
+      v.requestVideoFrameCallback(cb);
+    };
+    v.requestVideoFrameCallback(cb);
+  }
+
+  $('btnPlay').onclick = togglePlay;
+  $('bStart').onclick = () => seekTo(markIn ?? 0);
+  $('bEnd').onclick = () => seekTo(markOut ?? v.duration);
+  $('bBack1').onclick = () => seekTo(v.currentTime - 1);
+  $('bFwd1').onclick = () => seekTo(v.currentTime + 1);
+  $('bFrameB').onclick = () => step(-1);
+  $('bFrameF').onclick = () => step(1);
+  document.querySelectorAll('#speeds button').forEach((b) => (b.onclick = () => setRate(+b.dataset.r)));
+  $('speedRange').oninput = (e) => setRate(+e.target.value);
+  $('chkSmooth').onchange = send;
+  $('selAudio').onchange = send;
+
+  /* trecho IN/OUT + repetir */
+  $('bIn').onclick = () => { markIn = v.currentTime; if (markOut != null && markOut <= markIn) markOut = null; };
+  $('bOut').onclick = () => { markOut = v.currentTime; if (markIn != null && markIn >= markOut) markIn = null; };
+  $('bClr').onclick = () => { markIn = markOut = null; $('chkLoop').checked = false; };
+
+  /* ─────────────── timeline ─────────────── */
+  const tl = $('tl');
+  let wasPlaying = false;
+  const tlTime = (e) => {
+    const r = tl.getBoundingClientRect();
+    return clamp((e.clientX - r.left) / r.width, 0, 1) * (v.duration || 0);
+  };
+  tl.addEventListener('pointerdown', (e) => {
+    if (!clipId) return;
+    tl.setPointerCapture(e.pointerId);
+    scrubbing = true;
+    wasPlaying = !v.paused;
+    v.pause();
+    seekTo(tlTime(e));
+  });
+  tl.addEventListener('pointermove', (e) => {
+    const r = tl.getBoundingClientRect();
+    $('tlHover').style.left = `${e.clientX - r.left}px`;
+    $('tlHover').textContent = fmt(tlTime(e));
+    if (scrubbing) seekTo(tlTime(e));
+  });
+  const endScrub = () => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    if (wasPlaying) v.play().catch(() => {});
+    send();
+  };
+  tl.addEventListener('pointerup', endScrub);
+  tl.addEventListener('pointercancel', endScrub);
+
+  /* ─────────────── zoom ─────────────── */
+  function clampZoom(z) {
+    z.s = clamp(z.s, 1, ZMAX);
+    const h = 0.5 / z.s;
+    z.x = clamp(z.x, h, 1 - h);
+    z.y = clamp(z.y, h, 1 - h);
+  }
+  /** zoom mantendo o ponto (u,v) da tela parado */
+  function zoomAt(ns, u = 0.5, w = 0.5) {
+    const px = (u - 0.5) / zoomT.s + zoomT.x;
+    const py = (w - 0.5) / zoomT.s + zoomT.y;
+    zoomT.s = clamp(ns, 1, ZMAX);
+    zoomT.x = px - (u - 0.5) / zoomT.s;
+    zoomT.y = py - (w - 0.5) / zoomT.s;
+    clampZoom(zoomT);
+    send();
+  }
+  const stageUV = (e) => {
+    const r = stage.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+  stage.addEventListener('wheel', (e) => {
+    if (!clipId) return;
+    e.preventDefault();
+    const [u, w] = stageUV(e);
+    zoomAt(zoomT.s * Math.exp(-e.deltaY * 0.0015), u, w);
+  }, { passive: false });
+  let pan = null;
+  stage.addEventListener('pointerdown', (e) => {
+    if (!clipId || e.target === $('mini')) return;
+    stage.setPointerCapture(e.pointerId);
+    pan = { x: e.clientX, y: e.clientY };
+    stage.classList.add('panning');
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!pan) return;
+    const r = stage.getBoundingClientRect();
+    zoomT.x -= (e.clientX - pan.x) / r.width / zoomT.s;
+    zoomT.y -= (e.clientY - pan.y) / r.height / zoomT.s;
+    pan = { x: e.clientX, y: e.clientY };
+    clampZoom(zoomT);
+    send();
+  });
+  const endPan = () => { pan = null; stage.classList.remove('panning'); };
+  stage.addEventListener('pointerup', endPan);
+  stage.addEventListener('pointercancel', endPan);
+  stage.addEventListener('dblclick', (e) => { if (e.target !== $('mini')) resetZoom(); });
+  function resetZoom() { Object.assign(zoomT, { s: 1, x: 0.5, y: 0.5 }); send(); }
+  $('zIn').onclick = () => zoomAt(zoomT.s * 1.25);
+  $('zOut').onclick = () => zoomAt(zoomT.s / 1.25);
+  $('zReset').onclick = resetZoom;
+  document.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => zoomAt(+b.dataset.z)));
+  $('mini').addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const r = e.target.getBoundingClientRect();
+    zoomT.x = (e.clientX - r.left) / r.width;
+    zoomT.y = (e.clientY - r.top) / r.height;
+    clampZoom(zoomT);
+    send();
+  });
+
+  /* ─────────────── laço de desenho ─────────────── */
+  const mini = $('mini').getContext('2d');
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    // mesma suavização da saída → o que se vê aqui é o que está no OBS
+    const k = $('chkSmooth').checked ? 1 - Math.exp(-dt * 9) : 1;
+    zoomV.s += (zoomT.s - zoomV.s) * k;
+    zoomV.x += (zoomT.x - zoomV.x) * k;
+    zoomV.y += (zoomT.y - zoomV.y) * k;
+    const s = zoomV.s;
+    v.style.transform = `translate(${(0.5 - s * zoomV.x) * 100}%, ${(0.5 - s * zoomV.y) * 100}%) scale(${s})`;
+    $('hudZoom').textContent = zoomT.s.toFixed(1) + 'x';
+    $('zoomVal').textContent = zoomT.s.toFixed(1) + 'x';
+
+    // mini-mapa: quadro inteiro + retângulo do que está na tela
+    const showMini = clipId && zoomV.s > 1.02;
+    $('mini').style.display = showMini ? 'block' : 'none';
+    if (showMini && v.readyState >= 2) {
+      mini.drawImage(v, 0, 0, 192, 108);
+      const w = 192 / s, h = 108 / s;
+      mini.strokeStyle = '#ffb020'; mini.lineWidth = 2;
+      mini.strokeRect(zoomV.x * 192 - w / 2, zoomV.y * 108 - h / 2, w, h);
+    }
+
+    // timeline + tempo
+    const dur = v.duration || 0;
+    const cur = pendingSeek ?? v.currentTime ?? 0;
+    const pct = dur ? (cur / dur) * 100 : 0;
+    $('tlFill').style.width = pct + '%';
+    $('tlHead').style.left = pct + '%';
+    const lp = $('tlLoop');
+    if (dur && (markIn != null || markOut != null)) {
+      const a = (markIn ?? 0) / dur * 100, b = (markOut ?? dur) / dur * 100;
+      lp.style.display = 'block'; lp.style.left = a + '%'; lp.style.width = (b - a) + '%';
+    } else lp.style.display = 'none';
+    $('tc').textContent = `${fmt(cur)} / ${fmt(dur)}`;
+
+    // repetir o trecho IN→OUT
+    if (!v.paused && !scrubbing && dur) {
+      const out = markOut ?? dur;
+      if ($('chkLoop').checked && cur >= out - 0.03) seekTo(markIn ?? 0);
+      else if (markOut != null && !$('chkLoop').checked && cur >= markOut) v.pause();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ─────────────── OBS: gravar, no ar, ao vivo ─────────────── */
+  async function post(url, body) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+      return await r.json();
+    } catch (e) { return { ok: false, error: 'servidor fora do ar' }; }
+  }
+  $('btnSave').onclick = async () => {
+    $('btnSave').disabled = true;
+    const r = await post('/api/replay/save');
+    $('btnSave').disabled = false;
+    if (!r.ok) return toast(r.error || 'falhou', true);
+    await refreshClips();
+    toast('replay gravado');
+    // fora do ar já abre o lance novo; no ar só aparece na lista (não troca o que está saindo)
+    if (!onAir && clips[0]) loadClip(clips[0].id);
+  };
+  async function goAir() {
+    if (!clipId) return toast('escolha um clipe primeiro', true);
+    send();
+    const r = await post('/api/studio/air', { selo: $('chkSelo').checked });
+    if (!r.ok) return toast(r.error || 'falhou', true);
+    setOnAir(true);
+  }
+  async function goLive() {
+    const r = await post('/api/replay/live');
+    if (!r.ok) return toast(r.error || 'falhou', true);
+    setOnAir(false);
+    v.pause();
+  }
+  $('btnAir').onclick = goAir;
+  $('btnLive').onclick = goLive;
+  function setOnAir(b) { onAir = b; document.body.classList.toggle('onair', b); }
+  async function pollInfo() {
+    try {
+      const r = await fetch('/api/studio/info').then((x) => x.json());
+      $('obsDot').classList.toggle('on', !!r.connected);
+      setOnAir(!!r.onAir);
+      $('sceneName').textContent = r.scene;
+      $('outUrl').textContent = r.outUrl;
+      $('studioUrl').textContent = r.studioUrl;
+    } catch { $('obsDot').classList.remove('on'); }
+  }
+  $('btnSetup').onclick = async () => {
+    $('setupNotes').textContent = 'montando…';
+    const r = await post('/api/studio/setup');
+    $('setupNotes').textContent = r.ok ? '✔ ' + ((r.notes || []).join('\n') || 'já estava pronto') :'✖ ' + (r.error || 'falhou');
+  };
+
+  /* ─────────────── teclado ─────────────── */
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches('input[type=search], select')) return;
+    const k = e.key;
+    const sel = () => {
+      const vis = visibleClips();
+      const i = vis.findIndex((c) => c.id === clipId);
+      return { vis, i };
+    };
+    switch (true) {
+      case k === ' ': togglePlay(); break;
+      case k === 'k' || k === 'K': v.pause(); break;
+      case k === 'ArrowLeft': e.shiftKey ? seekTo(v.currentTime - 1) : step(-1); break;
+      case k === 'ArrowRight': e.shiftKey ? seekTo(v.currentTime + 1) : step(1); break;
+      case k === 'Home': seekTo(markIn ?? 0); break;
+      case k === 'End': seekTo(markOut ?? v.duration); break;
+      case k === 'j' || k === 'J': setRate(SPEEDS.slice().reverse().find((x) => x < rate - 0.001) ?? SPEEDS[0]); break;
+      case k === 'l' || k === 'L': setRate(SPEEDS.find((x) => x > rate + 0.001) ?? SPEEDS[SPEEDS.length - 1]); break;
+      case /^[1-8]$/.test(k): setRate(SPEEDS[+k - 1]); break;
+      case k === '+' || k === '=': zoomAt(zoomT.s * 1.25); break;
+      case k === '-' || k === '_': zoomAt(zoomT.s / 1.25); break;
+      case k === '0': resetZoom(); break;
+      case k === 'i' || k === 'I': $('bIn').click(); break;
+      case k === 'o' || k === 'O': $('bOut').click(); break;
+      case k === 'r' || k === 'R': $('chkLoop').checked = !$('chkLoop').checked; break;
+      case k === 'ArrowUp' || k === 'ArrowDown': {
+        const { vis, i } = sel();
+        const n = vis[clamp(i + (k === 'ArrowUp' ? -1 : 1), 0, vis.length - 1)];
+        if (n && n.id !== clipId) {
+          if (onAir) toast('no ar: troque de clipe com duplo clique na lista');
+          else loadClip(n.id);
+        }
+        break;
+      }
+      case k === 'Enter': goAir(); break;
+      case k === 'Escape': goLive(); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  // botão clicado não fica com o foco (senão Espaço/Enter apertam ele de novo)
+  document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) b.blur(); });
+
+  paintRate();
+  paintPlay();
+  connect();
+  refreshClips();
+  pollInfo();
+  setInterval(refreshClips, 4000);
+  setInterval(pollInfo, 1500);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -67,6 +67,28 @@ export interface ImportSummary {
   away?: { name: string; players: number };
 }
 
+/* ─────────────── REPLAY STUDIO (espelho em tempo real) ─────────────── */
+
+/**
+ * O que o Replay Studio (/replay-studio) está mostrando AGORA. A página de saída
+ * (/replay-out, fonte navegador no OBS) copia isto quadro a quadro.
+ * `t` = posição (s) no momento do envio; tocando, a saída anda `rate` por segundo a partir dali.
+ */
+export interface StudioState {
+  /** id do clipe (rota /studio-media/:id) ou null = tela preta */
+  clip: string | null;
+  t: number;
+  paused: boolean;
+  /** 1 = normal, 0.5 = câmera lenta ½x… (0.1–2) */
+  rate: number;
+  /** zoom: s = escala (1 = sem zoom), x/y = centro da janela visível (0–1) */
+  zoom: { s: number; x: number; y: number };
+  /** zoom anda suave (true) ou corta seco */
+  smooth: boolean;
+  /** som na saída: 'off' mudo · 'normal' só em velocidade 1x · 'on' sempre */
+  audio: 'off' | 'normal' | 'on';
+}
+
 /* ─────────────────── CLIENTE -> SERVIDOR ─────────────────── */
 
 export type InboundMessage =
@@ -76,7 +98,9 @@ export type InboundMessage =
   | { type: 'score'; team: Side; delta?: number; value?: number } // atalho p/ placar
   | { type: 'clock'; op: ClockAction }
   | { type: 'cue'; cue: Cue }
-  | { type: 'sheets:import'; parts?: ImportPart[] };
+  | { type: 'sheets:import'; parts?: ImportPart[] }
+  | { type: 'studio:sub' } // quero receber o estado do Replay Studio (saída / outro Studio)
+  | { type: 'studio'; s: StudioState }; // o Studio mudou algo -> repassa pra quem assinou
 
 /* ─────────────────── SERVIDOR -> CLIENTE ─────────────────── */
 
@@ -85,6 +109,7 @@ export type OutboundMessage =
   | { type: 'cue'; cue: Cue; id: string; ts: number } // ts = Date.now() do servidor
   | { type: 'sheets:result'; ok: boolean; error?: string; summary?: ImportSummary }
   | { type: 'clients'; overlay: number; control: number }
+  | { type: 'studio'; s: StudioState }
   | { type: 'error'; message: string };
 
 /* ─────────────────────── helpers de tipo ─────────────────────── */

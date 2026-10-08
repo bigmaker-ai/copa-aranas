@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>Replay Manual — saída</title>
+<!--
+  SAÍDA DO REPLAY STUDIO — vai numa FONTE NAVEGADOR do OBS (cena "REPLAY MANUAL").
+  Não tem botão nenhum: só copia, em tempo real, o que o operador faz no /replay-studio
+  (clipe, posição, pausa, velocidade, zoom). O botão "Montar cena no OBS" do Studio cria
+  a fonte já certa (tamanho do canvas, fps do OBS, áudio no mixer).
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  video {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    object-fit: contain; transform-origin: 0 0; will-change: transform;
+  }
+  #dbg {
+    position: absolute; left: 8px; bottom: 8px; font: 12px Consolas, monospace;
+    color: #9f9; background: rgba(0,0,0,.6); padding: 4px 6px; display: none;
+  }
+  body.debug #dbg { display: block; }
+</style>
+</head>
+<body>
+<div id="stage"><video id="v" playsinline preload="auto" muted></video></div>
+<div id="dbg"></div>
+<script>
+(() => {
+  const v = document.getElementById('v');
+  const dbg = document.getElementById('dbg');
+  if (/[?&]debug/.test(location.search)) document.body.classList.add('debug');
+
+  /** último estado recebido do Studio + quando chegou */
+  let S = null;
+  let gotAt = 0;
+  let loadedClip = null;
+  let ready = false;
+  let pendingSeek = null;
+  const zoom = { s: 1, x: 0.5, y: 0.5 }; // zoom que está NA TELA (anda até o alvo)
+
+  /* ───────── conexão ───────── */
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'studio:sub' }));
+    ws.onmessage = (ev) => {
+      let m;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type !== 'studio' || !m.s) return;
+      S = m.s;
+      gotAt = performance.now();
+      if (!S.smooth) Object.assign(zoom, S.zoom); // zoom seco: corta na hora
+      if (S.clip !== loadedClip) loadClip(S.clip);
+    };
+    ws.onclose = () => setTimeout(connect, 1000);
+    ws.onerror = () => ws.close();
+  }
+
+  function loadClip(id) {
+    loadedClip = id;
+    ready = false;
+    pendingSeek = null;
+    if (!id) { v.removeAttribute('src'); v.load(); return; }
+    v.src = `/studio-media/${id}`;
+    v.load();
+  }
+  v.addEventListener('loadedmetadata', () => { ready = true; });
+
+  /* ───────── seek sem engasgar: um por vez, o último pedido vence ───────── */
+  function seek(t) {
+    if (v.seeking) { pendingSeek = t; return; }
+    v.currentTime = t;
+  }
+  v.addEventListener('seeked', () => {
+    if (pendingSeek != null) { const t = pendingSeek; pendingSeek = null; v.currentTime = t; }
+  });
+
+  /** onde o vídeo DEVERIA estar agora */
+  function targetTime(now) {
+    if (S.paused) return S.t;
+    const t = S.t + ((now - gotAt) / 1000) * S.rate;
+    return isFinite(v.duration) ? Math.min(t, v.duration) : t;
+  }
+
+  /* ───────── laço: segue o Studio a cada quadro ───────── */
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (S && ready && S.clip === loadedClip) {
+      const target = targetTime(now);
+      const drift = target - v.currentTime;
+      if (S.paused) {
+        if (!v.paused) v.pause();
+        if (Math.abs(drift) > 0.004 && !v.seeking) seek(target);
+        else if (v.seeking) pendingSeek = target;
+      } else {
+        const ended = isFinite(v.duration) && target >= v.duration - 0.02;
+        if (Math.abs(drift) > 0.3 && !ended) {
+          seek(target);
+        } else if (!ended) {
+          // diferença pequena: corrige acelerando/freando de leve (sem pulo visível)
+          const fix = Math.abs(drift) > 0.03 ? Math.max(-0.12, Math.min(0.12, drift)) : 0;
+          const want = Math.max(0.0625, S.rate * (1 + fix));
+          if (Math.abs(v.playbackRate - want) > 0.001) v.playbackRate = want;
+        }
+        if (v.paused && !ended) v.play().catch(() => {});
+      }
+      v.muted = S.audio === 'off' || (S.audio === 'normal' && Math.abs(S.rate - 1) > 0.01);
+
+      // zoom suave: aproxima do alvo (exponencial — rápido no começo, assenta macio)
+      const k = S.smooth ? 1 - Math.exp(-dt * 9) : 1;
+      zoom.s += (S.zoom.s - zoom.s) * k;
+      zoom.x += (S.zoom.x - zoom.x) * k;
+      zoom.y += (S.zoom.y - zoom.y) * k;
+      dbg.textContent = `t=${v.currentTime.toFixed(2)} alvo=${target.toFixed(2)} rate=${v.playbackRate.toFixed(2)} zoom=${zoom.s.toFixed(2)}`;
+    } else if (!S || !S.clip) {
+      zoom.s = 1; zoom.x = 0.5; zoom.y = 0.5;
+    }
+    const s = zoom.s;
+    v.style.transform =
+      `translate(${(0.5 - s * zoom.x) * 100}%, ${(0.5 - s * zoom.y) * 100}%) scale(${s})`;
+    requestAnimationFrame(frame);
+  }
+
+  connect();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1008,3 +1008,110 @@ export async function camRecord(id: string, on: boolean): Promise<ObsResult> {
 export function camIsRecording(id: string): boolean {
   return !!camState.get(id)?.recording;
 }
+
+/* ─────────────── REPLAY STUDIO (programa à parte: navegar/pausar/zoom ao vivo) ───────────────
+ * O vídeo NÃO toca numa Media Source: toca numa FONTE NAVEGADOR (página /replay-out) que
+ * espelha em tempo real o que o operador faz no Studio (/replay-studio) — posição, pausa,
+ * velocidade contínua e zoom suave. Aqui fica só a parte do OBS: montar a cena e cortar.
+ */
+
+const STUDIO_SCENE = process.env.OBS_STUDIO_SCENE ?? 'REPLAY MANUAL';
+const STUDIO_SOURCE = process.env.OBS_STUDIO_SOURCE ?? 'Replay Manual (navegador)';
+
+export function studioNames() {
+  return { scene: STUDIO_SCENE, source: STUDIO_SOURCE };
+}
+
+/** pastas onde moram os replays: pasta de gravação do OBS + pasta das câmeras */
+export async function studioDirs(): Promise<string[]> {
+  const out = new Set<string>();
+  try {
+    await ensure();
+    const r = (await obs.call('GetRecordDirectory')) as { recordDirectory?: string };
+    if (r.recordDirectory) out.add(path.resolve(r.recordDirectory));
+  } catch {
+    /* OBS fora — fica só com o que der */
+  }
+  if (CAM_DIR_ENV) out.add(path.resolve(CAM_DIR_ENV));
+  return [...out];
+}
+
+/** cria (ou atualiza) a cena REPLAY MANUAL com a fonte navegador apontando pro /replay-out */
+export async function studioSetup(outUrl: string): Promise<ObsResult & { notes?: string[] }> {
+  const notes: string[] = [];
+  try {
+    await ensure();
+    const vs = (await obs.call('GetVideoSettings')) as {
+      baseWidth: number;
+      baseHeight: number;
+      fpsNumerator: number;
+      fpsDenominator: number;
+    };
+    const fps = Math.max(30, Math.round(vs.fpsNumerator / (vs.fpsDenominator || 1)));
+    const settings = {
+      url: outUrl,
+      width: vs.baseWidth,
+      height: vs.baseHeight,
+      // padrão da fonte navegador é 30 fps — replay a 60 precisa disto
+      fps_custom: true,
+      fps,
+      reroute_audio: true, // som do replay entra no mixer do OBS
+      shutdown: false, // continua tocando fora do ar → corta já no quadro certo
+      restart_when_active: false,
+      css: 'body { background: #000; margin: 0; overflow: hidden; }',
+    };
+
+    const scenes = await listObsScenes();
+    if (!scenes.includes(STUDIO_SCENE)) {
+      await obs.call('CreateScene', { sceneName: STUDIO_SCENE });
+      notes.push(`cena "${STUDIO_SCENE}" criada`);
+    }
+    const inputs = await listObsInputs();
+    if (inputs.some((i) => i.name === STUDIO_SOURCE)) {
+      await obs.call('SetInputSettings', {
+        inputName: STUDIO_SOURCE,
+        inputSettings: settings as any,
+        overlay: true,
+      });
+      notes.push(`fonte "${STUDIO_SOURCE}" atualizada (${vs.baseWidth}x${vs.baseHeight} @${fps})`);
+      const items = (await obs.call('GetSceneItemList', { sceneName: STUDIO_SCENE })) as unknown as {
+        sceneItems: Array<{ sourceName: string }>;
+      };
+      if (!items.sceneItems.some((it) => it.sourceName === STUDIO_SOURCE)) {
+        await obs.call('CreateSceneItem', { sceneName: STUDIO_SCENE, sourceName: STUDIO_SOURCE });
+        notes.push('fonte colocada na cena');
+      }
+    } else {
+      await obs.call('CreateInput', {
+        sceneName: STUDIO_SCENE,
+        inputName: STUDIO_SOURCE,
+        inputKind: 'browser_source',
+        inputSettings: settings as any,
+      });
+      notes.push(`fonte navegador "${STUDIO_SOURCE}" criada (${vs.baseWidth}x${vs.baseHeight} @${fps})`);
+    }
+    return { ok: true, notes };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e), notes };
+  }
+}
+
+/** corta o programa pra cena do Studio (lembra a cena ao vivo pra voltar) */
+export async function studioAir(): Promise<ObsResult> {
+  try {
+    await ensure();
+    const cur = await currentProgramScene();
+    if (cur && cur !== STUDIO_SCENE) lastLiveScene = cur;
+    // se tinha replay "automático" tocando, para a fila (senão ela corta por cima)
+    if (queue?.sceneTimer) clearTimeout(queue.sceneTimer);
+    queue = null;
+    await obs.call('SetCurrentProgramScene', { sceneName: STUDIO_SCENE });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+export async function studioOnAir(): Promise<boolean> {
+  return (await currentProgramScene()) === STUDIO_SCENE;
+}

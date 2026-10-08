@@ -5,6 +5,8 @@ interface Client {
   socket: WebSocket;
   role: Role;
   label?: string;
+  /** assinou o espelho do Replay Studio (página /replay-out ou outro Studio) */
+  studio?: boolean;
 }
 
 export class WsHub {

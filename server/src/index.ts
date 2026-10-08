@@ -14,6 +14,7 @@ import {
   type Replay,
   type ReplayTake,
   type SponsorSlot,
+  type StudioState,
 } from '@aranas/shared';
 import { StateStore } from './state-store.js';
 import { WsHub } from './ws-hub.js';
@@ -43,6 +44,11 @@ import {
   replayStatus,
   saveReplay,
   sponsorFrame,
+  studioAir,
+  studioDirs,
+  studioNames,
+  studioOnAir,
+  studioSetup,
 } from './obs.js';
 import { loadSettings, updateSettings, type ReplaySettings } from './settings.js';
 import type { PlayStep } from './obs.js';
@@ -661,6 +667,132 @@ app.get('/cam', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/
 /** doca de navegador do OBS: botão "gravar câmera" encaixado na janela do OBS */
 app.get('/cam-dock', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cam-dock.html')));
 
+/* ───── REPLAY STUDIO: programa à parte pra navegar nos replays (pausa/zoom ao vivo no OBS) ─────
+ *  /replay-studio  → a janela do operador (REPLAY-STUDIO.bat abre ela em modo app)
+ *  /replay-out     → fonte navegador do OBS (cena REPLAY MANUAL) que espelha o Studio
+ * O vídeo vem do disco do PC do servidor por /studio-media/:id (id = caminho em base64url).
+ */
+
+const VIDEO_EXT = /\.(mp4|mkv|mov|m4v|flv|ts|webm)$/i;
+const studioId = (p: string) => Buffer.from(p, 'utf8').toString('base64url');
+let studioDirCache: { at: number; dirs: string[] } = { at: 0, dirs: [] };
+
+/** pastas liberadas: gravação do OBS + câmera + as pastas de qualquer take */
+async function studioAllowedDirs(): Promise<string[]> {
+  if (Date.now() - studioDirCache.at > 10_000) {
+    studioDirCache = { at: Date.now(), dirs: await studioDirs() };
+  }
+  const dirs = new Set(studioDirCache.dirs);
+  for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
+  return [...dirs];
+}
+
+app.get('/replay-studio', (_req, res) =>
+  res.sendFile(path.resolve(process.cwd(), 'public/replay-studio.html')),
+);
+app.get('/replay-out', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-out.html')));
+
+/** todos os vídeos das pastas de replay (takes da lista ganham rótulo/miniatura) */
+app.get('/api/studio/clips', async (_req, res) => {
+  const takes = replayState().takes;
+  const byPath = new Map(takes.map((t) => [path.resolve(t.path).toLowerCase(), t]));
+  const seen = new Set<string>();
+  const clips: Array<{
+    id: string;
+    name: string;
+    label: string;
+    kind: 'buffer' | 'cam' | 'file';
+    createdAt: number;
+    size: number;
+    thumb?: string;
+    growing: boolean;
+  }> = [];
+  for (const dir of await studioAllowedDirs()) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir).filter((f) => VIDEO_EXT.test(f));
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      const full = path.join(dir, f);
+      const key = full.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let st: fs.Stats;
+      try {
+        st = fs.statSync(full);
+      } catch {
+        continue;
+      }
+      const tk = byPath.get(key);
+      clips.push({
+        id: studioId(full),
+        name: f,
+        label: tk?.label ?? f.replace(VIDEO_EXT, ''),
+        kind: tk ? tk.kind : /replay/i.test(f) ? 'buffer' : 'file',
+        createdAt: tk?.createdAt ?? st.mtimeMs,
+        size: st.size,
+        thumb: tk?.thumb,
+        // arquivo ainda sendo escrito (gravação longa / câmera com REC ligado)
+        growing: !!tk?.recording || Date.now() - st.mtimeMs < 3000,
+      });
+    }
+  }
+  clips.sort((a, b) => b.createdAt - a.createdAt);
+  res.json({ ok: true, clips: clips.slice(0, 300) });
+});
+
+/** entrega o vídeo (com Range → dá pra pular pra qualquer ponto) — só das pastas liberadas */
+app.get('/studio-media/:id', async (req, res) => {
+  let p = '';
+  try {
+    p = path.resolve(Buffer.from(String(req.params.id), 'base64url').toString('utf8'));
+  } catch {
+    return res.status(400).end();
+  }
+  const dirs = (await studioAllowedDirs()).map((d) => d.toLowerCase());
+  if (!VIDEO_EXT.test(p) || !dirs.includes(path.dirname(p).toLowerCase()) || !fs.existsSync(p)) {
+    return res.status(404).end();
+  }
+  res.sendFile(p, { dotfiles: 'allow', acceptRanges: true, cacheControl: false });
+});
+
+app.get('/api/studio/info', async (req, res) => {
+  const n = studioNames();
+  res.json({
+    ok: true,
+    connected: obsStatus().connected,
+    onAir: await studioOnAir(),
+    scene: n.scene,
+    source: n.source,
+    outUrl: `http://127.0.0.1:${PORT}/replay-out`,
+    studioUrl: `http://${req.headers.host ?? `127.0.0.1:${PORT}`}/replay-studio`,
+  });
+});
+
+/** monta a cena REPLAY MANUAL + fonte navegador no OBS (uma vez só) */
+app.post('/api/studio/setup', async (_req, res) => {
+  res.json(await studioSetup(`http://127.0.0.1:${PORT}/replay-out`));
+});
+
+/** corta pro Studio. Body { selo?: boolean } — selo "REPLAY" + wipe do overlay (padrão: sim) */
+app.post('/api/studio/air', async (req, res) => {
+  const selo = req.body?.selo !== false;
+  const r = await studioAir();
+  if (r.ok && selo) {
+    currentReplayKind = 'buffer';
+    broadcastState(store.patch({ replay: { active: true, nowPlaying: null } } as any));
+    hub.broadcast({ type: 'cue', cue: { name: 'replay:enter' }, id: `c${++cueSeq}`, ts: Date.now() });
+  } else if (r.ok) {
+    currentReplayKind = 'cam'; // sem selo → volta sem wipe também
+  }
+  res.json(r);
+});
+
+/** último estado do Studio — a saída que (re)conecta já entra no quadro certo */
+let lastStudio: StudioState | null = null;
+
 const server = http.createServer(app);
 
 /* ─────────────────────────── WebSocket ─────────────────────────── */
@@ -773,6 +905,17 @@ wss.on('connection', (socket) => {
         if (changed) broadcastState(changed);
         if (m.cue.name === 'scoreboard:show' || m.cue.name === 'scoreboard:hide') rotations.sync();
         hub.broadcast({ type: 'cue', cue: m.cue, id: `c${++cueSeq}`, ts: Date.now() });
+        break;
+      }
+      case 'studio:sub': {
+        client.studio = true;
+        if (lastStudio) hub.send(client, { type: 'studio', s: lastStudio });
+        break;
+      }
+      case 'studio': {
+        lastStudio = m.s;
+        // repassa pra saída do OBS (e outros Studios abertos), menos pra quem mandou
+        hub.broadcast({ type: 'studio', s: m.s }, (c) => !!c.studio && c !== client);
         break;
       }
       case 'sheets:import': {
