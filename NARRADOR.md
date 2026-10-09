@@ -89,3 +89,16 @@ jogo, começo/fim de tempo) vão em lotes pro Claude, usando a **conta do Claude
 - O cartão mostra quantas consultas, frases e tokens o jogo já usou.
 - Desmarcar volta ao jeito de antes (só as regras).
 - Precisa do Claude Code instalado e logado no PC da transmissão.
+
+
+## 📣 Grito de gol (medido no som)
+
+O "GOOOOOL" esticado o Whisper não sabe escrever (vira "Gomes", "Go", nada). Por isso o ouvinte
+mede o grito no próprio som: **tom contínuo com volume cheio, sem as quedas das sílabas, por 1,4 s
+ou mais** (fala normal não passa de ~1 s; calibrado com fala normal, rápida, com torcida e gritos
+de 2–4 s). Aí:
+- o time vem da frase do grito ou das seguintes (“…do Ranca Toco”) em até 15 s → sugestão de gol;
+- se ninguém falar o time → sugere **os dois** com “de quem foi?” (nunca vai sozinho pro ar);
+- “uuuuh / quase” não conta; o lance fica marcado na hora do grito (replay certo).
+- Ajuste fino: variável `NARRADOR_SHOUT_MIN` (segundos). As últimas 30 frases ficam em
+  `server/narrador-audio/` (nome mostra quanto de grito foi medido) pra calibrar.

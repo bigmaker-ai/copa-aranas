@@ -58,6 +58,8 @@ SR = 16000
 BLOCK = 480                # 30 ms
 MAX_SEG = 6.0              # corta frases longas (narrador não para de falar)
 MIN_SPEECH = 0.5           # menos que isso = barulho
+SHOUT_MIN = float(os.environ.get('NARRADOR_SHOUT_MIN') or 1.4)  # grito de gol: vogal sustentada (s)
+AUDIO_KEEP = 30            # guarda as últimas frases em server/narrador-audio (pra ajustar o detector)
 SILENCE_END = 0.55         # pausa que fecha a frase
 GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions'
 GROQ_MODEL = 'whisper-large-v3'
@@ -93,7 +95,7 @@ class Server:
         try:
             r = json.loads(urllib.request.urlopen(self.base + '/api/narrador/vocab', timeout=5).read())
             names = list(dict.fromkeys([*r.get('teams', []), *r.get('players', [])]))
-            self.vocab = ', '.join(n.title() for n in names if n)[:700]
+            self.vocab = ('Gooooool! ' + ', '.join(n.title() for n in names if n))[:700]
         except Exception:  # noqa: BLE001
             pass
         self.vocab_at = time.time()
@@ -210,6 +212,73 @@ class Local:
         return ' '.join(s.text.strip() for s in segs).strip()
 
 
+# ───────────────────────── grito de gol ─────────────────────────
+
+def shout_seconds(audio):
+    """GOOOOOL: som com TOM contínuo e VOLUME cheio sem quedas. Na fala, mesmo quando o tom
+    segue, o volume despenca entre as sílabas (consoantes) — não passa de ~1 s seguido.
+    Calibrado (fala normal/rápida/com torcida: até 1,05 s · gritos de 2-4 s: 1,8-3,8 s).
+    O Whisper não sabe escrever o grito (vira "Gomes", "Go", nada…) — por isso medimos no som."""
+    n = len(audio) // BLOCK
+    if n < 15:
+        return 0.0
+    fr = audio[:n * BLOCK].reshape(n, BLOCK).astype(np.float32)
+    rms = np.sqrt((fr * fr).mean(axis=1)) + 1e-9
+    thr = max(float(np.percentile(rms, 90)) * 0.35, 0.01)
+    f0 = np.zeros(n)
+    lo, hi = SR // 650, SR // 85
+    for i in np.nonzero(rms >= thr)[0]:
+        x = fr[i] - fr[i].mean()
+        ac = np.correlate(x, x, 'full')[BLOCK - 1:]
+        if ac[0] <= 0:
+            continue
+        ac = ac / ac[0]
+        k = lo + int(np.argmax(ac[lo:hi]))
+        if ac[k] > 0.5:
+            f0[i] = SR / k
+
+    def near(a, b):
+        return any(abs(a * m - b) / b < 0.12 for m in (1, 2, 0.5))
+
+    best = run = bad = 0
+    prev, lv = 0.0, []
+    for i in range(n):
+        ok = f0[i] > 0 and (prev == 0 or near(f0[i], prev))
+        if ok and lv:
+            ok = rms[i] >= 0.6 * float(np.median(lv[-10:]))   # sem queda de volume (sílaba)
+        if ok:
+            run += 1 + bad
+            bad = 0
+            prev = f0[i]
+            lv.append(rms[i])
+        else:
+            bad += 1
+            if bad > 1:
+                best, run, bad, prev, lv = max(best, run), 0, 0, 0.0, []
+    best = max(best, run)
+    return round(best * BLOCK / SR, 2)
+
+
+def keep_audio(audio, secs_shout, text):
+    """guarda as últimas frases (wav) — se um grito escapar, dá pra ouvir e ajustar"""
+    try:
+        import wave
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'server', 'narrador-audio')
+        os.makedirs(d, exist_ok=True)
+        safe = ''.join(c for c in (text or '-')[:30] if c.isalnum() or c in ' -').strip() or '-'
+        f = os.path.join(d, f'{time.strftime("%H%M%S")}_grito{secs_shout:.1f}s_{safe}.wav')
+        with wave.open(f, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+        old = sorted(os.listdir(d))
+        for x in old[:-AUDIO_KEEP]:
+            os.remove(os.path.join(d, x))
+    except Exception as e:  # noqa: BLE001
+        log('não consegui guardar o áudio:', e)
+
+
 # ───────────────────────── cortar frases ─────────────────────────
 
 class Segmenter:
@@ -274,9 +343,22 @@ def main():
     ap.add_argument('--file', default='')
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--speed', type=float, default=1.0, help='arquivo: 1 = tempo real')
+    ap.add_argument('--shout-test', nargs='*', help='mede o grito de cada arquivo .wav e sai')
     a = ap.parse_args()
     if a.list:
         return list_devices()
+    if a.shout_test:
+        import wave
+        for f in a.shout_test:
+            with wave.open(f, 'rb') as w:
+                raw = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+                if w.getnchannels() == 2:
+                    raw = raw[::2]
+                rate = w.getframerate()
+            if rate != SR:
+                raw = np.interp(np.arange(0, len(raw), rate / SR), np.arange(len(raw)), raw).astype(np.float32)
+            print(f'{shout_seconds(raw):5.2f}s  {os.path.basename(f)}')
+        return
 
     srv = Server(a.server)
     groq = Groq(os.environ.get('GROQ_API_KEY', '').strip())
@@ -294,6 +376,7 @@ def main():
             if audio is None:
                 return
             secs = len(audio) / SR
+            shout = shout_seconds(audio)
             prompt = srv.get_vocab()
             text, engine, err = '', '', ''
             t0 = time.time()
@@ -311,9 +394,11 @@ def main():
                     log(err)
             ms = round((time.time() - t0) * 1000)
             n, aud = groq.usage()
-            if text:
-                log(f'{engine} {secs:.1f}s→{ms}ms: {text}')
+            if text or shout >= SHOUT_MIN:
+                log(f'{engine} {secs:.1f}s→{ms}ms: {text}' + (f'   📣 GRITO {shout:.1f}s' if shout >= SHOUT_MIN else ''))
+            keep_audio(audio, shout, text)
             srv.post('/api/narrador/heard', {'text': text, 'engine': engine, 'ms': ms, 'error': err if not text else '',
+                                             'shout': shout if shout >= SHOUT_MIN else 0, 'secs': round(secs, 2),
                                              'groqReqLastMin': n, 'groqAudioSecLastHour': round(aud)})
 
     th = threading.Thread(target=worker, daemon=True)

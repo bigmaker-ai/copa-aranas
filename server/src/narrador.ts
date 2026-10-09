@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { MatchEvent, NarradorStatus, OutboundMessage, OverlayState, Suggestion } from '@aranas/shared';
-import { applyMatchEvent, eventLabel, parseNarration, rosterOf, type MatchDeps } from './match.js';
+import { applyMatchEvent, eventLabel, isChance, parseNarration, rosterOf, type MatchDeps } from './match.js';
 import { ensurePy, pythonCmd } from './pydeps.js';
 
 /**
@@ -56,6 +56,13 @@ export function registerNarrador(
   },
 ): { suggest: (ev: MatchEvent, text: string) => void } {
   let cfg = loadCfg();
+  // ouvinte que sobrou de um servidor anterior (fechado à força) continuaria mandando frases
+  // em dobro — encerra antes de começar
+  if (process.platform === 'win32') {
+    spawn('powershell.exe', ['-NoProfile', '-Command',
+      "Get-CimInstance Win32_Process -Filter \"name like 'python%'\" | Where-Object { $_.CommandLine -match 'narrador\.py' -and $_.CommandLine -notmatch '--list|--shout-test' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+      { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
+  }
   let proc: ChildProcessWithoutNullStreams | null = null;
   const status: NarradorStatus = {
     running: false, source: '', engine: '', error: '', groqReqLastMin: 0, groqAudioSecLastHour: 0, auto: cfg.auto,
@@ -74,11 +81,12 @@ export function registerNarrador(
     : e.kind === 'sub' ? `sub|${e.team}|${e.numberIn ?? e.playerIn ?? ''}|${e.numberOut ?? e.playerOut ?? ''}`
     : e.kind === 'lineup' ? `lineup|${e.team}` : e.kind;
 
-  function suggest(ev: MatchEvent, text: string) {
+  function suggest(ev: MatchEvent, text: string, at?: number, opt: { ask?: boolean } = {}) {
     const key = evKey(ev);
     const now = Date.now();
     while (recent.length && now - recent[0].at > 300_000) recent.shift();
-    if (recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind])) return;
+    // ask = pergunta "de quem foi?" (os dois times): não pode ser barrada pela trava de repetição
+    if (!opt.ask && recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind])) return;
     // mesma sugestão ainda aberta → só atualiza (ex: o nome do autor apareceu na frase seguinte)
     const open = suggestions.find((s) => evKey(s.event) === key || (s.event.kind === ev.kind && 'team' in s.event && 'team' in ev && s.event.team === ev.team && ev.kind === 'goal'));
     if (open) {
@@ -92,13 +100,14 @@ export function registerNarrador(
     }
     recent.push({ key, at: now });
     // sugestão do Claude (🤖) nunca vai sozinha pro ar: sempre o operador confirma
-    const auto = !!cfg.auto[ev.kind] && !text.startsWith('🤖');
+    // sugestão do Claude (🤖) e pergunta "de quem foi?" nunca vão sozinhas: o operador confirma
+    const auto = !!cfg.auto[ev.kind] && !text.startsWith('🤖') && !opt.ask;
     const s: Suggestion = {
       id: `s${now.toString(36)}${++seq}`,
       event: ev,
       label: eventLabel(ev, deps.get()),
       heard: text,
-      createdAt: now,
+      createdAt: at ?? now, // grito de gol: o lance é a hora do grito (replay certo)
       autoAt: auto ? now + AUTO_SECS * 1000 : null,
     };
     suggestions = [...suggestions, s].slice(-6);
@@ -227,6 +236,59 @@ export function registerNarrador(
     res.json({ ok: true, teams: [st.teams.home.name, st.teams.away.name], players: names });
   });
   /** o worker manda cada frase ouvida + contadores */
+  /* ── GRITO DE GOL (medido no som pelo narrador.py) ──
+     O "GOOOOL" esticado o Whisper não sabe escrever (vira "Gomes", "Go"…). Grito ≥ 1,4 s abre um
+     gol pendente; o time vem da frase do grito ou das seguintes ("…do Ranca Toco") em até 15 s.
+     Sem time: sugere GOL pros dois lados — você confirma o certo e descarta o outro. */
+  let pending: { at: number; secs: number; texts: string[]; timer: ReturnType<typeof setTimeout> } | null = null;
+  let lastShoutGoal = 0;
+  const shoutNote = (p: NonNullable<typeof pending>) => `📣 grito de ${p.secs.toFixed(1)}s${p.texts.length ? ` — “${p.texts.join(' ').slice(0, 60)}”` : ''}`;
+  function resolvePending(): boolean {
+    if (!pending) return false;
+    // reaproveita o leitor de gol: "gooool" + o que o narrador disse em volta → time/jogador
+    // a frase do próprio grito, se curta, é o Whisper "chutando" (o GOOOL vira "Gomes" — às vezes o
+    // nome de um jogador da dica!): serve pro momento, não pra dizer o autor
+    const [first, ...rest] = pending.texts;
+    const words = (first ?? '').split(/\s+/).filter(Boolean).length;
+    const said = (words <= 2 ? rest : pending.texts).join(' ');
+    if (!said) return false;
+    const evs = parseNarration(`gooool ${said}`, deps.get()).filter((e) => e.kind === 'goal');
+    if (!evs.length) return false;
+    const p = pending;
+    clearTimeout(p.timer);
+    pending = null;
+    lastShoutGoal = Date.now();
+    suggest(evs[0], shoutNote(p), p.at);
+    return true;
+  }
+  function onShout(secs: number, text: string, at: number) {
+    if (text && isChance(text)) return; // "uuuuh", "quase" — grito de chance, não de gol
+    if (deps.get().clock.period === 'HT' || deps.get().clock.period === 'FT') return;
+    if (pending) {
+      pending.secs = Math.max(pending.secs, secs);
+      if (text) pending.texts.push(text);
+      resolvePending();
+      return;
+    }
+    if (Date.now() - lastShoutGoal < 60_000) return; // o mesmo gol (o narrador grita em ondas)
+    if (suggestions.some((s) => s.event.kind === 'goal')) return; // as regras já sugeriram
+    console.log(`[narrador] 📣 grito de ${secs.toFixed(1)}s ← “${text}”`);
+    pending = {
+      at,
+      secs,
+      texts: text ? [text] : [],
+      timer: setTimeout(() => {
+        const p = pending;
+        if (!p) return;
+        pending = null;
+        lastShoutGoal = Date.now();
+        // ninguém falou o time: pergunta (dois botões — confirme o certo, descarte o outro)
+        for (const team of ['home', 'away'] as const) suggest({ kind: 'goal', team }, `${shoutNote(p)} — de quem foi?`, p.at, { ask: true });
+      }, 15_000),
+    };
+    resolvePending();
+  }
+
   app.post('/api/narrador/heard', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.groqReqLastMin === 'number') status.groqReqLastMin = b.groqReqLastMin;
@@ -234,6 +296,13 @@ export function registerNarrador(
     if (b.engine) status.engine = String(b.engine);
     if (b.error !== undefined) status.error = String(b.error || '');
     const text = String(b.text ?? '').trim();
+    const shout = Number(b.shout) || 0;
+    // a frase terminou agora; o grito começou ~ a duração dela antes
+    if (shout > 0) onShout(shout, text, Date.now() - Math.round((Number(b.secs) || shout) * 1000) - (Number(b.ms) || 0));
+    else if (text && pending) {
+      pending.texts.push(text);
+      resolvePending();
+    }
     if (text) {
       const prev = heard[heard.length - 1];
       heard.push({ t: Date.now(), text, engine: String(b.engine ?? '') });
@@ -246,7 +315,13 @@ export function registerNarrador(
         evs = parseNarration(both, deps.get());
         for (const ev of evs) suggest(ev, both);
       } else for (const ev of evs) suggest(ev, text);
-      deps.onHeard?.(text, evs.length > 0);
+      // as regras já pegaram o gol (o narrador falou o time junto): o grito pendente não precisa
+      if (pending && evs.some((e) => e.kind === 'goal')) {
+        clearTimeout(pending.timer);
+        pending = null;
+        lastShoutGoal = Date.now();
+      }
+      deps.onHeard?.(text, evs.length > 0 || shout > 0);
     }
     push();
     res.json({ ok: true });
