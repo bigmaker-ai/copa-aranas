@@ -18,6 +18,7 @@ import { ensurePy, pythonCmd } from './pydeps.js';
 const WORKER = path.resolve(process.cwd(), '..', 'narrador', 'narrador.py');
 const CFG_FILE = path.resolve(process.cwd(), 'narrador-config.json');
 const AUTO_SECS = 5;
+const PERIOD_KINDS: string[] = ['kickoff', 'halftime', 'second_half', 'fulltime'];
 /** momentos do jogo (início, intervalo, 2º tempo, fim) marcados como automático vão direto */
 const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime'].includes(ev.kind) ? 0 : AUTO_SECS);
 
@@ -73,7 +74,7 @@ export function registerNarrador(
   };
   let suggestions: Suggestion[] = [];
   const heard: Array<{ t: number; text: string; engine: string }> = [];
-  const recent: Array<{ key: string; at: number }> = [];
+  const recent: Array<{ key: string; at: number; auto?: boolean }> = [];
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let seq = 0;
 
@@ -90,10 +91,20 @@ export function registerNarrador(
     const key = evKey(ev);
     const now = Date.now();
     while (recent.length && now - recent[0].at > 300_000) recent.shift();
-    // ask = pergunta "de quem foi?" (os dois times): não pode ser barrada pela trava de repetição
-    if (!opt.ask && recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind])) return;
+    // sugestão do Claude (🤖) e pergunta "de quem foi?" não vão sozinhas (o operador confirma) —
+    // menos início/intervalo/2º tempo/fim: esses vão direto (o Claude já passou pelas travas de fase/futuro)
+    const auto = !!cfg.auto[ev.kind] && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind));
+    // trava de repetição: ask ("de quem foi?") nunca é barrada; uma automática só é barrada por outra
+    // automática (uma PERGUNTA anterior não pode segurar o 2º tempo que vai sozinho)
+    if (!opt.ask && recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind] && (r.auto || !auto))) return;
     // mesma sugestão ainda aberta → só atualiza (ex: o nome do autor apareceu na frase seguinte)
-    const open = suggestions.find((s) => evKey(s.event) === key || (s.event.kind === ev.kind && 'team' in s.event && 'team' in ev && s.event.team === ev.team && ev.kind === 'goal'));
+    let open = suggestions.find((s) => evKey(s.event) === key || (s.event.kind === ev.kind && 'team' in s.event && 'team' in ev && s.event.team === ev.team && ev.kind === 'goal'));
+    // uma sugestão que só PERGUNTA (do Claude / "de quem foi?") nunca segura uma que vai sozinha:
+    // tira a pergunta e deixa a automática ir pro ar (era isso que travava o 2º tempo)
+    if (open && !open.autoAt && !!cfg.auto[ev.kind] && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind))) {
+      drop(open.id);
+      open = undefined;
+    }
     if (open) {
       if (ev.kind === 'goal' && open.event.kind === 'goal' && !open.event.player && ev.player) {
         open.event = ev;
@@ -103,10 +114,7 @@ export function registerNarrador(
       }
       return;
     }
-    recent.push({ key, at: now });
-    // sugestão do Claude (🤖) nunca vai sozinha pro ar: sempre o operador confirma
-    // sugestão do Claude (🤖) e pergunta "de quem foi?" nunca vão sozinhas: o operador confirma
-    const auto = !!cfg.auto[ev.kind] && !text.startsWith('🤖') && !opt.ask;
+    recent.push({ key, at: now, auto });
     const s: Suggestion = {
       id: `s${now.toString(36)}${++seq}`,
       event: ev,

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import type { MatchEvent, OverlayState } from '@aranas/shared';
-import { norm, rosterOf } from './match.js';
+import { norm, rosterOf, saysNotYet } from './match.js';
 
 /**
  * CLAUDE TIRA AS DÚVIDAS DO NARRADOR (opcional, desligável).
@@ -178,7 +178,20 @@ export function registerNarradorIA(
         else if (r.kind === 'resume') deps.resume(item.text);
         else {
           const ev = toEvent(r);
-          if (ev) deps.suggest(ev, `🤖 ${item.text}`);
+          if (!ev) continue;
+          // início/intervalo/2º tempo/fim: mesmas travas das regras (fase certa do placar, nada no futuro)
+          const period = deps.get().clock.period;
+          const phaseOk: Record<string, boolean> = {
+            kickoff: period === 'PRE' || period === 'FT',
+            second_half: period === 'HT',
+            halftime: period === '1H',
+            fulltime: period === '2H' || period === 'ET2' || period === 'PEN',
+          };
+          if (ev.kind in phaseOk && (!phaseOk[ev.kind] || saysNotYet(item.text))) {
+            console.log(`[narrador-ia] ignorei ${ev.kind} (fase ${period} ou frase no futuro) ← “${item.text}”`);
+            continue;
+          }
+          deps.suggest(ev, `🤖 ${item.text}`);
         }
       }
     } catch (e) {
