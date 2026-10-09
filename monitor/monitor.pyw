@@ -356,6 +356,8 @@ class Painel:
         self._btn(row2, "abrir Painel do Operador", lambda: self._open(PANEL_URL)).pack(
             side="left", expand=True, fill="x", padx=(0, 5))
         self._btn(row2, "abrir Overlay (pro OBS)", lambda: self._open(OVERLAY_URL)).pack(
+            side="left", expand=True, fill="x", padx=5)
+        self._btn(row2, "🎬 abrir Replay Studio", self._open_studio).pack(
             side="left", expand=True, fill="x", padx=(5, 0))
 
         row3 = tk.Frame(card, bg=COL_CARD)
@@ -1201,6 +1203,23 @@ class Painel:
             return r.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             return False
+
+    def _open_studio(self):
+        """Replay Studio numa janela própria (Edge/Chrome em modo app), como o REPLAY-STUDIO.bat"""
+        url = "http://127.0.0.1:4000/replay-studio"
+        cands = [
+            os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+            os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        ]
+        br = next((c for c in cands if os.path.isfile(c)), None)
+        if br:
+            subprocess.Popen([br, f"--app={url}", "--window-size=1500,900"])
+        else:
+            self._open(url)
+        self.log("Replay Studio aberto.")
 
     def _toggle_modo(self):
         self.prefs["modo_antigo"] = bool(self.modo_antigo.get())

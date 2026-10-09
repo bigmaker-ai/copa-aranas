@@ -41,6 +41,13 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
             {connected ? 'conectado' : 'sem servidor'}
           </span>
           <span className="pill">{clients.overlay} overlay(s)</span>
+          <button
+            className="mode-switch"
+            title="Abre o Replay Studio: pausa, câmera lenta, zoom e linha de impedimento"
+            onClick={() => window.open(`${api.httpBase}/replay-studio`, 'replay-studio', 'width=1500,height=900')}
+          >
+            🎬 Replay Studio
+          </button>
           {onSwitchMode && (
             <button className="mode-switch" onClick={onSwitchMode}>
               ▶ modo operador
