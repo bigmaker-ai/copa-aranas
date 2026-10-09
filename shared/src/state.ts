@@ -44,6 +44,8 @@ export interface TeamInfo {
   logoUrl?: string;
   /** Multiplicador do tamanho do escudo no placar (1 = padrão). Útil quando a logo vem pequena. */
   logoScale?: number;
+  /** elenco do time em rosters.json (fotos/números) — preenchido ao configurar o jogo pelo iFut */
+  slug?: string;
 }
 
 export interface Player {
@@ -255,6 +257,8 @@ export interface OverlayState {
   referee?: Referee;
   /** replay em andamento (selo de canto) */
   replay?: Replay;
+  /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
+  match?: MatchInfo;
   visibility: Visibility;
   lowerThird: LowerThird;
 }
@@ -267,3 +271,14 @@ export type DeepPartial<T> = T extends (infer U)[]
   : T extends object
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
+
+/** o confronto escolhido no calendário do campeonato (iFut) */
+export interface MatchInfo {
+  ifutId: number;
+  /** ISO, com fuso */
+  date: string;
+  round: string;
+  field: string;
+  homeName: string;
+  awayName: string;
+}

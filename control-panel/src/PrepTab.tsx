@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { httpBase } from './serverAddr.js';
+import { MatchPicker } from './MatchPicker.js';
 
 /**
  * PREPARAR O JOGO — lista verde/vermelha com o conserto de cada item.
@@ -43,7 +44,7 @@ async function post(path: string, body?: unknown) {
   }
 }
 
-export function PrepTab({ onGoto }: { onGoto: (tab: string) => void }) {
+export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void; gameRunning: boolean }) {
   const [pre, setPre] = useState<Pre | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ id: string; text: string; ok: boolean } | null>(null);
@@ -85,6 +86,7 @@ export function PrepTab({ onGoto }: { onGoto: (tab: string) => void }) {
 
   return (
     <div className="prep">
+      <MatchPicker gameRunning={gameRunning} />
       <div className={`prep-hero ${pre.ready ? 'ok' : ''}`}>
         {pre.ready ? '✅ TUDO PRONTO PRA TRANSMITIR' : `${pre.fails > 1 ? `Faltam ${pre.fails} passos` : 'Falta 1 passo'} — siga de cima pra baixo`}
       </div>

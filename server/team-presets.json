@@ -1,0 +1,29 @@
+{
+ "aranas": {
+  "name": "ARANÃS",
+  "shortName": "ARA",
+  "city": "CAPELINHA-MG",
+  "color": "#1f9b46",
+  "secondaryColor": "#ffffff",
+  "logoUrl": "/logos/aranas.png",
+  "logoScale": 0.95
+ },
+ "aston-villa": {
+  "name": "ASTON VILLA",
+  "shortName": "AVP",
+  "city": "PEÇANHA-MG",
+  "color": "#7a1f3d",
+  "secondaryColor": "#ffffff",
+  "logoUrl": "/logos/aston-villa.png",
+  "logoScale": 1
+ },
+ "tdg": {
+  "name": "TDG",
+  "shortName": "TDG",
+  "city": "",
+  "color": "#b29108",
+  "secondaryColor": "#ffffff",
+  "logoUrl": "/logos/tdg.png",
+  "logoScale": 1
+ }
+}

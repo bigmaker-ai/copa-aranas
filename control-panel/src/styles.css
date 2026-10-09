@@ -1195,3 +1195,15 @@ label.field {
 .prep-item.fail b { color: #ffb3a8; }
 .prep-msg { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: rgba(255,107,91,.15); color: #ffc4bb; }
 .prep-msg.ok { background: rgba(51,224,42,.12); color: #b8ffb0; }
+
+/* ───── jogo de hoje (calendário iFut) ───── */
+.match-list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.match-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 14px; border-radius: 12px; }
+.match-btn.big { padding: 16px 18px; border: 2px solid #33e02a88; background: #13261a; }
+.match-btn.big .match-teams { font-size: 22px; }
+.match-btn.cur { border-color: #33e02a; box-shadow: 0 0 0 1px #33e02a inset; }
+.match-teams { font-size: 17px; font-weight: 900; letter-spacing: .5px; }
+.match-teams i { opacity: .55; font-style: normal; margin: 0 6px; }
+.match-meta { font-size: 13px; opacity: .75; }
+.match-cur { font-size: 13px; color: #8dff86; font-weight: 700; }
+.match-warn { font-size: 13px; color: #ffd27a; font-weight: 700; }

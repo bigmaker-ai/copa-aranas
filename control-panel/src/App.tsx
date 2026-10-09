@@ -79,7 +79,12 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         </div>
       )}
 
-      {tab === 'preparar' && <PrepTab onGoto={(t) => setTab(t as Tab)} />}
+      {tab === 'preparar' && (
+        <PrepTab
+          onGoto={(t) => setTab(t as Tab)}
+          gameRunning={!['PRE', 'FT'].includes(state.clock.period) || state.score.home + state.score.away > 0}
+        />
+      )}
 
       {tab === 'escalacao' && <LineupTab state={state} connected={connected} />}
 

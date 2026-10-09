@@ -55,6 +55,7 @@ import type { PlayStep } from './obs.js';
 import { registerCalibRoutes } from './calib.js';
 import { registerNarrador } from './narrador.js';
 import { registerPreflight, serveApps } from './preflight.js';
+import { registerIfut } from './ifut.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -888,16 +889,20 @@ registerNarrador(app, {
   broadcast: (m) => hub.broadcast(m),
 });
 
+/* calendário do campeonato (iFut): "jogo de hoje" com um toque */
+const resetGame = () => {
+  store.score('home', { value: 0 });
+  store.score('away', { value: 0 });
+  broadcastState(store.clock({ action: 'period', period: 'PRE' }));
+};
+registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame });
+
 /* preparar o jogo (lista verde/vermelha + consertos) */
 registerPreflight(app, {
   port: PORT,
   get: () => store.get(),
   counts: () => hub.counts(),
-  resetGame: () => {
-    store.score('home', { value: 0 });
-    store.score('away', { value: 0 });
-    broadcastState(store.clock({ action: 'period', period: 'PRE' }));
-  },
+  resetGame,
 });
 
 wss.on('connection', (socket) => {

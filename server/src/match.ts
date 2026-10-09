@@ -1,4 +1,5 @@
 import type { Cue, MatchEvent, OverlayState, Side } from '@aranas/shared';
+import { getRoster } from './lineup.js';
 
 /**
  * MOMENTOS DO JOGO — cada acontecimento vira um PACOTE de ações no overlay/relógio,
@@ -20,6 +21,8 @@ export interface RosterPlayer {
   number: number;
   photo?: string;
   side: Side;
+  /** nome completo (o narrador às vezes fala o nome inteiro em vez do apelido) */
+  alias?: string;
 }
 
 /** jogadores dos dois times: escalação salva (com foto) + elenco do placar */
@@ -35,6 +38,13 @@ export function rosterOf(state: OverlayState): RosterPlayer[] {
       if (seen.has(k)) continue;
       seen.add(k);
       out.push({ name: String(p.name), number: Number(p.number) || 0, photo: p.photo, side });
+    }
+    // elenco completo do time configurado (fotos), pra quem não está na escalação salva
+    const slug = state.teams[side]?.slug;
+    for (const p of (slug ? getRoster(slug)?.players : undefined) ?? []) {
+      const nm = String(p.short || p.name).toUpperCase();
+      if (out.some((x) => x.side === side && x.number === p.number)) continue;
+      out.push({ name: nm, number: p.number, photo: p.photo, side, alias: p.name });
     }
     for (const p of state.lineups?.[side]?.players ?? []) {
       if (out.some((x) => x.side === side && (x.number === p.number || norm(x.name) === norm(p.name)))) continue;
@@ -173,7 +183,7 @@ interface Hit {
 function findPlayers(words: string[], roster: RosterPlayer[], teamHint: Side | null): Hit[] {
   const hits: Hit[] = [];
   for (const p of roster) {
-    const toks = norm(p.name).split(' ').filter((t) => t.length >= 3 && !STOP.has(t));
+    const toks = [...new Set(norm(`${p.name} ${p.alias ?? ''}`).split(' '))].filter((t) => t.length >= 3 && !STOP.has(t));
     let best: Hit | null = null;
     for (let i = 0; i < words.length; i++) {
       // nome completo de 2 palavras

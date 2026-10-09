@@ -97,6 +97,11 @@ export function registerPreflight(
 
     /* ── JOGO ── */
     const named = st.teams.home.name !== 'Time da Casa' && st.teams.away.name !== 'Time Visitante';
+    const m = st.match;
+    const sameDay = (iso: string) => { const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString(); };
+    if (m) add(sameDay(m.date)
+      ? { id: 'match', group: 'jogo', title: `Jogo de hoje: ${m.homeName} x ${m.awayName}`, state: 'ok', detail: `${m.round} · ${m.field.trim()} · ${new Date(m.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
+      : { id: 'match', group: 'jogo', title: `Jogo configurado: ${m.homeName} x ${m.awayName}`, state: 'warn', detail: `é de ${new Date(m.date).toLocaleDateString('pt-BR')} — se for outro jogo, escolha no "Jogo de hoje" lá em cima` });
     add(named
       ? { id: 'teams', group: 'jogo', title: `${st.teams.home.name} x ${st.teams.away.name}`, state: 'ok', detail: 'times do jogo' }
       : { id: 'teams', group: 'jogo', title: 'Escolher os times', state: 'fail', goto: 'escalacao', detail: 'escolha os dois times do jogo na aba Escalação' });

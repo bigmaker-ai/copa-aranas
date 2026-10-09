@@ -53,3 +53,4 @@ server/narrador-config.json
 server/state-teste.json
 narrador/__pycache__/
 monitor/painel-config.json
+server/ifut-cache.json
