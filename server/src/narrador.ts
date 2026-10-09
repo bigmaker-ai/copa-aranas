@@ -159,7 +159,14 @@ export function registerNarrador(
   }, 10_000);
 
   /* ── processo Python ── */
+  // dois cliques seguidos no botão (a 1ª vez demora conferindo as bibliotecas) = um ouvinte só
+  let starting: Promise<{ ok: boolean; error?: string }> | null = null;
   async function start(opt: { device?: string; file?: string }) {
+    if (starting) return starting;
+    starting = startNow(opt).finally(() => { starting = null; });
+    return starting;
+  }
+  async function startNow(opt: { device?: string; file?: string }) {
     if (proc) stop();
     status.error = '';
     status.source = opt.file ? `arquivo: ${path.basename(opt.file)}` : opt.device || 'microfone padrão';
@@ -189,7 +196,9 @@ export function registerNarrador(
     p.stdout.on('data', log);
     p.stderr.on('data', log);
     p.on('exit', (code) => {
-      if (proc === p) proc = null;
+      // o ouvinte ANTIGO (fechado ao religar) não pode marcar o novo como desligado
+      if (proc !== p) return;
+      proc = null;
       status.running = false;
       if (code && !status.error) status.error = `o ouvinte parou (código ${code})`;
       push();
