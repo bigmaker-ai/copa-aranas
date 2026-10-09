@@ -170,7 +170,7 @@ export function registerCelcam(
 
   app.get('/api/celcam', async (_req, res) => {
     const program = await currentProgramScene();
-    res.json({ ok: true, cams: cams.map((c) => ({ ...c, online: online(c.id), viewers: viewers(c.id), onAir: program === c.scene })), program });
+    res.json({ ok: true, cams: cams.map((c) => ({ ...c, online: online(c.id), viewers: viewers(c.id), onAir: program === c.scene, tele: teleOf(c.id) })), program });
   });
 
   /** o celular diz o nome → cria (ou reaproveita) a cena no OBS */
@@ -217,6 +217,23 @@ export function registerCelcam(
     save();
     res.json({ ok: true });
   });
+
+  /* saúde da conexão de cada câmera: o celular (pub) e a tela do OBS (sub) mandam a cada 2 s */
+  const tele = new Map<string, { pub?: any; sub?: any }>();
+  app.post('/api/celcam/:id/tele', (req, res) => {
+    const id = String(req.params.id);
+    const b = req.body ?? {};
+    const t = tele.get(id) ?? {};
+    if (b.role === 'pub') t.pub = { ...b, at: Date.now() };
+    else t.sub = { ...b, at: Date.now() };
+    tele.set(id, t);
+    res.json({ ok: true });
+  });
+  const teleOf = (id: string) => {
+    const t = tele.get(id) ?? {};
+    const fresh = (x: any) => (x && Date.now() - x.at < 8000 ? x : null);
+    return { pub: fresh(t.pub), sub: fresh(t.sub) };
+  };
 
   /** quais celulares estão gravando agora (pra lista/diagnóstico) */
   const recording = (id: string) => [...segs.values()].some((s) => s.cam === id && Date.now() - s.lastAt < 5000);

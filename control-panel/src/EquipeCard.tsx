@@ -59,7 +59,22 @@ const post = async (p: string, body?: unknown) => {
   }
 };
 
-interface CelCam { id: string; name: string; scene: string; online: boolean; onAir: boolean }
+interface Tele { fps?: number; h?: number; mbps?: number; limit?: string; rtt?: number | null; freezes?: number; lostPct?: number; jitter?: number }
+interface CelCam { id: string; name: string; scene: string; online: boolean; onAir: boolean; tele?: { pub: Tele | null; sub: Tele | null } }
+
+/** resumo da saúde da conexão de uma câmera de celular */
+function health(c: CelCam): { txt: string; bad: boolean } {
+  const p = c.tele?.pub, s = c.tele?.sub;
+  if (!c.online) return { txt: 'desconectado', bad: true };
+  if (!s) return { txt: 'o OBS ainda não recebe (navegador do OBS?)', bad: true };
+  const parts = [`${s.h ?? '?'}p · ${s.fps ?? 0} fps`];
+  if (p?.mbps != null) parts.push(`${p.mbps} Mbps`);
+  if (s.lostPct) parts.push(`perda ${s.lostPct}%`);
+  if (s.jitter != null) parts.push(`oscila ${s.jitter} ms`);
+  const why = p?.limit === 'bandwidth' ? ' · ⚠ Wi-Fi fraco' : p?.limit === 'cpu' ? ' · ⚠ celular no limite' : '';
+  const bad = (s.fps ?? 0) < 24 || (s.lostPct ?? 0) > 1 || !!why;
+  return { txt: parts.join(' · ') + why, bad };
+}
 
 export function EquipeCard() {
   const [eq, setEq] = useState<Equipe | null>(null);
@@ -143,7 +158,7 @@ export function EquipeCard() {
           <span className={`dot ${c.online ? 'on' : 'off'}`} />
           <b style={{ flex: 1 }}>{c.name}</b>
           {c.onAir && <span className="pill" style={{ background: '#ff3b30', color: '#fff' }}>NO AR</span>}
-          <span className="hint" style={{ margin: 0 }}>{c.online ? 'transmitindo' : 'desconectado'}</span>
+          <span className="hint" style={{ margin: 0, color: health(c).bad ? '#ffb3a8' : '#8dff86' }}>{health(c).txt}</span>
           <button className="ghost" onClick={() => post(`/api/celcam/${c.id}/air`).then(load)}>no ar</button>
           <button className="ghost" title="apaga a cena dele no OBS" onClick={() => post(`/api/celcam/${c.id}/delete`).then((r) => { if (!r.ok) setMsg(r.error); load(); })}>✕</button>
         </div>

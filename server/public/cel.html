@@ -277,12 +277,13 @@
     pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: viewer, data: { cand: e.candidate } }); };
     pc.onconnectionstatechange = async () => {
       if (pc.connectionState === 'connected') {
-        // qualidade alta na rede local: até 8 Mbps, prefere manter a resolução
+        // qualidade alta, mas FLUIDA: se o Wi-Fi ou o celular apertar, baixa um pouco a nitidez
+        // em vez de travar (modo equilibrado). 6 Mbps é folgado pro Wi-Fi do roteador.
         const p = sender.getParameters();
         p.encodings = p.encodings?.length ? p.encodings : [{}];
-        p.encodings[0].maxBitrate = quality === '720' ? 4_000_000 : 8_000_000;
+        p.encodings[0].maxBitrate = quality === '720' ? 3_500_000 : 6_000_000;
         p.encodings[0].maxFramerate = 30;
-        p.degradationPreference = 'maintain-resolution';
+        p.degradationPreference = 'balanced';
         sender.setParameters(p).catch(() => {});
       }
       if (['failed', 'closed'].includes(pc.connectionState)) pcs.delete(viewer);
@@ -312,20 +313,34 @@
   }
   setInterval(tally, 1500);
 
-  // o que está saindo de verdade (resolução/fps/taxa) — o operador vê se o Wi-Fi está bom
-  let lastBytes = 0, lastT = 0;
+  // o que está saindo de verdade (resolução/fps/taxa/o que limita) — o operador vê se o Wi-Fi
+  // está bom, e o PC recebe a mesma medida (painel mostra a saúde de cada câmera)
+  let lastBytes = 0, lastT = 0, teleAt = 0;
+  const LIMIT_MSG = {
+    bandwidth: '📶 Wi-Fi fraco: chegue mais perto do roteador ou use 720p',
+    cpu: '🔥 celular no limite: use 720p (ou deixe ele esfriar)',
+  };
   setInterval(async () => {
     const pc = [...pcs.values()].find((p) => p.connectionState === 'connected');
     if (!pc) { $('stats').textContent = stream ? (pcs.size ? 'conectando…' : 'esperando o OBS…') : ''; return; }
     const s = await pc.getStats();
+    let out = null, rtt = null;
     s.forEach((r) => {
-      if (r.type === 'outbound-rtp' && r.kind === 'video') {
-        const now = performance.now();
-        const mbps = lastT ? ((r.bytesSent - lastBytes) * 8) / ((now - lastT) / 1000) / 1e6 : 0;
-        lastBytes = r.bytesSent; lastT = now;
-        $('stats').textContent = `${r.frameHeight || '?'}p · ${Math.round(r.framesPerSecond || 0)} fps · ${mbps.toFixed(1)} Mbps`;
-      }
+      if (r.type === 'outbound-rtp' && r.kind === 'video') out = r;
+      if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) rtt = r.currentRoundTripTime;
     });
+    if (!out) return;
+    const now = performance.now();
+    const mbps = lastT ? ((out.bytesSent - lastBytes) * 8) / ((now - lastT) / 1000) / 1e6 : 0;
+    lastBytes = out.bytesSent; lastT = now;
+    const fps = Math.round(out.framesPerSecond || 0);
+    const limit = out.qualityLimitationReason && out.qualityLimitationReason !== 'none' ? out.qualityLimitationReason : '';
+    $('stats').textContent = `${out.frameHeight || '?'}p · ${fps} fps · ${mbps.toFixed(1)} Mbps${limit ? ' ⚠' : ''}`;
+    if (limit && LIMIT_MSG[limit]) say($('msg2'), LIMIT_MSG[limit]);
+    if (me && now - teleAt > 2000) {
+      teleAt = now;
+      api(`/api/celcam/${me.id}/tele`, { role: 'pub', fps, h: out.frameHeight, mbps: +mbps.toFixed(2), limit, rtt: rtt != null ? Math.round(rtt * 1000) : null, conns: pcs.size });
+    }
   }, 1000);
 
   // aviso de celular em pé

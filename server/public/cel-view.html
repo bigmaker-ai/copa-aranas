@@ -61,8 +61,9 @@
     pc.ontrack = (e) => {
       v.srcObject = e.streams[0];
       startRec(e.streams[0]);
-      // menos atraso: o navegador não segura quadros "por garantia"
-      try { e.receiver.playoutDelayHint = 0; } catch {}
+      // reserva pequena (~0,15 s) contra a oscilação do Wi-Fi: sem ela, qualquer variação vira travadinha
+      try { e.receiver.jitterBufferTarget = 150; } catch {}
+      try { e.receiver.playoutDelayHint = 0.15; } catch {}
       v.play().catch(() => {});
     };
     pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: from, data: { cand: e.candidate } }); };
@@ -91,17 +92,26 @@
     };
   }
 
-  // diagnóstico (?debug)
-  let lastFrames = 0;
+  // saúde da recepção: ?debug mostra na tela; a tela do OBS (rec=1) manda pro PC a cada 2 s
+  let last = null, teleN = 0;
   setInterval(async () => {
     if (!pc) return;
     const s = await pc.getStats();
-    s.forEach((r) => {
-      if (r.type === 'inbound-rtp' && r.kind === 'video') {
-        const fps = r.framesDecoded - lastFrames; lastFrames = r.framesDecoded;
-        dbg.textContent = `${r.frameWidth || 0}x${r.frameHeight || 0} · ${fps} fps · ${pc.connectionState}`;
-      }
-    });
+    let r = null;
+    s.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'video') r = x; });
+    if (!r) return;
+    const prev = last || r;
+    last = r;
+    const fps = r.framesDecoded - prev.framesDecoded;
+    dbg.textContent = `${r.frameWidth || 0}x${r.frameHeight || 0} · ${fps} fps · ${pc.connectionState}`;
+    if (REC && ++teleN % 2 === 0) {
+      const lost = r.packetsLost - (prev.packetsLost || 0), got = r.packetsReceived - (prev.packetsReceived || 0);
+      fetch(`/api/celcam/${encodeURIComponent(cam)}/tele`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+        role: 'sub', fps, h: r.frameHeight, freezes: r.freezeCount ?? 0, freezeDur: +(r.totalFreezesDuration ?? 0).toFixed(2),
+        lostPct: got + lost > 0 ? +((lost / (got + lost)) * 100).toFixed(2) : 0, jitter: Math.round((r.jitter || 0) * 1000),
+        codec: r.decoderImplementation || '',
+      }) }).catch(() => {});
+    }
   }, 1000);
 
   connect();
