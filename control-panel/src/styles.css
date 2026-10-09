@@ -1273,3 +1273,7 @@ label.field {
 .ia-box { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 10px; border-radius: 10px; background: #7b5cff14; border: 1px solid #7b5cff55; }
 .art-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); flex-wrap: wrap; }
 .art-row button { padding: 6px 10px; }
+.pen-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.pen-dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #ffffff55; display: grid; place-items: center; font-weight: 900; font-size: 14px; }
+.pen-dot.hit { background: #33E02A; border-color: #33E02A; color: #04140a; }
+.pen-dot.miss { background: #ff3b30; border-color: #ff3b30; color: #fff; }

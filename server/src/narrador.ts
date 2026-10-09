@@ -20,11 +20,11 @@ const CFG_FILE = path.resolve(process.cwd(), 'narrador-config.json');
 const AUTO_SECS = 5;
 const PERIOD_KINDS: string[] = ['kickoff', 'halftime', 'second_half', 'fulltime'];
 /** momentos do jogo (início, intervalo, 2º tempo, fim) marcados como automático vão direto */
-const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime'].includes(ev.kind) ? 0 : AUTO_SECS);
+const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime', 'pen_kick'].includes(ev.kind) ? 0 : AUTO_SECS);
 
 /** quanto tempo uma sugestão parecida fica "repetida" (o narrador grita GOOOL várias vezes) */
 const COOLDOWN_MS: Record<MatchEvent['kind'], number> = {
-  goal: 90_000, goal_cancel: 60_000, card: 40_000, sub: 60_000, lineup: 120_000,
+  goal: 90_000, goal_cancel: 60_000, pen_kick: 6_000, card: 40_000, sub: 60_000, lineup: 120_000,
   kickoff: 300_000, halftime: 300_000, second_half: 300_000, fulltime: 300_000,
 };
 
@@ -61,6 +61,8 @@ export function registerNarrador(
   },
 ): { suggest: (ev: MatchEvent, text: string) => void } {
   let cfg = loadCfg();
+  /** "vai sozinho pro ar"? (cobrança de pênalti vem ligada de fábrica: é pra ser rápido) */
+  const autoOn = (kind: MatchEvent['kind']) => cfg.auto[kind] ?? kind === 'pen_kick';
   // ouvinte que sobrou de um servidor anterior (fechado à força) continuaria mandando frases
   // em dobro — encerra antes de começar
   if (process.platform === 'win32') {
@@ -83,6 +85,7 @@ export function registerNarrador(
   const evKey = (e: MatchEvent) =>
     e.kind === 'goal' ? `goal|${e.team}`
     : e.kind === 'goal_cancel' ? `goal_cancel|${e.team}`
+    : e.kind === 'pen_kick' ? `pen_kick|${deps.get().penalties?.kicks.length ?? 0}`
     : e.kind === 'card' ? `card|${e.team}|${e.number ?? e.player ?? ''}`
     : e.kind === 'sub' ? `sub|${e.team}|${e.numberIn ?? e.playerIn ?? ''}|${e.numberOut ?? e.playerOut ?? ''}`
     : e.kind === 'lineup' ? `lineup|${e.team}` : e.kind;
@@ -93,7 +96,7 @@ export function registerNarrador(
     while (recent.length && now - recent[0].at > 300_000) recent.shift();
     // sugestão do Claude (🤖) e pergunta "de quem foi?" não vão sozinhas (o operador confirma) —
     // menos início/intervalo/2º tempo/fim: esses vão direto (o Claude já passou pelas travas de fase/futuro)
-    const auto = !!cfg.auto[ev.kind] && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind));
+    const auto = autoOn(ev.kind) && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind));
     // trava de repetição: ask ("de quem foi?") nunca é barrada; uma automática só é barrada por outra
     // automática (uma PERGUNTA anterior não pode segurar o 2º tempo que vai sozinho)
     if (!opt.ask && recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind] && (r.auto || !auto))) return;
@@ -101,7 +104,7 @@ export function registerNarrador(
     let open = suggestions.find((s) => evKey(s.event) === key || (s.event.kind === ev.kind && 'team' in s.event && 'team' in ev && s.event.team === ev.team && ev.kind === 'goal'));
     // uma sugestão que só PERGUNTA (do Claude / "de quem foi?") nunca segura uma que vai sozinha:
     // tira a pergunta e deixa a automática ir pro ar (era isso que travava o 2º tempo)
-    if (open && !open.autoAt && !!cfg.auto[ev.kind] && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind))) {
+    if (open && !open.autoAt && autoOn(ev.kind) && !opt.ask && (!text.startsWith('🤖') || PERIOD_KINDS.includes(ev.kind))) {
       drop(open.id);
       open = undefined;
     }

@@ -142,3 +142,20 @@ o nome no cartão "Autor do gol" corrige aqui também. Zera ao escolher o jogo d
   atrasavam as frases normais (10–30 s). Liga com `NARRADOR_FAST=1` numa placa com folga.
 - A dica de nomes vai só como *hotwords*: mais rápido (2,0 s × 2,3 s) e sem o Whisper inventar
   nomes no começo da frase. Tirado o "Gooooool!" da dica (fazia o Whisper inventar gol).
+
+
+## 🥅 Disputa de pênaltis
+
+Painel → aba Jogo → **🥅 Disputa de pênaltis** → **COMEÇAR** (escolhe quem bate primeiro). Entra um
+placar próprio embaixo da tela (o placar normal sai): bolinhas ✓ (gol) / ✕ (perdeu) por cobrança, total,
+seta em quem bate agora, faixa do vencedor. Regras: 5 alternadas; acaba antes se um não alcança mais;
+empate → morte súbita. Botões **✅ GOL / ❌ PERDEU** (de quem está na vez), desfazer, tirar da tela.
+O narrador também marca, na hora: "converteu", "bateu e marcou", "deslocou o goleiro" → gol;
+"defendeu", "pegou", "pra fora", "na trave", "isolou", "perdeu" → perdeu. Gol de pênalti não mexe no
+placar do jogo.
+
+## Precisão da voz (medido com as frases reais do narrador)
+
+O Whisper escreve o "gol" curto torto ("Gou do", "Goal do", "Gouda", "Goldo", "Go do") e o nome do time
+também ("Raca Toco", "Hanca Toco"): o sistema agora entende essas formas e acha o time por semelhança.
+Testado o modelo maior (large-v3-turbo): mais lento (3,8 s × 2,4 s) e não acerta melhor o "gol" — fica o medium.

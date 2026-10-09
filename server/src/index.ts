@@ -68,6 +68,7 @@ import { registerCelcam } from './celcam.js';
 import { registerPatrocinio } from './patrocinio.js';
 import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
+import { registerPenalties } from './penalties.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -961,6 +962,13 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
   else if (ev.kind === 'fulltime') lances.buildFor('jogo');
 }
 
+/* disputa de pênaltis: placar próprio embaixo da tela */
+const penalties = registerPenalties(app, {
+  get: () => store.get(),
+  patch: (p) => broadcastState(store.patch(p as any)),
+  clock: (op) => broadcastState(store.clock(op)),
+});
+
 /* autor do gol: animação com o nome (e a foto, se for do cadastro) uns minutos depois do gol */
 const artilheiro = registerArtilheiro(app, {
   get: () => store.get(),
@@ -983,6 +991,7 @@ const narrador = registerNarrador(app, {
   cue: fireCue,
   score: (team, delta) => broadcastState(store.score(team, { delta })),
   clock: (op) => broadcastState(store.clock(op)),
+  penKick: (team, scored) => penalties.kick(team, scored),
   lineup: (side) => {
     const stored = (store.get() as any).lineupStore?.[side];
     if (!stored) return { ok: false, error: `sem escalação salva do ${store.get().teams[side].name} (aba Escalação)` };
@@ -1014,6 +1023,7 @@ const resetGame = () => {
   store.score('home', { value: 0 });
   store.score('away', { value: 0 });
   store.patch({ goalsLog: [] } as any);
+  penalties.reset();
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,

@@ -6,7 +6,7 @@ type Ctl = ReturnType<typeof useControlSocket>;
 type Api = Ctl['api'];
 
 const KIND_NAME: Record<MatchEvent['kind'], string> = {
-  goal: 'Gol', goal_cancel: 'Gol anulado', card: 'Cartão', sub: 'Substituição', lineup: 'Escalação',
+  goal: 'Gol', goal_cancel: 'Gol anulado', pen_kick: 'Cobrança de pênalti', card: 'Cartão', sub: 'Substituição', lineup: 'Escalação',
   kickoff: 'Começa o jogo', halftime: 'Intervalo', second_half: '2º tempo', fulltime: 'Fim de jogo',
 };
 
@@ -125,7 +125,7 @@ export function NarradorCard({ ctl }: { ctl: Ctl }) {
       <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
         {(Object.keys(KIND_NAME) as Array<MatchEvent['kind']>).map((k) => (
           <label key={k} className="check">
-            <input type="checkbox" checked={!!auto[k]} onChange={(e) => api.narradorAuto({ [k]: e.target.checked })} />
+            <input type="checkbox" checked={auto[k] ?? k === 'pen_kick'} onChange={(e) => api.narradorAuto({ [k]: e.target.checked })} />
             {KIND_NAME[k]}
           </label>
         ))}

@@ -74,6 +74,8 @@ export type MatchEvent =
   | { kind: 'goal'; team: Side; player?: string; number?: number }
   /** o árbitro anulou o gol: tira 1 do placar desse time */
   | { kind: 'goal_cancel'; team: Side }
+  /** cobrança na disputa de pênaltis (team ausente = quem está na vez) */
+  | { kind: 'pen_kick'; team?: Side; scored: boolean }
   | { kind: 'card'; team: Side; card: 'yellow' | 'red'; player?: string; number?: number }
   | { kind: 'sub'; team: Side; playerIn?: string; numberIn?: number; playerOut?: string; numberOut?: number }
   | { kind: 'lineup'; team: Side };

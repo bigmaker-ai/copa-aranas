@@ -15,6 +15,8 @@ export interface MatchDeps {
   clock: (op: Parameters<import('./state-store.js').StateStore['clock']>[0]) => void;
   /** mostra a escalação de um time inteira (revelada) */
   lineup: (team: Side) => { ok: boolean; error?: string };
+  /** registra uma cobrança na disputa de pênaltis */
+  penKick?: (team: Side | undefined, scored: boolean) => { ok: boolean; error?: string };
 }
 
 export interface RosterPlayer {
@@ -95,6 +97,8 @@ export function applyMatchEvent(ev: MatchEvent, d: MatchDeps): { ok: boolean; er
       d.cue({ name: 'goal', team: ev.team, player: tag(p, ev.player, ev.number) });
       return { ok: true };
     }
+    case 'pen_kick':
+      return d.penKick ? d.penKick(ev.team, ev.scored) : { ok: false, error: 'pênaltis indisponível' };
     case 'goal_cancel': {
       if ((st.score[ev.team] ?? 0) <= 0) return { ok: false, error: `${st.teams[ev.team].name} não tem gol pra anular` };
       d.score(ev.team, -1);
@@ -135,7 +139,7 @@ export function applyMatchEvent(ev: MatchEvent, d: MatchDeps): { ok: boolean; er
 
 /** texto do botão de confirmação */
 export function eventLabel(ev: MatchEvent, st: OverlayState): string {
-  const team = 'team' in ev ? st.teams[ev.team]?.name : '';
+  const team = 'team' in ev && ev.team ? st.teams[ev.team]?.name : '';
   const who = (name?: string, num?: number) => [num ? `${num}` : '', name ?? ''].filter(Boolean).join(' ');
   switch (ev.kind) {
     case 'kickoff': return '▶ COMEÇA O JOGO (placar entra + relógio corre)';
@@ -143,6 +147,7 @@ export function eventLabel(ev: MatchEvent, st: OverlayState): string {
     case 'second_half': return '▶ 2º TEMPO (placar entra + relógio do 2º tempo)';
     case 'fulltime': return '🏁 FIM DE JOGO (placar sai + tela final)';
     case 'goal_cancel': return `❌ GOL ANULADO — tira 1 do ${team}`;
+    case 'pen_kick': return `${ev.scored ? '✅ PÊNALTI CONVERTIDO' : '❌ PÊNALTI PERDIDO'}${ev.team ? ` — ${team}` : ''}`;
     case 'goal': return `⚽ GOL do ${team}${who(ev.player, ev.number) ? ' — ' + who(ev.player, ev.number) : ''}`;
     case 'card': return `${ev.card === 'red' ? '🟥 VERMELHO' : '🟨 AMARELO'} — ${team}${who(ev.player, ev.number) ? ' — ' + who(ev.player, ev.number) : ''}`;
     case 'sub': return `🔁 SUBSTITUIÇÃO ${team}: sai ${who(ev.playerOut, ev.numberOut) || '?'} · entra ${who(ev.playerIn, ev.numberIn) || '?'}`;
@@ -340,6 +345,9 @@ const RE = {
   // "fin" = o Whisper às vezes escreve "Fin de jogo"
   half: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrado)\b.{0,20}\b(primeiro tempo|primeira etapa)\b|\b(vamos|fomos) (para|pro) (o )?intervalo\b|\bintervalo de jogo\b/,
   full: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrada|apita o final)\b.{0,20}\b(jogo|partida|papo)\b|\bapito final\b|\bfim de papo\b/,
+  // pênaltis: converteu / perdeu
+  penHit: /\bconvert\w*\b|\b(bateu|bate|cobrou|cobra) e (marcou|marca|fez|faz)\b|\bdeslocou o goleiro\b|\bno cantinho\b|\bsem chance pro goleiro\b|\bmandou pra rede\b|\b(e|foi) gol\b/,
+  penMiss: /\bdefend\w*|\bpegou\b|\bsalvou\b|\bpra fora\b|\bpor cima\b|\bisol\w*|\bna trave\b|\btravessao\b|\bperd(eu|e)\b|\berr(ou|a)\b|\bdesperdi\w*|\bnao (fez|marcou|converteu)\b|\bespalm\w*/,
   // o árbitro anulou (só vale logo depois de um gol — quem decide é o narrador.ts)
   annul: /\banul(a|ado|ada|ar|ou|aram|acao)\b|\binvalid|\bnao (valeu|vale|foi gol|conta)\b|\bgol (anulado|invalidado|nao valeu)\b|\b(marcou|marca|deu|estava|tava) (o )?impedi|\bimpedido\b|\bvolta (o|a) (placar|lance)\b|\bfalta (no|do|em cima do) goleiro\b|\bmao na bola\b|\bteve (a )?mao\b|\bvar (anula|chama|revisa)/,
   // fim de tempo dito de forma genérica — QUAL fim depende do placar (1º tempo → intervalo, 2º → fim de jogo)
@@ -380,8 +388,16 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
     else if (period === '2H' || period === 'ET2' || period === 'PEN') out.push({ kind: 'fulltime' });
   }
 
+  // ── disputa de pênaltis: cada cobrança (quem bate é o da vez, ou o time citado) ──
+  if (st.penalties?.active) {
+    const miss = RE.penMiss.test(text);
+    const hit = !miss && (RE.penHit.test(text) || (RE.goal.test(text) && !RE.goalNo.test(text)));
+    if (miss || hit) out.push({ kind: 'pen_kick', team: teams[0]?.side, scored: hit });
+    return out;
+  }
+
   // ── gol ──
-  if (RE.goal.test(text) && !RE.goalNo.test(text) && period !== 'HT' && period !== 'FT') {
+  if (RE.goal.test(text) && !RE.goalNo.test(text) && period !== 'HT' && period !== 'FT' && period !== 'PEN') {
     const side = sideOf();
     if (side) {
       const p = players.find((h) => h.p.side === side);

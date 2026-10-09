@@ -3,6 +3,7 @@ import { PERIOD_SHORT, displayMs, formatClock, type Side } from '@aranas/shared'
 import { PlayerLayer } from './PlayerLayer.js';
 import { GoalLayer } from './GoalLayer.js';
 import { ReplayLayer } from './ReplayLayer.js';
+import { PenaltyBoard } from './PenaltyBoard.js';
 import { LITE } from './env.js';
 import { useOverlaySocket } from './useOverlaySocket.js';
 import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
@@ -77,7 +78,7 @@ export function OverlayApp() {
       <PlayerLayer
         component={Scoreboard}
         // tela limpa no replay: o placar sai e volta sozinho
-        visible={!!vis.scoreboard && !state.replay?.active}
+        visible={!!vis.scoreboard && !state.replay?.active && !state.penalties?.active}
         inFrames={SCOREBOARD_IN}
         outFrames={SCOREBOARD_OUT}
         inputProps={{
@@ -168,6 +169,8 @@ export function OverlayApp() {
           teamColor: c.team ? st.teams[c.team].color : undefined,
           score: `${st.teams.home.shortName || st.teams.home.name} ${st.score.home} × ${st.score.away} ${st.teams.away.shortName || st.teams.away.name}`,
         })} />
+
+      <PenaltyBoard state={state} />
 
       <GoalLayer event={lastCue} state={state} />
       <ReplayLayer event={lastCue} state={state} />

@@ -16,6 +16,7 @@ import { LancesCard } from './LancesCard.js';
 import { CelAlert } from './EquipeCard.js';
 import { PatroAlert, PatrocinioCard } from './PatrocinioCard.js';
 import { ArtilheiroCard } from './ArtilheiroCard.js';
+import { PenaltyCard } from './PenaltyCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -84,6 +85,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <MomentsCard ctl={ctl} />
           <LancesCard />
           <ArtilheiroCard state={state} />
+          <PenaltyCard state={state} />
           <PatrocinioCard />
           <NarradorCard ctl={ctl} />
           <ScoreCard state={state} api={api} />

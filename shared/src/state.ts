@@ -268,6 +268,8 @@ export interface OverlayState {
   replay?: Replay;
   /** gols do jogo (nome + minuto) — aparecem na tela grande de intervalo / fim de jogo */
   goalsLog?: GoalEntry[];
+  /** disputa de pênaltis (placar próprio) */
+  penalties?: import('./penalties.js').Penalties;
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;
