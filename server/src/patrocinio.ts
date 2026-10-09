@@ -23,6 +23,9 @@ const OUT_DIR = path.resolve(process.cwd(), 'patrocinio-artes');
 const DEFAULT_FOLDER = path.resolve(process.cwd(), '../../00 - Arquivos/02 - Patrocinadores/artes lado tela');
 
 export const PATRO_SCENE = MARK + 'Patrocínio';
+/* a animação mora numa cena INTERNA: no modo estúdio com "duplicar cena", o OBS põe no ar uma
+   CÓPIA congelada da cena de cima — mas cenas aninhadas não são copiadas, então a animação aparece */
+const INNER = MARK + 'Patrocínio · animação';
 const BG = MARK + 'Patrocínio fundo';
 const ART_A = MARK + 'Patrocínio arte A';
 const ART_B = MARK + 'Patrocínio arte B';
@@ -160,13 +163,14 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     W = V.baseWidth; H = V.baseHeight;
     const { scenes } = (await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> };
     if (!scenes.some((s) => s.sceneName === PATRO_SCENE)) await obs.call('CreateScene', { sceneName: PATRO_SCENE });
+    if (!scenes.some((s) => s.sceneName === INNER)) await obs.call('CreateScene', { sceneName: INNER });
     const { inputs } = (await obs.call('GetInputList')) as unknown as { inputs: Array<{ inputName: string }> };
-    const items = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
+    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
     const put = async (name: string, kind: string, settings: Record<string, unknown>) => {
       const has = items.find((i) => i.sourceName === name);
       if (has) return has.sceneItemId;
-      if (inputs.some((i) => i.inputName === name)) return ((await obs.call('CreateSceneItem', { sceneName: PATRO_SCENE, sourceName: name })) as any).sceneItemId as number;
-      return ((await obs.call('CreateInput', { sceneName: PATRO_SCENE, inputName: name, inputKind: kind, inputSettings: settings as any })) as any).sceneItemId as number;
+      if (inputs.some((i) => i.inputName === name)) return ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: name })) as any).sceneItemId as number;
+      return ((await obs.call('CreateInput', { sceneName: INNER, inputName: name, inputKind: kind, inputSettings: settings as any })) as any).sceneItemId as number;
     };
     ids.bg = await put(BG, 'color_source_v3', { color: 0xff0e1410, width: W, height: H });
     ids.a = await put(ART_A, 'image_source', {});
@@ -174,7 +178,13 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const f = ((await obs.call('GetSourceFilterList', { sourceName: ART_B })) as any).filters as Array<{ filterName: string }>;
     if (!f.some((x) => x.filterName === FADE))
       await obs.call('CreateSourceFilter', { sourceName: ART_B, filterName: FADE, filterKind: 'color_filter_v2', filterSettings: { opacity: 0 } });
-    await obs.call('SetSceneItemTransform', { sceneName: PATRO_SCENE, sceneItemId: ids.bg, sceneItemTransform: tf(FULL) as any });
+    await obs.call('SetSceneItemTransform', { sceneName: INNER, sceneItemId: ids.bg, sceneItemTransform: tf(FULL) as any });
+    // a cena de cima: só a interna, tela cheia (tira o que for da montagem antiga, que já está na interna)
+    const outer = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
+    let innerId = outer.find((i) => i.sourceName === INNER)?.sceneItemId;
+    if (!innerId) innerId = ((await obs.call('CreateSceneItem', { sceneName: PATRO_SCENE, sourceName: INNER })) as any).sceneItemId as number;
+    for (const it of outer) if (it.sourceName !== INNER) await obs.call('RemoveSceneItem', { sceneName: PATRO_SCENE, sceneItemId: it.sceneItemId });
+    await obs.call('SetSceneItemTransform', { sceneName: PATRO_SCENE, sceneItemId: innerId!, sceneItemTransform: tf(FULL) as any });
   }
 
   /** troca de cena sempre em CORTE (a animação é nossa; o corte é invisível porque a 1ª imagem é igual) */
@@ -188,7 +198,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     if (cut && cut !== cur) setTimeout(() => obs.call('SetCurrentSceneTransition', { transitionName: cur }).catch(() => {}), 200);
   }
 
-  const setTf = (sceneItemId: number, r: Rect) => ({ requestType: 'SetSceneItemTransform', requestData: { sceneName: PATRO_SCENE, sceneItemId, sceneItemTransform: tf(r) } });
+  const setTf = (sceneItemId: number, r: Rect) => ({ requestType: 'SetSceneItemTransform', requestData: { sceneName: INNER, sceneItemId, sceneItemTransform: tf(r) } });
   const artsAt = (dx: number) => [setTf(ids.a, { ...FULL, x: dx }), setTf(ids.b, { ...FULL, x: dx })];
   const fade = (opacity: number) => ({ requestType: 'SetSourceFilterSettings', requestData: { sourceName: ART_B, filterName: FADE, filterSettings: { opacity } } });
 
@@ -241,12 +251,12 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const already = prog === PATRO_SCENE;
     if (!already) from = prog;
     else if (lastProgram && lastProgram !== PATRO_SCENE) from = lastProgram;
-    const items = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sourceType: string }>;
+    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sourceType: string }>;
     // a cena que estava no ar entra aninhada (o jogo + placar exatamente como estão)
     const nest = from || items.find((it) => it.sourceType === 'OBS_SOURCE_TYPE_SCENE')?.sourceName || deps.liveScene();
-    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== nest) await obs.call('RemoveSceneItem', { sceneName: PATRO_SCENE, sceneItemId: it.sceneItemId });
-    ids.game = items.find((it) => it.sourceName === nest)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: PATRO_SCENE, sourceName: nest })) as any).sceneItemId as number);
-    for (const [id, idx] of [[ids.bg, 0], [ids.game, 1], [ids.a, 2], [ids.b, 3]] as const) await obs.call('SetSceneItemIndex', { sceneName: PATRO_SCENE, sceneItemId: id, sceneItemIndex: idx });
+    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== nest) await obs.call('RemoveSceneItem', { sceneName: INNER, sceneItemId: it.sceneItemId });
+    ids.game = items.find((it) => it.sourceName === nest)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: nest })) as any).sceneItemId as number);
+    for (const [id, idx] of [[ids.bg, 0], [ids.game, 1], [ids.a, 2], [ids.b, 3]] as const) await obs.call('SetSceneItemIndex', { sceneName: INNER, sceneItemId: id, sceneItemIndex: idx });
     await setFile(ART_A, cfg.arts[i].out);
     front = 'A';
     curArt = i;
@@ -310,7 +320,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     let target = has(from) ? from : '';
     if (!target) {
       try {
-        const items = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sourceType: string }>;
+        const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sourceType: string }>;
         target = items.find((i) => i.sourceType === 'OBS_SOURCE_TYPE_SCENE' && has(i.sourceName))?.sourceName ?? '';
       } catch {
         /* sem a cena */
@@ -385,8 +395,8 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
         connected: true,
         program: sl.currentProgramSceneName,
         caScene: names.includes(PATRO_SCENE),
-        caParts: [BG, ART_A, ART_B].every((n) => inp.has(n)),
-        others: names.filter((n) => n !== PATRO_SCENE && /patroc|sponsor|moldura|apoio/i.test(n)),
+        caParts: names.includes(INNER) && [BG, ART_A, ART_B].every((n) => inp.has(n)),
+        others: names.filter((n) => n !== PATRO_SCENE && n !== INNER && /patroc|sponsor|moldura|apoio/i.test(n)),
         at: Date.now(),
       };
     } catch {
