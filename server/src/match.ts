@@ -1,3 +1,4 @@
+import { elapsedInPeriodMs } from '@aranas/shared';
 import type { Cue, MatchEvent, OverlayState, Side } from '@aranas/shared';
 import { getRoster } from './lineup.js';
 
@@ -316,6 +317,8 @@ const RE = {
   full: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrada|apita o final)\b.{0,20}\b(jogo|partida|papo)\b|\bapito final\b|\bfim de papo\b/,
   // o árbitro anulou (só vale logo depois de um gol — quem decide é o narrador.ts)
   annul: /\banul(a|ado|ada|ar|ou|aram|acao)\b|\binvalid|\bnao (valeu|vale|foi gol|conta)\b|\bgol (anulado|invalidado|nao valeu)\b|\b(marcou|marca|deu|estava|tava) (o )?impedi|\bimpedido\b|\bvolta (o|a) (placar|lance)\b|\bfalta (no|do|em cima do) goleiro\b|\bmao na bola\b|\bteve (a )?mao\b|\bvar (anula|chama|revisa)/,
+  // fim de tempo dito de forma genérica — QUAL fim depende do placar (1º tempo → intervalo, 2º → fim de jogo)
+  end: /\bapit\w*\b.{0,30}\b(fim|final|encerr\w*|termin\w*|intervalo)\b|\b(fim|fin|final)\b.{0,12}\b(tempo|etapa|jogo|partida|papo)\b|\b(encerr|termin|acab)(a|ou|ado|ada|am|aram)\b.{0,12}\b(tempo|etapa|jogo|partida)\b|\bapito final\b|\bjuiz (encerra|termina|acaba|encerrou|terminou|acabou)\b|^(e )?(fim|encerrado|encerrou|terminou|termina|encerra)( o (jogo|tempo|primeiro tempo|segundo tempo))?$/,
   lineup: /\bescalac|\bescalad|\bvai a campo com\b|\btime titular\b|\bonze inicial\b|\bentra em campo com\b/,
 };
 
@@ -341,6 +344,11 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
   else if (RE.kickoff.test(text) && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
   if (RE.half.test(text) && period === '1H') out.push({ kind: 'halftime' });
   if (RE.full.test(text) && (period === '2H' || period === 'ET2' || period === 'PEN')) out.push({ kind: 'fulltime' });
+  // "apitou o fim", "encerrou", "terminou o tempo"… — só depois de 15 min de bola rolando (segurança)
+  if (!out.some((e) => e.kind === 'halftime' || e.kind === 'fulltime') && RE.end.test(text) && elapsedInPeriodMs(st.clock) >= 15 * 60_000) {
+    if (period === '1H') out.push({ kind: 'halftime' });
+    else if (period === '2H' || period === 'ET2' || period === 'PEN') out.push({ kind: 'fulltime' });
+  }
 
   // ── gol ──
   if (RE.goal.test(text) && !RE.goalNo.test(text) && period !== 'HT' && period !== 'FT') {

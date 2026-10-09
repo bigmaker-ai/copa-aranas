@@ -165,6 +165,15 @@ export interface ReplayTake {
   thumb?: string;
 }
 
+/** um gol do jogo: quem fez (se se sabe) e em que minuto */
+export interface GoalEntry {
+  team: Side;
+  player?: string;
+  number?: number;
+  /** "23'" */
+  minute: string;
+}
+
 /** Estado do replay: selo de canto + a "sala de edição" leve (takes + fila). */
 export interface Replay {
   active: boolean;
@@ -257,6 +266,8 @@ export interface OverlayState {
   referee?: Referee;
   /** replay em andamento (selo de canto) */
   replay?: Replay;
+  /** gols do jogo (nome + minuto) — aparecem na tela grande de intervalo / fim de jogo */
+  goalsLog?: GoalEntry[];
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;

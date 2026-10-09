@@ -113,3 +113,18 @@ Se o narrador falar **anulou / anulado / não valeu / impedimento / mão na bola
   automático se ainda não tinha ido pro ar).
 - Manual: **Momentos do jogo → gol anulado → ❌ ANULAR GOL DO <time>** (pede confirmação).
 - O Claude (se ligado) também reconhece anulações ditas de outro jeito.
+
+
+## Fim de tempo pelo apito
+
+"Apitou o fim", "encerrou", "terminou o tempo", "acabou o jogo", "fim de papo", "o árbitro encerra a
+partida"… → o sistema decide pelo placar: **1º tempo → INTERVALO**, **2º tempo → FIM DE JOGO**.
+Por segurança, essas frases genéricas só valem depois de **15 min** de bola rolando ("fim do primeiro
+tempo" dito por inteiro vale sempre). "O juiz apita a falta" e "acabou a jogada" não disparam.
+Começo, intervalo, 2º tempo e fim marcados como automático vão **na hora** (sem os 5 s de espera).
+
+## Gols na tela de intervalo / fim
+
+Cada gol confirmado fica registrado (nome + minuto). Na tela grande de **intervalo** e **fim de jogo**,
+embaixo de cada time: "⚽ VILARINO 12'" (sem nome: "CAMISA 9 38'"). Gol anulado sai da lista; corrigir
+o nome no cartão "Autor do gol" corrige aqui também. Zera ao escolher o jogo do dia.

@@ -15,6 +15,9 @@ export interface PeriodCardProps {
   awayColor?: string;
   homeScore?: number;
   awayScore?: number;
+  /** gols de cada time ("VILARINO 23'") — embaixo, no intervalo e no fim */
+  homeGoals?: string[];
+  awayGoals?: string[];
 }
 
 const TITLE = {
@@ -52,6 +55,13 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   const end = kind === 'kickoff' || kind === 'second_half' ? 135 : durationInFrames;
   const exit = seg(end - 18, end - 1, 0, 1);
   const final = kind === 'fulltime';
+  // intervalo / fim: lista dos gols embaixo de cada time (a tela cresce pra caber)
+  const showGoals = kind === 'halftime' || kind === 'fulltime';
+  const hg = showGoals ? (p.homeGoals ?? []) : [];
+  const ag = showGoals ? (p.awayGoals ?? []) : [];
+  const rows = Math.min(5, Math.max(hg.length, ag.length));
+  const PH = H + (rows ? 26 + rows * 40 : 0);
+  const goalsIn = sp(40, 18);
 
   const Team: React.FC<{ side: 'home' | 'away' }> = ({ side }) => {
     const name = side === 'home' ? p.homeName : p.awayName;
@@ -81,7 +91,7 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
         // recorte negativo em cima: o título fica pra fora do painel
         clipPath: `inset(-90px ${(1 - open) * 50}% -30px ${(1 - open) * 50}%)`,
       }}>
-        <Panel w={W} h={H} cut={34}>
+        <Panel w={W} h={PH} cut={34}>
           {/* título */}
           <div style={{
             position: 'absolute', left: '50%', top: -34, transform: `translateX(-50%) translateY(${(1 - tag) * 30}px)`,
@@ -90,7 +100,7 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
             clipPath: 'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
             boxShadow: `0 0 30px ${copa.green}`,
           }}>{TITLE[kind]}</div>
-          <div style={{ display: 'flex', alignItems: 'center', height: '100%', padding: '26px 56px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', height: H, padding: '26px 56px 0' }}>
             <Team side="home" />
             <div style={{
               width: 300, textAlign: 'center', transform: `scale(${0.6 + 0.4 * score})`, opacity: score,
@@ -105,6 +115,23 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
             </div>
             <Team side="away" />
           </div>
+          {rows > 0 && (
+            <div style={{
+              position: 'absolute', top: H - 34, left: 56, right: 56, display: 'flex', gap: 300,
+              opacity: goalsIn, transform: `translateY(${(1 - goalsIn) * 16}px)`,
+              borderTop: `1px solid ${copa.green}44`, paddingTop: 12,
+            }}>
+              {[hg, ag].map((list, k) => (
+                <div key={k} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4, alignItems: k ? 'flex-end' : 'flex-start' }}>
+                  {list.slice(0, 5).map((g, j) => (
+                    <div key={j} style={{ fontFamily: FONT_CONDENSED, fontSize: 30, fontWeight: 700, color: '#fff', letterSpacing: 1.5, whiteSpace: 'nowrap' }}>
+                      <span style={{ marginRight: 10 }}>⚽</span>{g}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
           <div style={{
             position: 'absolute', bottom: 14, left: 0, right: 0, textAlign: 'center',
             fontFamily: FONT_CONDENSED, fontSize: 18, fontWeight: 700, letterSpacing: 6, color: `${copa.green}cc`,

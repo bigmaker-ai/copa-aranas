@@ -18,6 +18,8 @@ import { ensurePy, pythonCmd } from './pydeps.js';
 const WORKER = path.resolve(process.cwd(), '..', 'narrador', 'narrador.py');
 const CFG_FILE = path.resolve(process.cwd(), 'narrador-config.json');
 const AUTO_SECS = 5;
+/** momentos do jogo (início, intervalo, 2º tempo, fim) marcados como automático vão direto */
+const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime'].includes(ev.kind) ? 0 : AUTO_SECS);
 
 /** quanto tempo uma sugestão parecida fica "repetida" (o narrador grita GOOOL várias vezes) */
 const COOLDOWN_MS: Record<MatchEvent['kind'], number> = {
@@ -111,11 +113,11 @@ export function registerNarrador(
       label: eventLabel(ev, deps.get()),
       heard: text,
       createdAt: at ?? now, // grito de gol: o lance é a hora do grito (replay certo)
-      autoAt: auto ? now + AUTO_SECS * 1000 : null,
+      autoAt: auto ? now + autoSecs(ev) * 1000 : null,
     };
     suggestions = [...suggestions, s].slice(-6);
     console.log('[narrador] sugestão:', s.label, '←', JSON.stringify(text));
-    if (auto) timers.set(s.id, setTimeout(() => confirm(s.id), AUTO_SECS * 1000));
+    if (auto) timers.set(s.id, setTimeout(() => confirm(s.id), autoSecs(ev) * 1000));
     push();
   }
 

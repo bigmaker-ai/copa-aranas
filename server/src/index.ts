@@ -7,6 +7,7 @@ import cors from 'cors';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import {
+  displayMs,
   isInbound,
   type Cue,
   type InboundMessage,
@@ -944,9 +945,15 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
     const who = ev.player ? ` — ${ev.number ? ev.number + ' ' : ''}${ev.player}` : '';
     // o gol aconteceu um pouco ANTES de alguém confirmar: narrador ~3 s, botão ~8 s
     lances.goal(`⚽ Gol do ${st.teams[ev.team].name}${who}`, heardAt ? heardAt - 3000 : Date.now() - 8000);
+    // registro pra tela de intervalo / fim (nome + minuto)
+    const minute = st.clock.period === 'PRE' ? '' : `${Math.floor(displayMs(st.clock, heardAt ?? Date.now()) / 60000) + 1}'`;
+    broadcastState(store.patch({ goalsLog: [...(st.goalsLog ?? []), { team: ev.team, player: ev.player, number: ev.number, minute }] } as any));
     artilheiro.goal(ev.team, ev.player, ev.number, heardAt ?? Date.now());
   } else if (ev.kind === 'goal_cancel') {
     lances.annul(st.teams[ev.team].name);
+    const log = [...(st.goalsLog ?? [])];
+    const k = log.map((g) => g.team).lastIndexOf(ev.team);
+    if (k >= 0) { log.splice(k, 1); broadcastState(store.patch({ goalsLog: log } as any)); }
     artilheiro.cancel(ev.team);
   } else if (ev.kind === 'card') {
     lances.mark('card', `${ev.card === 'red' ? '🟥' : '🟨'} ${ev.player ?? ''} (${st.teams[ev.team].name})`, (heardAt ?? Date.now()) - 4000);
@@ -960,6 +967,12 @@ const artilheiro = registerArtilheiro(app, {
   cue: fireCue,
   program: () => currentProgramScene(),
   replayActive: () => !!(store.get() as any).replay?.active,
+  // corrigiu o nome no "Autor do gol" → corrige também no registro dos gols
+  rename: (team, minute, player, number) => {
+    const log = [...(store.get().goalsLog ?? [])];
+    const k = log.map((g) => `${g.team}|${g.minute}`).lastIndexOf(`${team}|${minute.split(' ')[0]}`);
+    if (k >= 0) { log[k] = { ...log[k], player: player || undefined, number }; broadcastState(store.patch({ goalsLog: log } as any)); }
+  },
 });
 
 /* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
@@ -1000,6 +1013,7 @@ const narradorIA = registerNarradorIA(app, {
 const resetGame = () => {
   store.score('home', { value: 0 });
   store.score('away', { value: 0 });
+  store.patch({ goalsLog: [] } as any);
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,

@@ -35,6 +35,8 @@ export function registerArtilheiro(
     cue: (c: Cue) => void;
     program: () => Promise<string>;
     replayActive: () => boolean;
+    /** nome corrigido → corrige no registro dos gols (tela de intervalo / fim) */
+    rename?: (team: Side, minute: string, player: string, number?: number) => void;
   },
 ) {
   let cfg: Cfg = { enabled: true, delaySec: 180 };
@@ -162,6 +164,7 @@ export function registerArtilheiro(
       const player = 'player' in b ? String(b.player ?? '') : old.player;
       const number = 'number' in b ? Number(b.number) || undefined : old.number;
       pending[i] = { ...make(old.team, player, number, old.dueAt), id: old.id, minute: old.minute };
+      deps.rename?.(old.team, old.minute, pending[i].player, pending[i].number);
     }
     if (b.now) pending[i].dueAt = 0;
     res.json({ ok: true, item: pending[i] });

@@ -20,6 +20,10 @@ const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
 const isCard = (c: Cue): c is CueOf<'card'> => c.name === 'card';
 const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
 const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
+/** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
+const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
+  (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
+    `${g.player ? g.player.toUpperCase() : g.number ? `CAMISA ${g.number}` : 'GOL'}${g.minute ? ` ${g.minute}` : ''}`);
 
 /**
  * Se um render quebrar (ex: snapshot com formato antigo logo após um hot-reload),
@@ -141,6 +145,7 @@ export function OverlayApp() {
           homeLogo: st.teams.home.logoUrl, awayLogo: st.teams.away.logoUrl,
           homeColor: st.teams.home.color, awayColor: st.teams.away.color,
           homeScore: st.score.home, awayScore: st.score.away,
+          homeGoals: goalLines(st, 'home'), awayGoals: goalLines(st, 'away'),
         })} />
       <OneShotLayer cues={cueLog} state={state} match={isSub} component={SubStinger} duration={SUB_DURATION}
         toProps={(c, st) => ({
