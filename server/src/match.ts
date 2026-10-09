@@ -285,6 +285,11 @@ function findTeams(text: string, st: OverlayState): Array<{ side: Side; at: numb
 
 /** frase de LANCE (não é gol): vira lance marcado pros replays/melhores momentos */
 const RE_CHANCE = /\bquase\b|\bna trave\b|\btravessao\b|\bque chance\b|\bque lance\b|\bperde(u)? (o gol|a chance|uma chance)\b|\bdefend(e|eu)\b|\bque defesa\b|\bsalv(a|ou) (em cima|o goleiro|na linha)|\bpor pouco\b|\bpassou perto\b|\bra(s|z)pando\b|\buh+\b|\buu+h\b/;
+/** "vai começar", "daqui a pouco"… — o início ainda NÃO aconteceu */
+export function saysNotYet(raw: string): boolean {
+  return RE.notYet.test(norm(raw));
+}
+
 /** a frase fala que o gol foi anulado? */
 export function isAnnul(raw: string): boolean {
   return RE.annul.test(norm(raw));
@@ -310,7 +315,10 @@ const RE = {
   red: /cartao vermelho|vermelho direto|\bexpuls|\bleva o vermelho\b|\brecebe o vermelho\b|segundo amarelo/,
   // o Whisper às vezes ouve "saio/entre" no lugar de "sai/entra"
   sub: /\bsubstitui|\balteracao\b|\bmexe(u)? no time\b|\b(sai|saiu|saio)\b.*\b(entra|entrou|entre)\b|\b(entra|entrou|entre)\b.*\bno lugar d|\b(entra|entrou)\b.*\b(sai|saiu|saindo)\b/,
-  kickoff: /\b(comeca|comecou|inicia|iniciou|autoriza|apita)\w*\b.{0,30}\b(jogo|partida)\b|\bbola rolando\b|\brola a bola\b|\bta valendo\b|\besta valendo\b/,
+  // "come(ça/çou)…" tolerante ao Whisper ("comeão", "comear"), mas não "comentar"/"comemorar"
+  kickoff: /\b(come(?!nt|m)\w*|inici\w*|autoriz\w*|apita\w*)\b.{0,30}\b(jogo|partida)\b|\b[bv]ola rolando\b|\brola a bola\b|\b(ta|esta) valendo\b/,
+  // o início ainda NÃO aconteceu ("vai começar", "daqui a pouco começa")
+  notYet: /\b(vai|vamos|daqui|logo mais|ja ja|instantes|prestes|minutos para|antes d|aguard|espera|ainda nao|quando)\b/,
   second: /\b(comeca|comecou|recomeca|recomecou|inicia|iniciou)\w*\b.{0,25}\bsegundo tempo\b|\bbola rolando (para|pro) (o )?segundo tempo\b|\bsegundo tempo (ja )?(comeca|comecou|rolando)/,
   // "fin" = o Whisper às vezes escreve "Fin de jogo"
   half: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrado)\b.{0,20}\b(primeiro tempo|primeira etapa)\b|\b(vamos|fomos) (para|pro) (o )?intervalo\b|\bintervalo de jogo\b/,
@@ -341,7 +349,7 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
 
   // ── fases do jogo ──
   if ((period === 'HT' || /segundo tempo/.test(text)) && RE.second.test(text) && period !== '2H') out.push({ kind: 'second_half' });
-  else if (RE.kickoff.test(text) && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
+  else if (RE.kickoff.test(text) && !RE.notYet.test(text) && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
   if (RE.half.test(text) && period === '1H') out.push({ kind: 'halftime' });
   if (RE.full.test(text) && (period === '2H' || period === 'ET2' || period === 'PEN')) out.push({ kind: 'fulltime' });
   // "apitou o fim", "encerrou", "terminou o tempo"… — só depois de 15 min de bola rolando (segurança)

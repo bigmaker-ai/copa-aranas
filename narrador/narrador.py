@@ -56,7 +56,7 @@ _add_cuda_dlls()
 
 SR = 16000
 BLOCK = 480                # 30 ms
-MAX_SEG = 6.0              # corta frases longas (narrador não para de falar)
+MAX_SEG = 4.5              # corta frases longas (narrador não para de falar) — menor = responde antes
 MIN_SPEECH = 0.5           # menos que isso = barulho
 SHOUT_MIN = float(os.environ.get('NARRADOR_SHOUT_MIN') or 1.4)  # grito de gol: vogal sustentada (s)
 AUDIO_KEEP = 30            # guarda as últimas frases em server/narrador-audio (pra ajustar o detector)
@@ -95,7 +95,8 @@ class Server:
         try:
             r = json.loads(urllib.request.urlopen(self.base + '/api/narrador/vocab', timeout=5).read())
             names = list(dict.fromkeys([*r.get('teams', []), *r.get('players', [])]))
-            self.vocab = ('Gooooool! ' + ', '.join(n.title() for n in names if n))[:700]
+            # (nada de "Gooooool!" aqui: o Whisper passava a INVENTAR gol em trecho que não entendia)
+            self.vocab = ', '.join(n.title() for n in names if n)[:700]
         except Exception:  # noqa: BLE001
             pass
         self.vocab_at = time.time()
@@ -182,6 +183,7 @@ class Local:
         self.name = model_name
         self.model = None
         self.err = ''
+        self.lock = threading.Lock()
         threading.Thread(target=self._load, daemon=True).start()
 
     def _load(self):
@@ -207,9 +209,23 @@ class Local:
         if not self.model:
             raise RuntimeError(f'Whisper local indisponível: {self.err}')
         extra = {'hotwords': prompt} if prompt else {}
-        segs, _ = self.model.transcribe(audio, language='pt', beam_size=1, vad_filter=False,
-                                        initial_prompt=prompt or None, condition_on_previous_text=False, **extra)
-        return ' '.join(s.text.strip() for s in segs).strip()
+        with self.lock:  # um de cada vez na placa (a frase inteira tem prioridade sobre a espiada)
+            # só "hotwords" (sem initial_prompt): medido 2,0 s × 2,3 s, e o initial_prompt fazia o
+            # Whisper INVENTAR nomes da lista no começo da frase ("Ranca Toco, daqui a pouco…")
+            segs, _ = self.model.transcribe(audio, language='pt', beam_size=1, vad_filter=False,
+                                            condition_on_previous_text=False, **extra)
+            return ' '.join(s.text.strip() for s in segs).strip()
+
+    def peek(self, audio):
+        """espiada rápida (escuta do início): só se a placa estiver LIVRE — nunca faz a frase esperar"""
+        if not self.model or not self.lock.acquire(blocking=False):
+            return None
+        try:
+            segs, _ = self.model.transcribe(audio, language='pt', beam_size=1, vad_filter=False,
+                                            condition_on_previous_text=False, without_timestamps=True)
+            return ' '.join(s.text.strip() for s in segs).strip()
+        finally:
+            self.lock.release()
 
 
 # ───────────────────────── grito de gol ─────────────────────────
@@ -277,6 +293,73 @@ def keep_audio(audio, secs_shout, text):
             os.remove(os.path.join(d, x))
     except Exception as e:  # noqa: BLE001
         log('não consegui guardar o áudio:', e)
+
+
+# ───────────────────────── escuta rápida (início do jogo) ─────────────────────────
+
+PARTIAL_EVERY = 0.3   # s entre uma espiada e outra
+PARTIAL_WIN = 6.0     # s: lê a FRASE INTEIRA desde o começo (com 2,5 s, "daqui a pouco | começa o
+                      # jogo" perdia o "daqui a pouco" e dava início falso — visto no teste)
+
+
+class Partial:
+    """ANTES do jogo e no INTERVALO (quando o servidor diz que quer), o MESMO Whisper das frases espia
+    a fala ENQUANTO ela acontece — só quando a placa está livre (um modelo só: dois modelos juntos
+    engasgaram a placa no teste, a frase chegou a levar 30 s). Procura "começa o jogo / bola rolando"
+    sem esperar a frase terminar. Com a bola rolando, fica desligado."""
+
+    def __init__(self, srv, local):
+        self.srv = srv
+        self.local = local
+        self.want = False
+        self.want_at = 0.0
+        self.busy = False
+        self.last = 0.0
+        self.last_text = ''
+
+    def _wanted(self):
+        # DESLIGADA por padrão: medido nesta máquina (GTX 1650 + OBS), as espiadas ocupam a placa e as
+        # frases normais passam a demorar 10-30 s. Liga com NARRADOR_FAST=1 numa placa com folga.
+        if os.environ.get('NARRADOR_FAST') != '1':
+            return False
+        if time.time() - self.want_at > 2:
+            self.want_at = time.time()
+            try:
+                r = json.loads(urllib.request.urlopen(self.srv.base + '/api/narrador/partial', timeout=2).read())
+                self.want = bool(r.get('want'))
+            except Exception:  # noqa: BLE001
+                self.want = False
+        return self.want
+
+    def maybe(self, seg):
+        if self.busy or not seg.active or time.time() - self.last < PARTIAL_EVERY or self.local.lock.locked():
+            return
+        if not self._wanted():
+            return
+        n = int(PARTIAL_WIN * SR / BLOCK)
+        audio = np.concatenate(seg.buf[-n:]) if seg.buf else None
+        if audio is None or len(audio) < 0.9 * SR:
+            return
+        self.busy = True
+        self.last = time.time()
+        threading.Thread(target=self._run, args=(audio,), daemon=True).start()
+
+    def _run(self, audio):
+        try:
+            t0 = time.time()
+            text = self.local.peek(audio)
+            ms = round((time.time() - t0) * 1000)
+            if text is None:
+                return
+            if os.environ.get('NARRADOR_FAST_LOG'):
+                log(f'⚡ {len(audio) / SR:.1f}s→{ms}ms: {text}')
+            if text and text != self.last_text:
+                self.last_text = text
+                self.srv.post('/api/narrador/partial', {'text': text, 'ms': ms})
+        except Exception as e:  # noqa: BLE001
+            log('escuta rápida falhou:', e)
+        finally:
+            self.busy = False
 
 
 # ───────────────────────── cortar frases ─────────────────────────
@@ -398,12 +481,14 @@ def main():
                 log(f'{engine} {secs:.1f}s→{ms}ms: {text}' + (f'   📣 GRITO {shout:.1f}s' if shout >= SHOUT_MIN else ''))
             keep_audio(audio, shout, text)
             srv.post('/api/narrador/heard', {'text': text, 'engine': engine, 'ms': ms, 'error': err if not text else '',
+                                             'lag': round(time.time() - t0 + secs, 2),
                                              'shout': shout if shout >= SHOUT_MIN else 0, 'secs': round(secs, 2),
                                              'groqReqLastMin': n, 'groqAudioSecLastHour': round(aud)})
 
     th = threading.Thread(target=worker, daemon=True)
     th.start()
     seg = Segmenter(lambda audio: phrases.put(audio))
+    fast = Partial(srv, local)
 
     if a.file:
         from faster_whisper.audio import decode_audio
@@ -412,6 +497,7 @@ def main():
         t0 = time.time()
         for i in range(0, len(audio) - BLOCK, BLOCK):
             seg.feed(audio[i:i + BLOCK])
+            fast.maybe(seg)
             # tempo real: espera o relógio alcançar o áudio
             ahead = (i + BLOCK) / SR / a.speed - (time.time() - t0)
             if ahead > 0:
@@ -438,6 +524,7 @@ def main():
         log('ouvindo:', name)
         while True:
             seg.feed(blocks.get())
+            fast.maybe(seg)
 
 
 if __name__ == '__main__':

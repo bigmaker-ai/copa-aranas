@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { MatchEvent, NarradorStatus, OutboundMessage, OverlayState, Suggestion } from '@aranas/shared';
-import { applyMatchEvent, eventLabel, isAnnul, isChance, parseNarration, rosterOf, sideMentioned, type MatchDeps } from './match.js';
+import { applyMatchEvent, eventLabel, isAnnul, isChance, parseNarration, rosterOf, saysNotYet, sideMentioned, type MatchDeps } from './match.js';
 import { ensurePy, pythonCmd } from './pydeps.js';
 
 /**
@@ -131,7 +131,15 @@ export function registerNarrador(
     if (!s) return { ok: false, error: 'sugestão não existe mais' };
     drop(id);
     const r = applyMatchEvent(edited ?? s.event, deps);
-    if (r.ok) { noteGoal(edited ?? s.event); deps.onEvent?.(edited ?? s.event, s.createdAt); }
+    if (r.ok) {
+      const ev = edited ?? s.event;
+      // início percebido com atraso: o cronômetro já começa no tempo certo (até 15 s)
+      if ((ev.kind === 'kickoff' || ev.kind === 'second_half') && s.createdAt < Date.now() - 300) {
+        deps.clock({ action: 'set', ms: Math.min(15_000, Date.now() - s.createdAt) });
+      }
+      noteGoal(ev);
+      deps.onEvent?.(ev, s.createdAt);
+    }
     push();
     return r;
   }
@@ -319,6 +327,31 @@ export function registerNarrador(
     return true;
   }
 
+  /* ── ESCUTA RÁPIDA: só o INÍCIO (começa o jogo / 2º tempo), ~1 s depois de falado ── */
+  const waitingStart = () => ['PRE', 'HT', 'FT'].includes(deps.get().clock.period);
+  app.get('/api/narrador/partial', (_req, res) => res.json({ ok: true, want: waitingStart() }));
+  // o que foi ouvido nos últimos segundos (escuta rápida + frases completas)
+  const recentText: Array<{ t: number; text: string }> = [];
+  const remember = (text: string) => {
+    recentText.push({ t: Date.now(), text });
+    while (recentText.length && Date.now() - recentText[0].t > 10_000) recentText.shift();
+  };
+  app.post('/api/narrador/partial', (req, res) => {
+    const text = String(req.body?.text ?? '').trim();
+    // "daqui a pouco começa…" dito há pouco → a escuta rápida não decide (o caminho normal decide)
+    const notYet = recentText.some((r) => Date.now() - r.t < 4000 && saysNotYet(r.text));
+    if (text) remember(text);
+    if (text && waitingStart() && !notYet) {
+      const evs = parseNarration(text, deps.get()).filter((e) => e.kind === 'kickoff' || e.kind === 'second_half');
+      // falado ~1 s antes de chegar aqui (+ o tempo da espiada)
+      for (const ev of evs) {
+        console.log(`[narrador] ⚡ escuta rápida: ${ev.kind} ← “${text}”`);
+        suggest(ev, `⚡ ${text}`, Date.now() - (Number(req.body?.ms) || 0) - 1000);
+      }
+    }
+    res.json({ ok: true });
+  });
+
   app.post('/api/narrador/heard', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.groqReqLastMin === 'number') status.groqReqLastMin = b.groqReqLastMin;
@@ -333,6 +366,7 @@ export function registerNarrador(
       pending.texts.push(text);
       resolvePending();
     }
+    if (text) remember(text);
     const annul = !!text && onAnnul(text);
     if (text) {
       const prev = heard[heard.length - 1];
@@ -345,7 +379,10 @@ export function registerNarrador(
         const both = `${prev.text} ${text}`;
         evs = parseNarration(both, deps.get());
         for (const ev of evs) suggest(ev, both);
-      } else for (const ev of evs) suggest(ev, text);
+      } else {
+        const spokenAt = Date.now() - Math.round((Number(b.lag) || 0) * 1000);
+        for (const ev of evs) suggest(ev, text, ev.kind === 'kickoff' || ev.kind === 'second_half' ? spokenAt : undefined);
+      }
       // as regras já pegaram o gol (o narrador falou o time junto): o grito pendente não precisa
       if (pending && evs.some((e) => e.kind === 'goal')) {
         clearTimeout(pending.timer);

@@ -128,3 +128,17 @@ Começo, intervalo, 2º tempo e fim marcados como automático vão **na hora** (
 Cada gol confirmado fica registrado (nome + minuto). Na tela grande de **intervalo** e **fim de jogo**,
 embaixo de cada time: "⚽ VILARINO 12'" (sem nome: "CAMISA 9 38'"). Gol anulado sai da lista; corrigir
 o nome no cartão "Autor do gol" corrige aqui também. Zera ao escolher o jogo do dia.
+
+
+## Quanto demora o início automático (medido, GTX 1650 + OBS)
+
+- "Bola rolando!" / "Começa o jogo!" com uma pausa depois → **~2,5 s** até o início entrar.
+- Narrador emendando sem pausa → **5–8 s** (espera a frase fechar; frase longa é cortada a cada 4,5 s).
+- **O cronômetro já começa contando o atraso** — o tempo do jogo fica certo mesmo com a demora.
+- "Daqui a pouco começa", "vai começar", "comentar o jogo" não disparam.
+- Quer o placar/“COMEÇA O JOGO” no instante exato? Aperte **▶ Começa o jogo** (Momentos do jogo);
+  o automático fica de reserva (se você já apertou, ele não repete).
+- "Escuta rápida" (espiar a fala enquanto acontece): testada e **desligada** — nesta placa as espiadas
+  atrasavam as frases normais (10–30 s). Liga com `NARRADOR_FAST=1` numa placa com folga.
+- A dica de nomes vai só como *hotwords*: mais rápido (2,0 s × 2,3 s) e sem o Whisper inventar
+  nomes no começo da frase. Tirado o "Gooooool!" da dica (fazia o Whisper inventar gol).
