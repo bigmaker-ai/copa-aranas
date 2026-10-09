@@ -132,16 +132,85 @@ export function NarradorCard({ ctl }: { ctl: Ctl }) {
       </div>
       <p className="hint">Recomendado: deixar placar/cartão/substituição só confirmando — o narrador fala “quase gol”, revive lances…</p>
 
+      <ClaudeBox base={api.httpBase} />
+
       <span className="field">testar uma frase (sem microfone)</span>
       <div className="row">
         <input type="text" placeholder="ex: gol do Aranãs, Barros camisa 10" value={test} onChange={(e) => setTest(e.target.value)}
           onKeyDown={async (e) => {
             if (e.key !== 'Enter') return;
             const r = await api.narradorTest(test);
-            setMsg(r.ok && Array.isArray(r.events) && r.events.length ? '' : 'nada reconhecido nessa frase');
+            if (r.ok && Array.isArray(r.events) && r.events.length) return setMsg('');
+            // as regras não entenderam: se o Claude estiver ligado, ele tenta
+            const ia = await fetch(`${api.httpBase}/api/narrador/ia/test`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: test }) })
+              .then((x) => x.json()).catch(() => null);
+            setMsg(ia?.passes ? 'as regras não pegaram — mandei pro Claude 🤖 (se ligado), aguarde uns segundos' : 'nada reconhecido nessa frase');
           }} style={{ flex: 1 }} />
       </div>
     </section>
+  );
+}
+
+/* ───────────── CLAUDE TIRA AS DÚVIDAS (opcional) ───────────── */
+
+interface IaInfo {
+  ok: boolean;
+  enabled: boolean;
+  model: string;
+  queue: number;
+  busy: boolean;
+  stats: { calls: number; phrases: number; found: number; inTok: number; outTok: number; costUsd: number; avgMs: number; lastError: string };
+  recent: Array<{ at: number; text: string; kind: string }>;
+}
+const IA_KIND: Record<string, string> = {
+  goal: '⚽ gol', card: '🟨 cartão', sub: '🔁 substituição', pause: '⏸ parada', resume: '▶ voltou',
+  kickoff: '▶ início', halftime: '⏸ intervalo', second_half: '▶ 2º tempo', fulltime: '🏁 fim',
+};
+
+function ClaudeBox({ base }: { base: string }) {
+  const [d, setD] = useState<IaInfo | null>(null);
+  const load = () => fetch(`${base}/api/narrador/ia`).then((r) => r.json()).then(setD).catch(() => {});
+  useEffect(() => {
+    load();
+    const i = setInterval(load, 3000);
+    return () => clearInterval(i);
+  }, [base]);
+  if (!d) return null;
+  const set = (body: unknown) =>
+    fetch(`${base}/api/narrador/ia`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(load);
+  const s = d.stats;
+  return (
+    <div className="ia-box">
+      <label className="check">
+        <input type="checkbox" checked={d.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+        <b>🤖 Claude tira as dúvidas</b> — o que as regras não entenderem vai pro Claude (usa a conta do Claude Code deste PC)
+      </label>
+      {d.enabled && (
+        <>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <span className="hint" style={{ margin: 0 }}>modelo</span>
+            <select value={d.model} onChange={(e) => set({ model: e.target.value })} style={{ flex: '0 0 auto' }}>
+              <option value="haiku">Haiku (leve, gasta menos)</option>
+              <option value="sonnet">Sonnet (mais esperto, gasta mais)</option>
+            </select>
+            <span className="hint" style={{ margin: 0 }}>{d.busy ? '🤖 pensando…' : d.queue ? `${d.queue} frase(s) na fila` : ''}</span>
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Neste jogo: {s.calls} consulta(s) · {s.phrases} frase(s) · {s.found} acontecimento(s) achado(s)
+            {s.calls > 0 && ` · ~${Math.round(s.avgMs / 100) / 10} s cada · ${((s.inTok + s.outTok) / 1000).toFixed(1)} mil tokens (≈ US$ ${s.costUsd.toFixed(3)} se fosse pago à parte)`}
+          </p>
+          {s.lastError && <p className="hint" style={{ margin: 0, color: '#ff9b8f' }}>⚠ {s.lastError}</p>}
+          {d.recent.length > 0 && (
+            <div className="heard">
+              {d.recent.slice(-3).map((r) => (
+                <div key={r.at}>{IA_KIND[r.kind] ?? r.kind} ← “{r.text}”</div>
+              ))}
+            </div>
+          )}
+          <p className="hint" style={{ margin: 0 }}>O que o Claude acha aparece como sugestão com 🤖 — nunca vai sozinho pro ar; você confirma.</p>
+        </>
+      )}
+    </div>
   );
 }
 

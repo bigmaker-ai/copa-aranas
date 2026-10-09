@@ -65,6 +65,7 @@ import { registerAtem } from './atem.js';
 import { registerEquipe } from './equipe.js';
 import { registerCelcam } from './celcam.js';
 import { registerPatrocinio } from './patrocinio.js';
+import { registerNarradorIA } from './narrador-ia.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -949,7 +950,7 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
 }
 
 /* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
-registerNarrador(app, {
+const narrador = registerNarrador(app, {
   port: PORT,
   get: () => store.get(),
   cue: fireCue,
@@ -965,10 +966,20 @@ registerNarrador(app, {
   broadcast: (m) => hub.broadcast(m),
   onEvent: onMatchEvent,
   // frases de lance ("na trave", "que chance"…) viram lance marcado (sem sugestão)
-  onHeard: (text) => {
-    if (isChance(text)) lances.mark('chance', `🎙 “${text.slice(0, 60)}”`, Date.now() - 3000);
-    patrocinio.heard(text);
+  onHeard: (text, handled) => {
+    const chance = isChance(text);
+    if (chance) lances.mark('chance', `🎙 “${text.slice(0, 60)}”`, Date.now() - 3000);
+    const pause = patrocinio.heard(text);
+    // o que as regras grátis não entenderam (e tem cara de acontecimento) vai pro Claude, se ligado
+    narradorIA.heard(text, handled || pause || chance);
   },
+});
+/* Claude tira as dúvidas do narrador (opcional, usa a conta do Claude Code deste PC) */
+const narradorIA = registerNarradorIA(app, {
+  get: () => store.get(),
+  suggest: (ev, text) => narrador.suggest(ev, text),
+  pause: (text) => patrocinio.pauseFrom(text),
+  resume: (text) => patrocinio.resumeFrom(text),
 });
 
 /* calendário do campeonato (iFut): "jogo de hoje" com um toque */

@@ -441,12 +441,16 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     if (active && !hold) run(() => exit()).catch(() => {});
   }
   /** cada frase do narrador */
-  function heardText(raw: string) {
-    if (cfg.auto.mode === 'off') return;
+  /** devolve true se a frase era de parada/volta (aí o Claude não precisa olhar) */
+  function heardText(raw: string): boolean {
     const t = norm(raw);
-    if (!t) return;
-    if (RE_RESUME.test(t)) closePause('narrador: jogo voltou');
-    else if (RE_PAUSE.test(t)) openPause('jogo parado / atendimento', 'narr', raw, 4 * 60_000);
+    if (!t) return false;
+    const resume = RE_RESUME.test(t), stop = !resume && RE_PAUSE.test(t);
+    if (cfg.auto.mode !== 'off') {
+      if (resume) closePause('narrador: jogo voltou');
+      else if (stop) openPause('jogo parado / atendimento', 'narr', raw, 4 * 60_000);
+    }
+    return resume || stop;
   }
   /** a cena no ar pode receber o patrocínio? (não entra em cima de replay/vinheta) */
   const okProgram = (p: string) => !!p && p !== PATRO_SCENE && !/replay|vinheta|studio|est[uú]dio/i.test(p);
@@ -596,5 +600,8 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     toggle: () => run(() => (active ? exit() : enter())),
     set: (on: boolean) => run(() => (on ? enter() : exit())),
     heard: heardText,
+    /** o Claude entendeu parada / volta numa frase que as regras não pegaram */
+    pauseFrom: (text: string) => { if (cfg.auto.mode !== 'off') openPause('jogo parado (🤖)', 'narr', text, 4 * 60_000); },
+    resumeFrom: (_text: string) => closePause('🤖 jogo voltou'),
   };
 }

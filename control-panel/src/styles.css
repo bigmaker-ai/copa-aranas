@@ -1270,3 +1270,4 @@ label.field {
 .patro-alert button.no { background: transparent; color: #fff; border: 1px solid #fff8; }
 .patro-auto { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px; border-radius: 10px; background: #ffffff08; }
 .patro-auto .hint button { padding: 4px 10px; margin-left: 6px; }
+.ia-box { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 10px; border-radius: 10px; background: #7b5cff14; border: 1px solid #7b5cff55; }

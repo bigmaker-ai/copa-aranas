@@ -74,3 +74,18 @@ Ainda falta testar com o **áudio de um narrador de verdade**.
 servidor instala as bibliotecas Python (`requirements.txt`) na primeira vez que o ouvinte ou o
 impedimento 3D precisam. O `scripts/setup.ps1` também instala tudo, inclusive o CUDA do
 Whisper se tiver placa NVIDIA.
+
+
+## 🤖 Claude tira as dúvidas (opcional)
+
+No cartão **🎙 Ouvinte do narrador**, marque **"Claude tira as dúvidas"**. As regras grátis continuam
+fazendo o óbvio, na hora. As frases que elas **não** entenderam mas têm cara de acontecimento
+(uma peneira larga com ~150 expressões: gírias de gol, cartão, substituição, atendimento, volta do
+jogo, começo/fim de tempo) vão em lotes pro Claude, usando a **conta do Claude Code deste PC**
+(`claude -p`, modelo Haiku, sem ferramentas). Cada lote gasta ~1–3 mil tokens e leva alguns segundos.
+
+- O que o Claude achar vira sugestão marcada **🤖** — **nunca vai sozinha pro ar**, você confirma.
+- Parada/volta do jogo achadas pelo Claude abrem/fecham a parada do patrocínio.
+- O cartão mostra quantas consultas, frases e tokens o jogo já usou.
+- Desmarcar volta ao jeito de antes (só as regras).
+- Precisa do Claude Code instalado e logado no PC da transmissão.

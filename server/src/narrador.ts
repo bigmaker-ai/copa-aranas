@@ -51,10 +51,10 @@ export function registerNarrador(
     port: number;
     /** depois de aplicar um acontecimento (heardAt = quando o narrador falou) */
     onEvent?: (ev: MatchEvent, heardAt?: number) => void;
-    /** cada frase ouvida (pros lances marcados sozinhos) */
-    onHeard?: (text: string) => void;
+    /** cada frase ouvida (lances marcados sozinhos, patrocínio, Claude); handled = as regras entenderam */
+    onHeard?: (text: string, handled: boolean) => void;
   },
-): void {
+): { suggest: (ev: MatchEvent, text: string) => void } {
   let cfg = loadCfg();
   let proc: ChildProcessWithoutNullStreams | null = null;
   const status: NarradorStatus = {
@@ -91,7 +91,8 @@ export function registerNarrador(
       return;
     }
     recent.push({ key, at: now });
-    const auto = !!cfg.auto[ev.kind];
+    // sugestão do Claude (🤖) nunca vai sozinha pro ar: sempre o operador confirma
+    const auto = !!cfg.auto[ev.kind] && !text.startsWith('🤖');
     const s: Suggestion = {
       id: `s${now.toString(36)}${++seq}`,
       event: ev,
@@ -237,7 +238,6 @@ export function registerNarrador(
       const prev = heard[heard.length - 1];
       heard.push({ t: Date.now(), text, engine: String(b.engine ?? '') });
       while (heard.length > 40) heard.shift();
-      deps.onHeard?.(text);
       let evs = parseNarration(text, deps.get());
       // frase sozinha não disse nada? junta com a anterior (o narrador quebra a frase:
       // "Substituição no Aranãs" | "sai o Freitas, entra o Cordeiro")
@@ -246,6 +246,7 @@ export function registerNarrador(
         evs = parseNarration(both, deps.get());
         for (const ev of evs) suggest(ev, both);
       } else for (const ev of evs) suggest(ev, text);
+      deps.onHeard?.(text, evs.length > 0);
     }
     push();
     res.json({ ok: true });
@@ -276,6 +277,7 @@ export function registerNarrador(
   });
 
   process.on('exit', () => proc?.kill());
+  return { suggest };
 }
 
 export type { OverlayState };
