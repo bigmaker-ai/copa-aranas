@@ -11,6 +11,10 @@ interface Rect { x: number; y: number; w: number; h: number }
 interface ArtV { i: number; file: string; on: boolean; auto: boolean; found: boolean; game: Rect }
 interface Data {
   ok: boolean;
+  mode: 'auto' | 'cena';
+  oldScene: string;
+  obs: { connected: boolean; program: string; caScene: boolean; caParts: boolean; others: string[] };
+  onAirNow: boolean;
   folder: string;
   seconds: number;
   slideSeconds: number;
@@ -92,17 +96,19 @@ export function PatrocinioCard() {
   };
 
   const onCount = d.arts.filter((a) => a.on).length;
+  const live = d.active || d.onAirNow;
+  const canTest = d.mode === 'cena' ? !!d.oldScene : onCount > 0 && !d.work.busy;
 
   return (
     <section className="card patro">
       <h2>🏷️ Tela de patrocínio</h2>
 
-      {d.active ? (
+      {live ? (
         <button className="primary big patro-on" disabled={busy} onClick={() => act('/api/patrocinio/off')}>
           ⤺ VOLTAR AO JOGO {d.leftSec != null ? `(volta sozinho em ${d.leftSec}s)` : ''}
         </button>
       ) : (
-        <button className="primary big" disabled={busy || !onCount || d.work.busy} onClick={() => act('/api/patrocinio/on')}>
+        <button className="primary big" disabled={busy || !canTest} onClick={() => act('/api/patrocinio/on')}>
           🏷️ PATROCÍNIO NO AR
         </button>
       )}
@@ -113,6 +119,34 @@ export function PatrocinioCard() {
             ? `O jogo encolhe pra dentro da arte, fica ${d.seconds}s e volta sozinho. ${onCount} arte(s) no rodízio — cada clique mostra a próxima.`
             : 'Nenhuma arte ainda: abra "ajustar" e escolha a pasta das artes.'}
       </p>
+      {/* o que já existe no OBS */}
+      <div className={`patro-obs ${d.obs.connected && (d.mode === 'cena' ? d.obs.others.includes(d.oldScene) : d.obs.caScene && d.obs.caParts) ? 'ok' : ''}`}>
+        {!d.obs.connected
+          ? '⚠ OBS desconectado'
+          : d.mode === 'cena'
+            ? d.obs.others.includes(d.oldScene) ? `✅ usando a sua cena “${d.oldScene}”` : `❌ a cena “${d.oldScene || '?'}” não existe mais no OBS`
+            : d.obs.caScene && d.obs.caParts
+              ? '✅ a tela “[CA] Patrocínio” já existe no OBS'
+              : d.obs.caScene ? '⚠ a cena “[CA] Patrocínio” existe, mas faltam partes — clique em MONTAR' : '➕ a tela ainda não existe no OBS — é criada no 1º uso (ou clique em MONTAR)'}
+        {d.mode === 'auto' && d.obs.connected && !(d.obs.caScene && d.obs.caParts) && (
+          <button className="ghost" disabled={busy} onClick={() => act('/api/patrocinio/setup')}>MONTAR NO OBS</button>
+        )}
+      </div>
+      {d.obs.others.length > 0 && (
+        <div className="patro-old">
+          <span className="hint" style={{ margin: 0 }}>
+            Achei {d.obs.others.length > 1 ? 'cenas de patrocínio feitas' : 'uma cena de patrocínio feita'} antes no OBS:
+          </span>
+          <select value={d.mode === 'cena' ? d.oldScene : ''} onChange={(e) => act('/api/patrocinio/mode', e.target.value ? { mode: 'cena', scene: e.target.value } : { mode: 'auto' })}>
+            <option value="">usar a animação do sistema ([CA] Patrocínio)</option>
+            {d.obs.others.map((s) => <option key={s} value={s}>usar a minha cena “{s}”</option>)}
+          </select>
+        </div>
+      )}
+
+      <button className={`ghost patro-test ${live ? 'on' : ''}`} disabled={busy || (!live && !canTest)} onClick={() => act('/api/patrocinio/test')}>
+        {live ? '🧪 TIRAR DO AR (teste)' : '🧪 TESTAR: PÔR NO AR (fica até tirar)'}
+      </button>
       {d.work.error && <div className="prep-msg">{d.work.error}</div>}
       {msg && <div className="prep-msg">{msg}</div>}
 

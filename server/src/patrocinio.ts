@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { Jimp } from 'jimp';
-import { MARK, currentProgramScene, obsRaw } from './obs.js';
+import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
 
 /**
  * TELA DE PATROCÍNIO (estilo Cazé): o jogo ENCOLHE e entra na janela da arte do patrocinador,
@@ -37,14 +37,24 @@ interface Art {
   fix: { x: number; y: number; w: number } | null; // ajuste manual do jogo (fração da tela)
   on: boolean; // entra no rodízio
 }
-interface Cfg { folder: string; arts: Art[]; seconds: number; slideSeconds: number; animMs: number; next: number }
+interface Cfg {
+  folder: string;
+  arts: Art[];
+  seconds: number;
+  slideSeconds: number;
+  animMs: number;
+  next: number;
+  /** 'auto' = a animação do sistema ("[CA] Patrocínio") · 'cena' = uma cena de patrocínio feita antes, no OBS */
+  mode: 'auto' | 'cena';
+  oldScene: string;
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lerp = (a: Rect, b: Rect, t: number): Rect => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
 export function registerPatrocinio(app: Express, deps: { liveScene: () => string }) {
-  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0 };
+  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '' };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
   } catch {
@@ -218,6 +228,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   }
 
   async function enter(o: { hold?: boolean; art?: number } = {}) {
+    if (cfg.mode === 'cena') return enterOld(!!o.hold);
     if (active) return o.art != null ? showArt(o.art) : { ok: true };
     if (work.busy) return { ok: false, error: 'ainda preparando as artes — espere uns segundos' };
     const i = o.art != null && cfg.arts[o.art] ? o.art : pickNext();
@@ -273,21 +284,94 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     if (i >= 0 && i !== curArt) await showArt(i);
   }
 
+  /* ── cena de patrocínio feita antes no OBS: só troca pra ela (com a transição do OBS) e volta ── */
+  async function enterOld(h: boolean) {
+    if (!cfg.oldScene) return { ok: false, error: 'escolha qual cena de patrocínio usar' };
+    const obs = await obsRaw();
+    const prog = await currentProgramScene();
+    if (prog !== cfg.oldScene) from = prog;
+    await obs.call('SetCurrentProgramScene', { sceneName: cfg.oldScene });
+    active = true;
+    hold = h;
+    clearTimers();
+    if (!h) { endsAt = Date.now() + cfg.seconds * 1000; backTimer = setTimeout(() => run(() => exit()).catch(() => {}), cfg.seconds * 1000); }
+    else endsAt = 0;
+    return { ok: true };
+  }
+
+  /** pra onde voltar: a cena de antes; se o servidor reiniciou no meio, a que está aninhada na tela */
+  async function goBack(force: boolean) {
+    const obs = await obsRaw();
+    const { scenes } = (await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> };
+    const has = (n: string) => !!n && scenes.some((s) => s.sceneName === n);
+    let target = has(from) ? from : '';
+    if (!target) {
+      try {
+        const items = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sourceType: string }>;
+        target = items.find((i) => i.sourceType === 'OBS_SOURCE_TYPE_SCENE' && has(i.sourceName))?.sourceName ?? '';
+      } catch {
+        /* sem a cena */
+      }
+    }
+    if (!target && has(deps.liveScene())) target = deps.liveScene();
+    if (!target) return obsBackLive();
+    if (force) await cutTo(target);
+    else await obs.call('SetCurrentProgramScene', { sceneName: target });
+    return { ok: true };
+  }
+
   async function exit() {
     clearTimers();
-    if (!active) return { ok: true };
-    active = false;
+    const prog = await currentProgramScene();
     endsAt = 0;
-    if ((await currentProgramScene()) !== PATRO_SCENE) return { ok: true }; // o operador já trocou de cena
+    // patrocínio no ar mesmo sem o sistema saber (ex.: o servidor reiniciou no meio): volta pra câmera
+    if (!active) {
+      if (prog === PATRO_SCENE) return goBack(true);
+      if (cfg.oldScene && prog === cfg.oldScene) return goBack(false);
+      return { ok: true };
+    }
+    active = false;
+    if (cfg.mode === 'cena') {
+      if (prog === cfg.oldScene) return goBack(false);
+      return { ok: true };
+    }
+    if (prog !== PATRO_SCENE) return { ok: true }; // o operador já trocou de cena
     const a = curRect;
     await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(a, FULL, t)), ...artsAt(t)]);
-    await cutTo(from || deps.liveScene());
-    return { ok: true };
+    return goBack(true);
+  }
+
+  /* ── o que já existe no OBS (o painel mostra; não cria nada repetido) ── */
+  let scan = { connected: false, program: '', caScene: false, caParts: false, others: [] as string[], at: 0 };
+  async function scanObs() {
+    if (Date.now() - scan.at < 2500) return scan;
+    try {
+      const obs = await obsRaw();
+      const sl = (await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }>; currentProgramSceneName: string };
+      const names = sl.scenes.map((s) => s.sceneName);
+      const { inputs } = (await obs.call('GetInputList')) as unknown as { inputs: Array<{ inputName: string }> };
+      const inp = new Set(inputs.map((i) => i.inputName));
+      scan = {
+        connected: true,
+        program: sl.currentProgramSceneName,
+        caScene: names.includes(PATRO_SCENE),
+        caParts: [BG, ART_A, ART_B].every((n) => inp.has(n)),
+        others: names.filter((n) => n !== PATRO_SCENE && /patroc|sponsor|moldura|apoio/i.test(n)),
+        at: Date.now(),
+      };
+    } catch {
+      scan = { ...scan, connected: false, at: Date.now() };
+    }
+    return scan;
   }
 
   /* ── rotas ── */
   const view = () => ({
     ok: true,
+    mode: cfg.mode,
+    oldScene: cfg.oldScene,
+    obs: scan,
+    onAirNow: scan.program === PATRO_SCENE || (!!cfg.oldScene && scan.program === cfg.oldScene),
     folder: cfg.folder,
     seconds: cfg.seconds,
     slideSeconds: cfg.slideSeconds,
@@ -300,7 +384,37 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     canvas: { w: W, h: H },
     arts: cfg.arts.map((a, i) => ({ i, file: a.file, on: a.on, auto: !a.fix, found: !!a.win, game: gameRect(a) })),
   });
-  app.get('/api/patrocinio', (_req, res) => res.json(view()));
+  app.get('/api/patrocinio', async (_req, res) => {
+    await scanObs();
+    res.json(view());
+  });
+  /** monta a cena "[CA] Patrocínio" agora (sem pôr no ar) — reaproveita o que já existir */
+  app.post('/api/patrocinio/setup', async (_req, res) => {
+    try {
+      await run(() => ensureScene());
+      scan.at = 0;
+      await scanObs();
+      res.json({ ok: true });
+    } catch (e) {
+      res.json({ ok: false, error: String((e as Error)?.message ?? e) });
+    }
+  });
+  /** qual tela usar: a animação do sistema ou uma cena de patrocínio feita antes no OBS */
+  app.post('/api/patrocinio/mode', (req, res) => {
+    if (active) return res.json({ ok: false, error: 'tire o patrocínio do ar antes de trocar' });
+    if (req.body?.mode === 'cena' || req.body?.mode === 'auto') cfg.mode = req.body.mode;
+    if (typeof req.body?.scene === 'string') cfg.oldScene = req.body.scene;
+    save();
+    res.json({ ok: true });
+  });
+  /** botão de TESTE: põe no ar e deixa até clicar de novo */
+  app.post('/api/patrocinio/test', async (_req, res) => {
+    await scanObs();
+    const on = active || scan.program === PATRO_SCENE || (!!cfg.oldScene && scan.program === cfg.oldScene);
+    const r = await run(() => (on ? exit() : enter({ hold: true }))).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+    scan.at = 0;
+    res.json(r);
+  });
   app.get('/api/patrocinio/art/:i', (req, res) => {
     const a = cfg.arts[Number(req.params.i)];
     if (!a || !fs.existsSync(a.out)) return res.status(404).end();
@@ -358,7 +472,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
 
   return {
     /** pronto pra usar (tem arte) — o botão antigo do operador passa a usar este */
-    ready: () => enabled().length > 0 || work.busy,
+    ready: () => (cfg.mode === 'cena' ? !!cfg.oldScene : enabled().length > 0 || work.busy),
     toggle: () => run(() => (active ? exit() : enter())),
     set: (on: boolean) => run(() => (on ? enter() : exit())),
   };
