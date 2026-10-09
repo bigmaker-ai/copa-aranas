@@ -163,7 +163,7 @@ export function norm(s: string): string {
 }
 
 /** semelhança 0–1 (Levenshtein) */
-function sim(a: string, b: string): number {
+export function sim(a: string, b: string): number {
   if (a === b) return 1;
   const m = a.length, n = b.length;
   if (!m || !n) return 0;

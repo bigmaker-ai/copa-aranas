@@ -8,7 +8,7 @@ import { httpBase } from './serverAddr.js';
  */
 
 interface Rect { x: number; y: number; w: number; h: number }
-interface ArtV { i: number; file: string; on: boolean; auto: boolean; found: boolean; game: Rect }
+interface ArtV { i: number; file: string; on: boolean; auto: boolean; found: boolean; game: Rect; aliases: string }
 interface Data {
   ok: boolean;
   mode: 'auto' | 'cena';
@@ -18,6 +18,9 @@ interface Data {
   auto: { mode: 'off' | 'suggest' | 'auto'; gap: number; periods: boolean };
   pause: { reason: string; heard: string; sec: number } | null;
   suggest: boolean;
+  mentionCfg: { mode: 'off' | 'suggest' | 'auto'; seconds: number };
+  mention: { art: number; name: string; heard: string } | null;
+  brands: string[];
   folder: string;
   seconds: number;
   slideSeconds: number;
@@ -187,6 +190,28 @@ export function PatrocinioCard() {
         )}
       </div>
 
+      {/* o narrador falou a marca → a arte dela */}
+      <div className="patro-auto">
+        <span className="field">🗣 quando o narrador falar a marca</span>
+        <select value={d.mentionCfg.mode} onChange={(e) => act('/api/patrocinio/mention', { mode: e.target.value })}>
+          <option value="off">desligado</option>
+          <option value="suggest">avisar no painel pra eu confirmar</option>
+          <option value="auto">automático (entra a arte da marca)</option>
+        </select>
+        {d.mentionCfg.mode !== 'off' && (
+          <div className="row patro-opts">
+            <label>
+              fica no ar <input type="number" min={5} max={120} defaultValue={d.mentionCfg.seconds} onBlur={(e) => act('/api/patrocinio/mention', { seconds: e.target.value })} /> s
+            </label>
+            <MentionTest />
+          </div>
+        )}
+        <p className="hint" style={{ margin: 0 }}>
+          Ex.: “…os temperos Vosale, sabor que faz parte de Capelinha…” → entra a arte da Vosale. O nome da marca vem do nome do arquivo da arte;
+          se o narrador falar de outro jeito, preencha “também chamado de” na arte (em ⚙ ajustar).
+        </p>
+      </div>
+
       <button className="ghost" onClick={() => setOpen((o) => !o)}>{open ? '▲ fechar ajustes' : '⚙ ajustar artes, tempo e tamanho da tela'}</button>
 
       {open && (
@@ -239,6 +264,11 @@ export function PatrocinioCard() {
                 <label>← → <input type="range" min={-0.1} max={0.9} step={0.001} value={rect.x} onChange={(e) => change({ x: Number(e.target.value) })} /></label>
                 <label>↑ ↓ <input type="range" min={-0.1} max={0.9} step={0.001} value={rect.y} onChange={(e) => change({ y: Number(e.target.value) })} /></label>
               </div>
+              <div className="row" style={{ alignItems: 'center' }}>
+                <span className="hint" style={{ margin: 0, whiteSpace: 'nowrap' }}>também chamado de</span>
+                <input key={`al-${art.i}`} type="text" defaultValue={art.aliases} placeholder="ex: vossale, vo sale"
+                  onBlur={(e) => e.target.value !== art.aliases && act(`/api/patrocinio/art/${art.i}`, { aliases: e.target.value })} style={{ flex: 1 }} />
+              </div>
               <div className="row">
                 <label className="check">
                   <input type="checkbox" checked={art.on} onChange={(e) => act(`/api/patrocinio/art/${art.i}`, { on: e.target.checked })} /> entra no rodízio
@@ -271,6 +301,18 @@ export function PatroAlert() {
     const i = setInterval(tick, 1500);
     return () => clearInterval(i);
   }, []);
+  if (d?.mention) {
+    return (
+      <div className="cel-alert patro-alert">
+        <span>
+          🗣 O narrador falou da <b>{d.mention.name}</b> — pôr a arte dela?
+          <i style={{ opacity: 0.8 }}> “{d.mention.heard.slice(0, 50)}”</i>
+        </span>
+        <button onClick={() => post('/api/patrocinio/mention/go').then(() => setD(null))}>PÔR NO AR</button>
+        <button className="no" onClick={() => post('/api/patrocinio/mention/dismiss').then(() => setD(null))}>agora não</button>
+      </div>
+    );
+  }
   if (!d?.suggest || !d.pause) return null;
   return (
     <div className="cel-alert patro-alert">
@@ -281,5 +323,24 @@ export function PatroAlert() {
       <button onClick={() => post('/api/patrocinio/on').then(() => setD(null))}>PÔR NO AR</button>
       <button className="no" onClick={() => post('/api/patrocinio/dismiss').then(() => setD(null))}>agora não</button>
     </div>
+  );
+}
+
+/** testar sem microfone: digita uma frase e vê qual marca o sistema reconhece */
+function MentionTest() {
+  const [t, setT] = useState('');
+  const [r, setR] = useState('');
+  return (
+    <label style={{ flex: '1 1 260px' }}>
+      testar frase{' '}
+      <input type="text" value={t} placeholder="ex: conheça os temperos Vossale" style={{ flex: 1, minWidth: 160 }}
+        onChange={(e) => setT(e.target.value)}
+        onKeyDown={async (e) => {
+          if (e.key !== 'Enter') return;
+          const x = await post('/api/patrocinio/mention/test', { text: t }) as { ok: boolean; name?: string | null };
+          setR(x.name ? `→ ${x.name}` : '→ nenhuma marca');
+        }} />
+      <b style={{ whiteSpace: 'nowrap' }}>{r}</b>
+    </label>
   );
 }

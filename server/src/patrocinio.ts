@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { Jimp } from 'jimp';
 import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
-import { norm } from './match.js';
+import { norm, rosterOf, sim } from './match.js';
+import type { OverlayState } from '@aranas/shared';
 
 /* frases do narrador: jogo PAROU (atendimento, jogador no chão…) / VOLTOU (bola rolando…) */
 const RE_PAUSE =
@@ -46,6 +47,8 @@ interface Art {
   win: Rect | null; // janela detectada (fração da arte)
   fix: { x: number; y: number; w: number } | null; // ajuste manual do jogo (fração da tela)
   on: boolean; // entra no rodízio
+  /** outros jeitos de falar a marca (o narrador / o Whisper) — separados por vírgula */
+  aliases?: string;
 }
 interface Cfg {
   folder: string;
@@ -59,16 +62,19 @@ interface Cfg {
   oldScene: string;
   /** patrocínio nas PARADAS do jogo (narrador + intervalo/fim/antes do jogo) */
   auto: { mode: 'off' | 'suggest' | 'auto'; gap: number; periods: boolean };
+  /** o narrador falou a marca → a arte DELA: avisar / automático / desligado; e quanto tempo fica */
+  mention: { mode: 'off' | 'suggest' | 'auto'; seconds: number };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lerp = (a: Rect, b: Rect, t: number): Rect => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
-export function registerPatrocinio(app: Express, deps: { liveScene: () => string; period: () => string }) {
-  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '', auto: { mode: 'suggest', gap: 30, periods: true } };
+export function registerPatrocinio(app: Express, deps: { liveScene: () => string; period: () => string; get: () => OverlayState }) {
+  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '', auto: { mode: 'suggest', gap: 30, periods: true }, mention: { mode: 'suggest', seconds: 15 } };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
+    cfg.mention = Object.assign({ mode: 'suggest', seconds: 15 }, cfg.mention ?? {});
   } catch {
     /* primeira vez */
   }
@@ -445,6 +451,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   function heardText(raw: string): boolean {
     const t = norm(raw);
     if (!t) return false;
+    onMention(raw).catch(() => {});
     const resume = RE_RESUME.test(t), stop = !resume && RE_PAUSE.test(t);
     if (cfg.auto.mode !== 'off') {
       if (resume) closePause('narrador: jogo voltou');
@@ -452,6 +459,86 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     }
     return resume || stop;
   }
+  /* ── O NARRADOR FALOU A MARCA ("os temperos Vosale…") → a arte DAQUELA marca ──
+     Nome da marca = nome do arquivo da arte ("Moldura - Vosale Temperos.png" → "Vosale Temperos").
+     Compara por semelhança (o Whisper erra: "Vossale"), ignora palavras genéricas ("temperos",
+     "salgados"…) e nomes que também são de jogador/time. "também chamado de" ajuda nos difíceis. */
+  const GENERIC = new Set([
+    'moldura', 'tempero', 'temperos', 'panificados', 'panificadora', 'comunicacao', 'atacarejo', 'contabilidade', 'seguranca',
+    'sound', 'eventos', 'imports', 'net', 'agronegocios', 'sorvetes', 'sorveteria', 'salgados', 'ticket', 'otica', 'malharia',
+    'estruturas', 'prefeitura', 'secretaria', 'esportes', 'esporte', 'lazer', 'capelinha', 'vale', 'cafe', 'minas', 'atual',
+    'tia', 'sao', 'municipal', 'loja', 'mercado', 'supermercado', 'auto', 'center', 'clube', 'grupo', 'verificar', 'marca',
+    'identificada', 'nao', 'de', 'do', 'da', 'dos', 'das', 'e', 'o', 'a',
+  ]);
+  const brandOf = (file: string) =>
+    file.replace(/\.(png|jpe?g|webp)$/i, '').replace(/\(.*?\)/g, '').replace(/^moldura\s*-\s*/i, '').trim();
+  function brandIndex() {
+    const st = deps.get();
+    const people = new Set<string>();
+    for (const p of rosterOf(st)) for (const w of norm(`${p.name} ${p.alias ?? ''}`).split(' ')) if (w.length >= 4) people.add(w);
+    for (const s of ['home', 'away'] as const) for (const w of norm(`${st.teams[s].name} ${st.teams[s].city ?? ''}`).split(' ')) people.add(w);
+    return cfg.arts.map((a, i) => {
+      const name = brandOf(a.file);
+      const toks = norm(name).split(' ').filter(Boolean);
+      const key = toks.filter((t) => !GENERIC.has(t) && !people.has(t) && (t.length >= 4 || /^[A-Z]{2,4}$/.test(name.split(/\s+/).find((w) => norm(w) === t) ?? '')));
+      const aliases = (a.aliases ?? '').split(',').map((x) => norm(x)).filter((x) => x.length >= 3);
+      return { i, name, full: toks.join(' '), key, aliases };
+    });
+  }
+  /** qual marca a frase cita (ou -1) */
+  function mentioned(raw: string): number {
+    const t = norm(raw);
+    if (!t) return -1;
+    const words = t.split(' ');
+    const grams = new Set<string>(words);
+    for (let k = 0; k + 1 < words.length; k++) grams.add(words[k] + words[k + 1]); // "vo sale" → "vosale"
+    for (const b of brandIndex()) {
+      if (!cfg.arts[b.i] || !fs.existsSync(cfg.arts[b.i].out)) continue;
+      if (b.aliases.some((al) => ` ${t} `.includes(` ${al} `))) return b.i;
+      if (b.full.split(' ').length >= 2 && ` ${t} `.includes(` ${b.full} `)) return b.i; // nome inteiro ("vale ticket")
+      for (const k of b.key) {
+        if (k.length <= 4 ? grams.has(k) : [...grams].some((g) => g.length >= 4 && sim(g, k) >= (k.length >= 7 ? 0.8 : 0.85))) return b.i;
+      }
+    }
+    return -1;
+  }
+  let mention: { i: number; name: string; heard: string; at: number } | null = null;
+  const lastMention = new Map<number, number>();
+  /** põe a arte i no ar por `secs` (se já está no ar, troca pra ela e dá mais tempo; para o rodízio) */
+  async function feature(i: number, secs: number) {
+    if (active) {
+      if (curArt !== i) await showArt(i);
+    } else {
+      const r = await enter({ art: i });
+      if (!r.ok) return r;
+    }
+    if (rotTimer) { clearInterval(rotTimer); rotTimer = null; }
+    if (!hold) {
+      if (backTimer) clearTimeout(backTimer);
+      endsAt = Date.now() + secs * 1000;
+      backTimer = setTimeout(() => run(() => exit()).catch(() => {}), secs * 1000);
+    }
+    return { ok: true };
+  }
+  async function onMention(raw: string): Promise<boolean> {
+    if (cfg.mention.mode === 'off' || cfg.mode !== 'auto' || work.busy) return false;
+    const i = mentioned(raw);
+    if (i < 0) return false;
+    const name = brandOf(cfg.arts[i].file);
+    const again = Date.now() - (lastMention.get(i) ?? 0) < 120_000;
+    lastMention.set(i, Date.now());
+    console.log(`[patrocinio] narrador falou de ${name} ← “${raw.slice(0, 70)}”`);
+    // já no ar com essa marca: só estende o tempo
+    if (active && curArt === i) { run(() => feature(i, cfg.mention.seconds)).catch(() => {}); return true; }
+    if (cfg.mention.mode === 'suggest') {
+      if (!again || !mention || mention.i !== i) mention = { i, name, heard: raw, at: Date.now() };
+      return true;
+    }
+    if (!okProgram(await currentProgramScene()) && !active) return true; // replay/vinheta: não entra por cima
+    run(() => feature(i, cfg.mention.seconds)).catch(() => {});
+    return true;
+  }
+
   /** a cena no ar pode receber o patrocínio? (não entra em cima de replay/vinheta) */
   const okProgram = (p: string) => !!p && p !== PATRO_SCENE && !/replay|vinheta|studio|est[uú]dio/i.test(p);
   const suggestionOn = () =>
@@ -478,6 +565,10 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     auto: cfg.auto,
     pause: pause ? { reason: pause.reason, heard: pause.heard, sec: Math.round((Date.now() - pause.since) / 1000) } : null,
     suggest: suggestionOn(),
+    mentionCfg: cfg.mention,
+    // aviso "o narrador falou da marca X" (vale 25 s)
+    mention: mention && !active && Date.now() - mention.at < 25_000 ? { art: mention.i, name: mention.name, heard: mention.heard } : null,
+    brands: cfg.arts.map((a) => brandOf(a.file)),
     ok: true,
     mode: cfg.mode,
     oldScene: cfg.oldScene,
@@ -493,7 +584,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     curArt: active ? curArt : -1,
     leftSec: active && endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null,
     canvas: { w: W, h: H },
-    arts: cfg.arts.map((a, i) => ({ i, file: a.file, on: a.on, auto: !a.fix, found: !!a.win, game: gameRect(a) })),
+    arts: cfg.arts.map((a, i) => ({ i, file: a.file, on: a.on, auto: !a.fix, found: !!a.win, game: gameRect(a), aliases: a.aliases ?? '' })),
   });
   app.get('/api/patrocinio', async (_req, res) => {
     await scanObs();
@@ -527,6 +618,27 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     save();
     res.json({ ok: true });
   });
+  app.post('/api/patrocinio/mention', (req, res) => {
+    const b = req.body ?? {};
+    if (['off', 'suggest', 'auto'].includes(b.mode)) cfg.mention.mode = b.mode;
+    if (Number.isFinite(Number(b.seconds)) && b.seconds !== '') cfg.mention.seconds = Math.min(120, Math.max(5, Number(b.seconds)));
+    save();
+    res.json({ ok: true });
+  });
+  /** aviso da marca: pôr a arte dela / agora não */
+  app.post('/api/patrocinio/mention/go', async (_req, res) => {
+    const m = mention;
+    mention = null;
+    if (!m) return res.json({ ok: false, error: 'o aviso já passou' });
+    res.json(await run(() => feature(m.i, cfg.mention.seconds)).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
+  });
+  app.post('/api/patrocinio/mention/dismiss', (_req, res) => { mention = null; res.json({ ok: true }); });
+  /** testar sem microfone: { text } → qual marca reconheceu */
+  app.post('/api/patrocinio/mention/test', (req, res) => {
+    const i = mentioned(String(req.body?.text ?? ''));
+    res.json({ ok: true, art: i, name: i >= 0 ? brandOf(cfg.arts[i].file) : null });
+  });
+
   /** aviso de parada: "ignorar" (não pergunta mais nessa parada) / "o jogo voltou" (fecha a parada) */
   app.post('/api/patrocinio/dismiss', (_req, res) => { if (pause) dismissed = pause.since; res.json({ ok: true }); });
   app.post('/api/patrocinio/resume', (_req, res) => { closePause('operador'); res.json({ ok: true }); });
@@ -579,6 +691,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const a = cfg.arts[i];
     if (!a) return res.json({ ok: false, error: 'arte não existe' });
     if (typeof req.body?.on === 'boolean') a.on = req.body.on;
+    if (typeof req.body?.aliases === 'string') a.aliases = req.body.aliases.slice(0, 200);
     if (req.body && 'fix' in req.body) {
       const f = req.body.fix;
       a.fix = f && [f.x, f.y, f.w].every((v: unknown) => Number.isFinite(Number(v))) ? { x: Number(f.x), y: Number(f.y), w: Math.max(0.1, Math.min(1.2, Number(f.w))) } : null;
@@ -600,6 +713,8 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     toggle: () => run(() => (active ? exit() : enter())),
     set: (on: boolean) => run(() => (on ? enter() : exit())),
     heard: heardText,
+    /** nomes das marcas (dica pro Whisper escrever certo) */
+    brands: () => [...new Set(cfg.arts.filter((a) => a.on).flatMap((a) => brandOf(a.file).split(/\s+/).filter((w) => !GENERIC.has(norm(w)) && w.length >= 3)))],
     /** o Claude entendeu parada / volta numa frase que as regras não pegaram */
     pauseFrom: (text: string) => { if (cfg.auto.mode !== 'off') openPause('jogo parado (🤖)', 'narr', text, 4 * 60_000); },
     resumeFrom: (_text: string) => closePause('🤖 jogo voltou'),

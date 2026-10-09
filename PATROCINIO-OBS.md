@@ -30,6 +30,19 @@ jogo ou antes do jogo**. Fecha quando o narrador diz **bola rolando, recomeça o
 jogo segue** (a tela sai na hora), quando o relógio do placar volta a correr, no máximo 4 min
 depois de um atendimento, ou no botão **▶ o jogo voltou**. Nunca entra em cima de replay/vinheta.
 
+
+## Quando o narrador fala a marca
+
+Cartão → **🗣 quando o narrador falar a marca** (avisar / automático / desligado; "fica no ar" X s).
+Ex.: “…conheça os temperos Vosale…” → entra **a arte da Vosale** (se já estiver no ar com outra,
+troca pra ela e dá mais tempo; falou de novo, estende).
+- O nome da marca vem do **nome do arquivo da arte** ("Moldura - Vosale Temperos.png").
+- Reconhece com erro de escrita ("Vossale"); palavras genéricas sozinhas ("temperos", "salgados")
+  e nomes que também são de jogador/time não disparam.
+- Se o narrador falar de outro jeito, preencha **"também chamado de"** na arte (⚙ ajustar).
+- As palavras das marcas vão como dica pro Whisper escrever certo.
+- Nunca entra em cima de replay/vinheta. Campo "testar frase" mostra qual marca foi reconhecida.
+
 **Voltar ao jeito antigo:** se não houver nenhuma arte configurada, o botão volta a usar a
 cena `JOGO + PATROCINIO` descrita abaixo.
 

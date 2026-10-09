@@ -51,6 +51,8 @@ export function registerNarrador(
     port: number;
     /** depois de aplicar um acontecimento (heardAt = quando o narrador falou) */
     onEvent?: (ev: MatchEvent, heardAt?: number) => void;
+    /** palavras a mais pro Whisper (ex.: nomes dos patrocinadores) */
+    extraVocab?: () => string[];
     /** cada frase ouvida (lances marcados sozinhos, patrocínio, Claude); handled = as regras entenderam */
     onHeard?: (text: string, handled: boolean) => void;
   },
@@ -234,7 +236,8 @@ export function registerNarrador(
   app.get('/api/narrador/vocab', (_req, res) => {
     const st = deps.get();
     const names = rosterOf(st).map((p) => p.name);
-    res.json({ ok: true, teams: [st.teams.home.name, st.teams.away.name], players: names });
+    // jogadores primeiro (a dica do Whisper tem limite de tamanho); as marcas no fim
+    res.json({ ok: true, teams: [st.teams.home.name, st.teams.away.name], players: [...names, ...(deps.extraVocab?.() ?? [])] });
   });
   /** o worker manda cada frase ouvida + contadores */
   /* ── GRITO DE GOL (medido no som pelo narrador.py) ──
