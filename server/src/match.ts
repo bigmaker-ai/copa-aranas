@@ -223,6 +223,49 @@ function findPlayers(words: string[], roster: RosterPlayer[], teamHint: Side | n
   return [...by.values()].sort((a, b) => a.at - b.at);
 }
 
+const NUMS: Record<string, number> = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20 };
+/** número de camisa dito ("camisa 10", "número dez") — mesmo que não esteja no cadastro */
+export function numberSaid(words: string[]): number | undefined {
+  for (let i = 0; i + 1 < words.length; i++) {
+    if (!/^(camisa|numero)$/.test(words[i])) continue;
+    const n = Number(words[i + 1]) || NUMS[words[i + 1]];
+    if (n && n < 100) return n;
+  }
+  return undefined;
+}
+
+/* palavras que começam com maiúscula mas não são nome de jogador */
+const NOT_NAME = new Set([
+  'gol', 'golaco', 'golaço', 'que', 'ele', 'ela', 'ali', 'aqui', 'camisa', 'numero', 'time', 'bola', 'rede', 'pra', 'para',
+  'dentro', 'placar', 'meus', 'amigos', 'ouvintes', 'copa', 'juiz', 'arbitro', 'olha', 'vai', 'foi', 'esta', 'sim', 'nao',
+  'muito', 'mais', 'agora', 'gente', 'senhoras', 'senhores', 'torcida', 'campo', 'area', 'goleiro', 'zagueiro', 'atacante',
+  'lateral', 'meia', 'volante', 'centroavante', 'artilheiro', 'craque', 'menino', 'garoto', 'cara', 'mae', 'deus', 'nossa',
+  'minha', 'senhora', 'emocao', 'lindo', 'linda', 'bonito', 'primeiro', 'segundo', 'tempo', 'minutos', 'aranas',
+]);
+/**
+ * Nome que o narrador falou, quando não é ninguém do cadastro (apelido, jogador novo…).
+ * O Whisper escreve nome próprio com maiúscula: pega a 1ª sequência (até 2 palavras) com
+ * maiúscula que não seja começo de frase, nome de time nem palavra comum.
+ */
+export function rawPlayerName(raw: string, st: OverlayState): string | undefined {
+  const teamWords = new Set(
+    (['home', 'away'] as Side[]).flatMap((s) => norm(`${st.teams[s].name} ${st.teams[s].shortName ?? ''} ${st.teams[s].city ?? ''}`).split(' ')),
+  );
+  const toks = String(raw ?? '').split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const clean = toks[i].replace(/^[^A-Za-zÀ-ÿ]+|[^A-Za-zÀ-ÿ]+$/g, '');
+    const startOfSentence = i === 0 || /[.!?…]$/.test(toks[i - 1]);
+    const n = norm(clean);
+    const ok = /^[A-ZÀ-Ý][a-zà-ÿ]+$/.test(clean) && !startOfSentence && n.length >= 3 && !NOT_NAME.has(n) && !teamWords.has(n) && !/^go+l/.test(n);
+    if (ok) {
+      out.push(clean);
+      if (out.length === 2 || /[,.!?;]$/.test(toks[i])) break;
+    } else if (out.length) break;
+  }
+  return out.length ? out.join(' ') : undefined;
+}
+
 /** time citado (nome, sigla, cidade) → posição */
 function findTeams(text: string, st: OverlayState): Array<{ side: Side; at: number }> {
   const out: Array<{ side: Side; at: number }> = [];
@@ -304,7 +347,10 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
     const side = sideOf();
     if (side) {
       const p = players.find((h) => h.p.side === side);
-      out.push({ kind: 'goal', team: side, player: p?.p.name, number: p?.p.number || undefined });
+      // fora do cadastro: o nome que o narrador falou (e o número, se falou)
+      const player = p?.p.name ?? rawPlayerName(raw, st);
+      const number = p?.p.number || numberSaid(words);
+      out.push({ kind: 'goal', team: side, player, number: number || undefined });
     }
   }
 

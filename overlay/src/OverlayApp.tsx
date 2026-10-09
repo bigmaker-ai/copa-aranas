@@ -12,12 +12,14 @@ import { OneShotLayer } from './OneShotLayer.js';
 import { SubStinger, SUB_DURATION } from './remotion/SubStinger.js';
 import { CardStinger, CARD_DURATION } from './remotion/CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
+import { ScorerCard, SCORER_DURATION } from './remotion/ScorerCard.js';
 import type { Cue } from '@aranas/shared';
 
 type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
 const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
 const isCard = (c: Cue): c is CueOf<'card'> => c.name === 'card';
 const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
+const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
 
 /**
  * Se um render quebrar (ex: snapshot com formato antigo logo após um hot-reload),
@@ -70,7 +72,8 @@ export function OverlayApp() {
     <LayerBoundary resetKey={state.rev}>
       <PlayerLayer
         component={Scoreboard}
-        visible={!!vis.scoreboard}
+        // tela limpa no replay: o placar sai e volta sozinho
+        visible={!!vis.scoreboard && !state.replay?.active}
         inFrames={SCOREBOARD_IN}
         outFrames={SCOREBOARD_OUT}
         inputProps={{
@@ -150,6 +153,15 @@ export function OverlayApp() {
         toProps={(c, st) => ({
           card: c.card, player: c.player, number: c.number, photo: c.photo,
           teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
+        })} />
+
+      <OneShotLayer cues={cueLog} state={state} match={isScorer} component={ScorerCard} duration={SCORER_DURATION}
+        toProps={(c, st) => ({
+          // a camada monta vazia (sem gol ainda): tudo opcional
+          player: c.player, number: c.number, photo: c.photo, found: c.found, minute: c.minute,
+          teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
+          teamColor: c.team ? st.teams[c.team].color : undefined,
+          score: `${st.teams.home.shortName || st.teams.home.name} ${st.score.home} × ${st.score.away} ${st.teams.away.shortName || st.teams.away.name}`,
         })} />
 
       <GoalLayer event={lastCue} state={state} />

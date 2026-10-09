@@ -39,7 +39,7 @@ const HINT = new RegExp(
 const SYSTEM = `Você ajuda a transmissão de um jogo de futebol amador. Recebe frases do narrador (transcritas por reconhecimento de voz, podem ter erros) e diz se cada uma anuncia um ACONTECIMENTO REAL que está acontecendo AGORA.
 
 Responda SÓ com um JSON array (sem markdown), um objeto por frase numerada:
-{"i":n,"kind":K,"team":"home"|"away"|null,"card":"yellow"|"red"|null,"number":n|null,"numberIn":n|null,"numberOut":n|null}
+{"i":n,"kind":K,"team":"home"|"away"|null,"card":"yellow"|"red"|null,"number":n|null,"player":"nome que o narrador falou"|null,"numberIn":n|null,"numberOut":n|null}
 
 K é um destes:
 - "goal": gol que valeu agora (não replay, não "quase", não anulado)
@@ -131,7 +131,7 @@ export function registerNarradorIA(
     const team = r?.team === 'home' || r?.team === 'away' ? r.team : null;
     const num = (v: unknown) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : undefined);
     switch (r?.kind) {
-      case 'goal': return team ? { kind: 'goal', team, number: num(r.number) } : null;
+      case 'goal': return team ? { kind: 'goal', team, number: num(r.number), player: typeof r.player === 'string' && r.player.trim() ? r.player.trim().slice(0, 30) : undefined } : null;
       case 'goal_cancel': return team ? { kind: 'goal_cancel', team } : null;
       case 'card': return team && (r.card === 'yellow' || r.card === 'red') ? { kind: 'card', team, card: r.card, number: num(r.number) } : null;
       case 'sub': return team ? { kind: 'sub', team, numberIn: num(r.numberIn), numberOut: num(r.numberOut) } : null;

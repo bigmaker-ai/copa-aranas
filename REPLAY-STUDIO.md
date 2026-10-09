@@ -129,3 +129,20 @@ das pastas dos takes da lista (câmeras). O servidor só entrega vídeo dessas p
 - **Saída preta no OBS**: clique com o botão direito na fonte → *Atualizar*. Ou clique em
   **Montar / atualizar cena** de novo.
 - **Ver se a saída está seguindo**: abra `http://127.0.0.1:4000/replay-out?debug` (mostra o tempo e o zoom).
+
+
+## Visual do replay (overlay)
+
+- **Transição:** barras diagonais rápidas (0,6 s) cruzando a tela — sem texto.
+- **Durante o replay:** tela limpa — o placar sai sozinho e volta quando o replay acaba.
+- **Selo:** "REPLAY" animado no canto de cima (faixas correndo + bolinha piscando).
+
+## Autor do gol
+
+Painel → aba Jogo → **⚽ Autor do gol**. Uns minutos depois de cada gol (padrão 3 min; dá pra
+escolher 30 s a 5 min), entra no canto de baixo a animação com quem fez o gol — **nunca em cima
+do replay/vinheta/patrocínio** (espera voltar pro ao vivo).
+- Jogador do cadastro (achado pelo número e/ou nome) → versão com **foto**, escudo, minuto e placar.
+- Não achou (apelido, jogador novo) → o **nome que o narrador falou** (+ número, se falou).
+- Antes de ir pro ar dá pra **corrigir o nome/número**, mandar **agora** ou **cancelar**.
+  Gol anulado tira o autor da fila. Botões 🧪 testam as duas versões.

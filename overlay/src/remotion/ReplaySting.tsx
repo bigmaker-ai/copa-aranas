@@ -1,79 +1,50 @@
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
-import { FONT_DISPLAY, copa } from './theme.js';
+import { copa } from './theme.js';
 
-export const REPLAY_STING_DURATION = 30; // ~1s a 30fps
+export const REPLAY_STING_DURATION = 18; // 0,6 s a 30 fps — rápido
 
 /**
- * Wipe de replay: uma lâmina diagonal verde varre a tela da esquerda pra direita,
- * cobrindo o corte, com "REPLAY" montado nela.
- *   frames 0–10  → entra (cobre a tela por volta do frame 9)
- *   frames 10–13 → segura coberto
- *   frames 13–28 → sai revelando
+ * Transição do replay: barras diagonais cruzam a tela (esquerda → direita), em escadinha.
+ * No meio (frames ~7–10) elas se sobrepõem e cobrem a tela inteira — é ali que o corte
+ * de cena acontece por baixo, sem aparecer. Sem texto: o "REPLAY" fica no selo do canto.
  */
+const BARS: Array<{ color: string; w: number; delay: number }> = [
+  { color: '#04140a', w: 0.42, delay: 0 },
+  { color: copa.green, w: 0.3, delay: 1 },
+  { color: '#eafff0', w: 0.05, delay: 2 },
+  { color: '#0a3d16', w: 0.38, delay: 2.5 },
+  { color: copa.greenGlow, w: 0.12, delay: 3.5 },
+  { color: '#04140a', w: 0.4, delay: 4 },
+];
+
 export const ReplaySting: React.FC = () => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
-
-  // -1 = totalmente fora à esquerda · 0 = centralizada (cobre tudo) · 1 = fora à direita
-  const pos =
-    frame <= 13
-      ? interpolate(frame, [0, 10, 13], [-1, 0, 0], { extrapolateRight: 'clamp' })
-      : interpolate(frame, [13, 28], [0, 1], { extrapolateRight: 'clamp' });
-
-  // fácil de entrar, fácil de sair (ease)
-  const ease = (x: number) => (x < 0 ? -((-x) ** 0.72) : x ** 0.72);
-  const travel = width * 1.9;
-  const x = ease(pos) * travel;
-
-  const blade = (fill: string, offset: number, extra = 0): React.CSSProperties => ({
-    position: 'absolute',
-    top: -80,
-    left: -width,
-    width: width * 2.3 + extra,
-    height: height + 160,
-    background: fill,
-    transform: `translateX(${x + offset}px) skewX(-16deg)`,
-  });
-
-  const textOpacity = interpolate(frame, [1, 6, 15, 24], [0, 1, 1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
+  const skew = height * 0.55; // inclinação da diagonal
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden' }}>
-      {/* base verde-escura (cobre tudo no pico) */}
-      <div style={{ ...blade('#062b12', -width * 0.5, width) }} />
-      {/* borda escura da frente */}
-      <div style={{ ...blade('#04140a', -110, 30) }} />
-      {/* corpo verde vivo */}
-      <div style={{ ...blade(copa.green, 130) }} />
-      {/* fio branco de trás */}
-      <div style={{ ...blade('#eafff0', 130 + width * 0.62, -width * 2.18) }} />
-
-      <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 28,
-            transform: `translateX(${x * 0.55}px) skewX(-8deg)`,
-            opacity: textOpacity,
-          }}
-        >
-          <span style={{ fontSize: 96, color: '#04140a', lineHeight: 1 }}>⧉</span>
-          <span
-            style={{
-              fontFamily: FONT_DISPLAY,
-              fontSize: 170,
-              letterSpacing: 4,
-              color: '#04140a',
-            }}
-          >
-            REPLAY
-          </span>
-        </div>
-      </AbsoluteFill>
+      {BARS.map((b, i) => {
+        // cada barra atravessa: começa fora à esquerda, termina fora à direita
+        const t = interpolate(frame - b.delay, [0, 13], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+        const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; // ease in-out
+        const bw = width * b.w + skew;
+        const x = interpolate(e, [0, 1], [-bw - skew, width + skew]);
+        return (
+          <div key={i} style={{
+            position: 'absolute', top: 0, left: 0, width: bw, height,
+            background: b.color,
+            clipPath: `polygon(${skew}px 0, 100% 0, calc(100% - ${skew}px) 100%, 0 100%)`,
+            transform: `translateX(${x}px)`,
+            boxShadow: b.color === copa.greenGlow ? `0 0 30px ${b.color}` : undefined,
+          }} />
+        );
+      })}
+      {/* cobertura sólida no pico (garante que o corte nunca aparece entre as barras) */}
+      <AbsoluteFill style={{
+        background: '#04140a',
+        opacity: interpolate(frame, [6, 8, 9, 11], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+      }} />
     </AbsoluteFill>
   );
 };

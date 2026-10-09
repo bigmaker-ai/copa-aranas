@@ -66,6 +66,7 @@ import { registerEquipe } from './equipe.js';
 import { registerCelcam } from './celcam.js';
 import { registerPatrocinio } from './patrocinio.js';
 import { registerNarradorIA } from './narrador-ia.js';
+import { registerArtilheiro } from './artilheiro.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -943,13 +944,23 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
     const who = ev.player ? ` — ${ev.number ? ev.number + ' ' : ''}${ev.player}` : '';
     // o gol aconteceu um pouco ANTES de alguém confirmar: narrador ~3 s, botão ~8 s
     lances.goal(`⚽ Gol do ${st.teams[ev.team].name}${who}`, heardAt ? heardAt - 3000 : Date.now() - 8000);
+    artilheiro.goal(ev.team, ev.player, ev.number, heardAt ?? Date.now());
   } else if (ev.kind === 'goal_cancel') {
     lances.annul(st.teams[ev.team].name);
+    artilheiro.cancel(ev.team);
   } else if (ev.kind === 'card') {
     lances.mark('card', `${ev.card === 'red' ? '🟥' : '🟨'} ${ev.player ?? ''} (${st.teams[ev.team].name})`, (heardAt ?? Date.now()) - 4000);
   } else if (ev.kind === 'halftime') lances.buildFor('1T');
   else if (ev.kind === 'fulltime') lances.buildFor('jogo');
 }
+
+/* autor do gol: animação com o nome (e a foto, se for do cadastro) uns minutos depois do gol */
+const artilheiro = registerArtilheiro(app, {
+  get: () => store.get(),
+  cue: fireCue,
+  program: () => currentProgramScene(),
+  replayActive: () => !!(store.get() as any).replay?.active,
+});
 
 /* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
 const narrador = registerNarrador(app, {

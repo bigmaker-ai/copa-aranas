@@ -45,44 +45,76 @@ export function ReplayLayer({ event, state }: { event: CueEvent | null; state: O
 
   return (
     <>
-      {/* selo de canto */}
+      {/* selo de canto (em cima, à esquerda — o placar sai durante o replay e a tela fica limpa):
+          faixas diagonais correndo + REPLAY + bolinha piscando */}
+      <style>{`
+        @keyframes rp-stripes { from { background-position: 0 0; } to { background-position: 56px 0; } }
+        @keyframes rp-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .2; } }
+        @keyframes rp-sheen { 0% { transform: translateX(-120%) skewX(-20deg); } 60%, 100% { transform: translateX(420%) skewX(-20deg); } }
+      `}</style>
       <div
         style={{
           position: 'absolute',
-          top: 42,
-          right: 46,
+          top: 44,
+          left: 52,
           display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: '10px 20px 10px 16px',
-          borderRadius: 10,
-          background: 'linear-gradient(180deg, rgba(9,17,13,0.92), rgba(4,10,7,0.92))',
-          border: '2px solid #33E02A',
-          boxShadow: '0 0 22px rgba(51,224,42,0.35)',
-          opacity: active ? 1 : 0,
-          transform: active ? 'translateX(0)' : 'translateX(40px)',
-          transition: 'opacity 320ms ease, transform 380ms cubic-bezier(0.16,1,0.3,1)',
+          alignItems: 'stretch',
+          height: 64,
+          overflow: 'hidden',
+          clipPath: active
+            ? 'polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%)'
+            : 'polygon(0 0, 0 0, -22px 100%, 0 100%)',
+          // entra depois do placar sair (não encosta nele); sai na hora
+          transition: active ? 'clip-path 420ms cubic-bezier(0.16,1,0.3,1) 450ms' : 'clip-path 260ms ease-in',
+          filter: 'drop-shadow(0 0 14px rgba(51,224,42,0.45))',
           pointerEvents: 'none',
         }}
       >
         <span
           style={{
-            width: 12,
-            height: 12,
-            borderRadius: '50%',
-            background: '#33E02A',
-            boxShadow: '0 0 10px #33E02A',
+            width: 58,
+            background: 'repeating-linear-gradient(-60deg, #33E02A 0 10px, #0b2a12 10px 28px)',
+            backgroundSize: '56px 100%',
+            animation: 'rp-stripes 0.9s linear infinite',
           }}
         />
         <span
           style={{
-            fontFamily: "'Anton', sans-serif",
-            fontSize: 30,
-            letterSpacing: 3,
-            color: '#fff',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: '0 40px 0 20px',
+            background: 'linear-gradient(180deg, #0b130e, #040806)',
+            borderTop: '3px solid #33E02A',
+            borderBottom: '3px solid #33E02A',
+            overflow: 'hidden',
           }}
         >
-          {label}
+          <span
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: '50%',
+              background: '#ff3b30',
+              boxShadow: '0 0 12px #ff3b30',
+              animation: 'rp-blink 1.1s steps(1) infinite',
+            }}
+          />
+          <span style={{ fontFamily: "'Anton', sans-serif", fontSize: 38, letterSpacing: 5, color: '#fff', lineHeight: 1 }}>
+            {label}
+          </span>
+          <span
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: 50,
+              background: 'linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent)',
+              animation: 'rp-sheen 2.6s ease-in-out infinite',
+            }}
+          />
         </span>
       </div>
 
