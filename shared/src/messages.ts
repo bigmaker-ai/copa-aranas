@@ -175,7 +175,11 @@ export type InboundMessage =
   | { type: 'ic:join'; name: string; posto?: string }
   | { type: 'ic:leave' }
   | { type: 'ic:signal'; to: string; data: unknown }
-  | { type: 'ic:talk'; on: boolean };
+  | { type: 'ic:talk'; on: boolean }
+  /* ── câmera de celular → OBS (WebRTC de vídeo; o servidor só repassa a negociação) ── */
+  | { type: 'cel:pub'; cam: string } // o celular avisa: "eu sou a câmera X"
+  | { type: 'cel:sub'; cam: string } // a tela dentro do OBS: "quero a imagem da câmera X"
+  | { type: 'cel:signal'; to: string; data: unknown };
 
 /* ─────────────────── SERVIDOR -> CLIENTE ─────────────────── */
 
@@ -189,6 +193,8 @@ export type OutboundMessage =
   | { type: 'ic:peers'; peers: IntercomPeer[] }
   | { type: 'ic:signal'; from: string; data: unknown }
   | { type: 'atem'; status: AtemStatusMsg }
+  | { type: 'cel:viewer'; viewer: string } // pro celular: uma tela do OBS quer a imagem → mande a oferta
+  | { type: 'cel:signal'; from: string; data: unknown }
   | {
       type: 'narrador';
       status: NarradorStatus;

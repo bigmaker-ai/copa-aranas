@@ -60,3 +60,4 @@ server/certs/
 server/atem-config.json
 server/equipe-config.json
 server/pastas-config.json
+server/celcams.json

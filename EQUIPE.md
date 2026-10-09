@@ -24,7 +24,24 @@ No celular, o operador tem:
 - Em **postos**, crie um para cada câmera: nome, "câmera no ATEM" e a **entrada** (HDMI 1–4).
 - **"voltar" vai pra entrada…:** a câmera principal.
 
-## Celular como câmera sem fio
+## 📸 Câmera de celular SEM APP (o jeito principal)
+
+1. O cinegrafista escaneia o **QR "câmeras de celular"** do cartão (Android ou iPhone, no Wi-Fi do roteador).
+2. Na primeira vez: "conexão não é particular" → **Avançado → Continuar**. Depois, **permitir a câmera**.
+3. Digita o **nome** → **CONFIRMAR E LIGAR A CÂMERA**. O sistema **cria a cena "[CA] Cel — Nome" no OBS**,
+   com a imagem do celular chegando sem fio (WebRTC na rede local, ~0,2 s, até 1080p / 8 Mbps) e o placar por cima.
+4. No celular ele tem: **PÔR MINHA CÂMERA NO AR**, **VOLTAR**, a luz de no ar, **trocar câmera**, **zoom**,
+   **lanterna**, qualidade (1080p ou 720p para Wi-Fi fraco), **intercom** e **⚑ LANCE**. Ao reabrir o link,
+   ele já volta transmitindo.
+5. Use o celular **deitado**. Se ele estiver em pé, a tela avisa.
+
+A estabilização **óptica** do celular (física) funciona sempre, mas pelo navegador não dá para ligar a
+estabilização **eletrônica**. Se precisar dela, use o Larix (abaixo).
+
+**Precisa do navegador do OBS funcionando.** Com dois OBS abertos ao mesmo tempo, o segundo não carrega
+fontes navegador, e então somem o placar, o Replay Studio e a câmera de celular. A aba Preparar avisa.
+
+## Celular como câmera sem fio (alternativa: app Larix, com estabilização eletrônica)
 
 O celular não entra no ATEM sem fio, porque o ATEM só recebe HDMI. A imagem dele vai para o **OBS**:
 

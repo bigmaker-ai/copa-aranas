@@ -1225,3 +1225,5 @@ label.field {
 .posto { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
 .posto input, .posto select { min-width: 0; }
 .posto-larix { flex-basis: 100%; display: flex; gap: 12px; align-items: center; margin-top: 4px; }
+.cel-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.cel-row button { padding: 6px 10px; }

@@ -59,8 +59,11 @@ const post = async (p: string, body?: unknown) => {
   }
 };
 
+interface CelCam { id: string; name: string; scene: string; online: boolean; onAir: boolean }
+
 export function EquipeCard() {
   const [eq, setEq] = useState<Equipe | null>(null);
+  const [cels, setCels] = useState<CelCam[]>([]);
   const [at, setAt] = useState<Atem | null>(null);
   const [postos, setPostos] = useState<Posto[] | null>(null);
   const [main, setMain] = useState(1);
@@ -69,7 +72,8 @@ export function EquipeCard() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [e, a] = await Promise.all([get<Equipe>('/api/equipe'), get<Atem>('/api/atem')]);
+    const [e, a, c] = await Promise.all([get<Equipe>('/api/equipe'), get<Atem>('/api/atem'), get<{ cams: CelCam[] }>('/api/celcam')]);
+    if (c?.cams) setCels(c.cams);
     if (e?.ok) {
       setEq(e);
       setPostos((p) => p ?? e.postos);
@@ -120,6 +124,29 @@ export function EquipeCard() {
           {eq && eq.peers.length > 0 && (
             <p className="hint">🎧 no intercom: {eq.peers.map((p) => (p.talking ? `🎙${p.name}` : p.name)).join(', ')}</p>
           )}
+        </div>
+      </div>
+
+      <span className="field">📸 câmeras de celular (sem app, direto pro OBS)</span>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
+        {eq && <Qr text={eq.url.replace('/movel', '/cel')} size={130} />}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            O cinegrafista escaneia este QR → digita o nome → o sistema <b>cria a cena “[CA] Cel — Nome” no OBS</b> com a imagem do
+            celular dele, sem fio (Wi-Fi do roteador, ~0,2 s de atraso). No celular ele tem PÔR NO AR, VOLTAR, luz de no ar, zoom,
+            lanterna, intercom e marcar lance.
+          </p>
+          {cels.length === 0 && <p className="hint">Nenhum celular ainda.</p>}
+          {cels.map((c) => (
+            <div key={c.id} className="cel-row">
+              <span className={`dot ${c.online ? 'on' : 'off'}`} />
+              <b style={{ flex: 1 }}>{c.name}</b>
+              {c.onAir && <span className="pill" style={{ background: '#ff3b30', color: '#fff' }}>NO AR</span>}
+              <span className="hint" style={{ margin: 0 }}>{c.online ? 'transmitindo' : 'desconectado'}</span>
+              <button className="ghost" onClick={() => post(`/api/celcam/${c.id}/air`).then(load)}>no ar</button>
+              <button className="ghost" title="apaga a cena dele no OBS" onClick={() => post(`/api/celcam/${c.id}/delete`).then((r) => { if (!r.ok) setMsg(r.error); load(); })}>✕</button>
+            </div>
+          ))}
         </div>
       </div>
 

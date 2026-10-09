@@ -117,6 +117,7 @@
     <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
   </div>
 
+<script src="/intercom.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -125,10 +126,7 @@
   let cfg = null;          // /api/equipe
   let atem = null;         // status do ATEM
   let obsProgram = '';
-  let ws = null, myId = null;
-  let micStream = null, talking = false;
-  const pcs = new Map();   // peerId -> { pc, audio }
-  let peersList = [];
+  let ws = null;
 
   const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
   const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
@@ -185,7 +183,7 @@
     me = { name, posto: $('posto').value || '' };
     localStorage.setItem(KEY, JSON.stringify(me));
     render();
-    if (myId) send({ type: 'ic:join', name: me.name, posto: me.posto });
+    if (ic.joined) ic.reconnected();
   };
   $('btnWho').onclick = () => { me = null; render(); $('setup').classList.remove('hidden'); $('main').classList.add('hidden'); };
   $('btnAir').onclick = async () => { const r = await api('/api/equipe/air', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok); };
@@ -196,108 +194,55 @@
     if (navigator.vibrate) navigator.vibrate(60);
   };
 
-  /* ── conexão (o mesmo WebSocket do sistema) ── */
+  /* ── intercom (intercom.js) ── */
   function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
-  function connect() {
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { $('dot').classList.add('on'); if (micStream && me) send({ type: 'ic:join', name: me.name, posto: me.posto }); };
-    ws.onclose = () => { $('dot').classList.remove('on'); myId = null; closeAll(); setTimeout(connect, 1500); };
-    ws.onmessage = (ev) => {
-      let m; try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.type === 'atem') { atem = m.status; paintTally(); }
-      else if (m.type === 'ic:hello') myId = m.id;
-      else if (m.type === 'ic:peers') onPeers(m.peers);
-      else if (m.type === 'ic:signal') onSignal(m.from, m.data);
-    };
+  const ic = Intercom({
+    send,
+    name: () => me?.name ?? 'Operador',
+    posto: () => me?.posto,
+    onMsg: (t) => say($('icMsg'), t),
+    onPeers: (list, myId) => {
+      $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}${p.id === myId ? ' me' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join('');
+    },
+  });
+  function paintTalk() {
+    $('ptt').classList.toggle('talking', ic.talking);
+    $('ptt').textContent = ic.talking ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR';
   }
-
-  /* ── intercom: WebRTC de áudio em malha (cada um com cada um), só na rede local ── */
   $('btnJoin').onclick = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) return say($('icMsg'), 'este navegador não libera o microfone aqui — abra pelo link seguro (https)');
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (e) {
-      return say($('icMsg'), 'microfone não liberado: ' + (e.message || e));
-    }
-    setTalk(false);
+    try { await ic.join(); } catch (e) { return say($('icMsg'), 'microfone não liberado: ' + (e.message || e)); }
+    paintTalk();
     $('btnJoin').classList.add('hidden');
     $('icOn').classList.remove('hidden');
-    send({ type: 'ic:join', name: me.name, posto: me.posto });
     try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
   };
   $('btnLeave').onclick = () => {
-    send({ type: 'ic:leave' });
-    closeAll();
-    micStream?.getTracks().forEach((t) => t.stop());
-    micStream = null;
+    ic.leave();
     $('btnJoin').classList.remove('hidden');
     $('icOn').classList.add('hidden');
   };
-  function setTalk(on) {
-    talking = on;
-    micStream?.getAudioTracks().forEach((t) => (t.enabled = on));
-    $('ptt').classList.toggle('talking', on);
-    $('ptt').textContent = on ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR';
-    send({ type: 'ic:talk', on });
-  }
   const ptt = $('ptt');
-  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('openMic').checked) setTalk(true); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (!$('openMic').checked && talking) setTalk(false); }));
-  $('openMic').onchange = (e) => setTalk(e.target.checked);
-  $('vol').oninput = (e) => pcs.forEach((x) => (x.audio.volume = +e.target.value));
+  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('openMic').checked) { ic.talk(true); paintTalk(); } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (!$('openMic').checked && ic.talking) { ic.talk(false); paintTalk(); } }));
+  $('openMic').onchange = (e) => { ic.talk(e.target.checked); paintTalk(); };
+  $('vol').oninput = (e) => ic.setVolume(+e.target.value);
 
-  function onPeers(list) {
-    peersList = list;
-    $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}${p.id === myId ? ' me' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join('');
-    if (!micStream || !myId) return;
-    const ids = new Set(list.map((p) => p.id));
-    for (const [id, x] of pcs) if (!ids.has(id)) { x.pc.close(); x.audio.remove(); pcs.delete(id); }
-    // quem chegou depois (id maior) liga pros que já estavam
-    for (const p of list) if (p.id !== myId && !pcs.has(p.id) && num(myId) > num(p.id)) call(p.id);
+  /* ── conexão (o mesmo WebSocket do sistema) ── */
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { $('dot').classList.add('on'); ic.reconnected(); };
+    ws.onclose = () => { $('dot').classList.remove('on'); setTimeout(connect, 1500); };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'atem') { atem = m.status; paintTally(); }
+      else if (m.type?.startsWith('ic:')) ic.handle(m);
+    };
   }
-  const num = (id) => parseInt(String(id).slice(1), 36);
 
-  function makePc(id) {
-    const pc = new RTCPeerConnection({ iceServers: [] }); // mesma rede: não precisa de servidor externo
-    micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
-    const audio = new Audio();
-    audio.autoplay = true;
-    audio.playsInline = true;
-    audio.volume = +$('vol').value;
-    document.body.appendChild(audio);
-    pc.ontrack = (e) => { audio.srcObject = e.streams[0]; audio.play().catch(() => say($('icMsg'), 'toque na tela para ativar o som')); };
-    pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'ic:signal', to: id, data: { cand: e.candidate } }); };
-    const x = { pc, audio };
-    pcs.set(id, x);
-    return x;
-  }
-  async function call(id) {
-    const { pc } = makePc(id);
-    await pc.setLocalDescription(await pc.createOffer());
-    send({ type: 'ic:signal', to: id, data: { sdp: pc.localDescription } });
-  }
-  async function onSignal(from, data) {
-    if (!micStream) return;
-    let x = pcs.get(from);
-    if (data.sdp) {
-      if (data.sdp.type === 'offer') {
-        if (!x) x = makePc(from);
-        await x.pc.setRemoteDescription(data.sdp);
-        await x.pc.setLocalDescription(await x.pc.createAnswer());
-        send({ type: 'ic:signal', to: from, data: { sdp: x.pc.localDescription } });
-      } else if (x) await x.pc.setRemoteDescription(data.sdp);
-    } else if (data.cand && x) {
-      try { await x.pc.addIceCandidate(data.cand); } catch { /* candidato velho */ }
-    }
-  }
-  function closeAll() { for (const [, x] of pcs) { x.pc.close(); x.audio.remove(); } pcs.clear(); }
-  document.addEventListener('click', () => pcs.forEach((x) => x.audio.paused && x.audio.play().catch(() => {})));
-
-  // estado inicial do ATEM
   api('/api/atem').then((r) => { if (r.ok) { atem = r; paintTally(); } });
   connect();
   loadCfg();
-  window.__ic = { pcs, peers: () => peersList, id: () => myId }; // diagnóstico
+  window.__ic = ic; // diagnóstico
 })();
 </script>
 </body>

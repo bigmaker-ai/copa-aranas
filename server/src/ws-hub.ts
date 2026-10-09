@@ -9,6 +9,8 @@ interface Client {
   studio?: boolean;
   /** intercom: id/nome/posto de quem entrou (celulares da equipe) */
   ic?: { id: string; name: string; posto?: string; talking: boolean };
+  /** câmera de celular: o celular que manda (pub) ou a tela do OBS que recebe (sub) */
+  cel?: { cam: string; role: 'pub' | 'sub'; key: string };
 }
 
 export class WsHub {

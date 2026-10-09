@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import type { IntercomPeer, OutboundMessage } from '@aranas/shared';
 import type { Client, WsHub } from './ws-hub.js';
-import { currentProgramScene, obsCutTo, obsSetupWireless } from './obs.js';
+import { currentProgramScene, obsBackLive, obsCutTo, obsSetupWireless } from './obs.js';
 
 /**
  * CELULARES DA EQUIPE (página /movel).
@@ -173,7 +173,7 @@ export function registerEquipe(
   /** "VOLTAR": câmera principal (ATEM) ou a cena ao vivo (OBS) */
   app.post('/api/equipe/back', async (req, res) => {
     const p = cfg.postos.find((x) => x.id === req.body?.posto);
-    if (p?.kind === 'sem-fio') return res.json(await obsCutTo(deps.liveScene()));
+    if (p?.kind === 'sem-fio') return res.json(await obsBackLive());
     res.json(await deps.atemProgram(cfg.atemMain));
   });
 

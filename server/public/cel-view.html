@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<title>Câmera de celular — tela do OBS</title>
+<!--
+  FICA DENTRO DO OBS (fonte navegador da cena "[CA] Cel — Nome"): recebe a imagem do celular
+  por WebRTC na rede local. Sem celular conectado = tela preta (nunca aparece texto no ar).
+  ?cam=<id> · ?debug mostra resolução/fps/atraso.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #dbg { position: absolute; left: 8px; bottom: 8px; font: 13px Consolas, monospace; color: #9f9; background: rgba(0,0,0,.6); padding: 4px 8px; display: none; }
+  body.debug #dbg { display: block; }
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline muted></video>
+<div id="dbg">aguardando o celular…</div>
+<script>
+(() => {
+  const cam = new URLSearchParams(location.search).get('cam') || '';
+  if (/[?&]debug/.test(location.search)) document.body.classList.add('debug');
+  const v = document.getElementById('v');
+  const dbg = document.getElementById('dbg');
+  let ws = null;
+  let pc = null, pcFrom = null;
+  const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+
+  function newPc(from) {
+    if (pc) pc.close();
+    pcFrom = from;
+    pc = new RTCPeerConnection({ iceServers: [] });
+    pc.ontrack = (e) => {
+      v.srcObject = e.streams[0];
+      // menos atraso: o navegador não segura quadros "por garantia"
+      try { e.receiver.playoutDelayHint = 0; } catch {}
+      v.play().catch(() => {});
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: from, data: { cand: e.candidate } }); };
+    pc.onconnectionstatechange = () => {
+      if (['failed', 'closed'].includes(pc.connectionState)) { v.srcObject = null; }
+    };
+    return pc;
+  }
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => send({ type: 'cel:sub', cam });
+    ws.onclose = () => setTimeout(connect, 1000);
+    ws.onmessage = async (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type !== 'cel:signal') return;
+      const d = m.data;
+      if (d.sdp?.type === 'offer') {
+        const p = newPc(m.from);
+        await p.setRemoteDescription(d.sdp);
+        await p.setLocalDescription(await p.createAnswer());
+        send({ type: 'cel:signal', to: m.from, data: { sdp: p.localDescription } });
+      } else if (d.cand && pc && m.from === pcFrom) {
+        try { await pc.addIceCandidate(d.cand); } catch {}
+      }
+    };
+  }
+
+  // diagnóstico (?debug)
+  let lastFrames = 0;
+  setInterval(async () => {
+    if (!pc) return;
+    const s = await pc.getStats();
+    s.forEach((r) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'video') {
+        const fps = r.framesDecoded - lastFrames; lastFrames = r.framesDecoded;
+        dbg.textContent = `${r.frameWidth || 0}x${r.frameHeight || 0} · ${fps} fps · ${pc.connectionState}`;
+      }
+    });
+  }, 1000);
+
+  connect();
+  window.__view = { get pc() { return pc; }, v };
+})();
+</script>
+</body>
+</html>

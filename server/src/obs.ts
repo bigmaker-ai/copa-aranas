@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1578,4 +1579,88 @@ export async function setRecordDir(dir: string): Promise<ObsResult & { dir?: str
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
+}
+
+/* ─────────────── câmera de CELULAR pelo navegador (WebRTC) → cena no OBS ─────────────── */
+
+/** cena "[CA] Cel — <nome>" com uma fonte navegador que mostra a imagem do celular (+ placar por cima) */
+export async function obsSetupPhoneCam(name: string, viewUrl: string): Promise<ObsResult & { scene?: string; source?: string; created?: boolean }> {
+  const scene = `${MARK}Cel — ${name}`;
+  const source = `${MARK}Cel ${name} (imagem)`;
+  try {
+    await ensure();
+    const scenes = await listObsScenes();
+    const inputs = (await listObsInputs()).map((i) => i.name);
+    const V = (await obs.call('GetVideoSettings')) as { baseWidth: number; baseHeight: number; fpsNumerator: number; fpsDenominator: number };
+    const fps = Math.max(30, Math.round(V.fpsNumerator / (V.fpsDenominator || 1)));
+    const settings = {
+      url: viewUrl, width: V.baseWidth, height: V.baseHeight, fps_custom: true, fps,
+      reroute_audio: true, shutdown: false, restart_when_active: false,
+      css: 'body { background: #000; margin: 0; overflow: hidden; }',
+    };
+    const created = !scenes.includes(scene);
+    if (created) await obs.call('CreateScene', { sceneName: scene });
+    if (!inputs.includes(source)) {
+      await obs.call('CreateInput', { sceneName: scene, inputName: source, inputKind: 'browser_source', inputSettings: settings as any });
+    } else {
+      await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
+      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+    }
+    const ovs = await overlayInputs();
+    if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
+    return { ok: true, scene, source, created };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** apaga a cena e a fonte de uma câmera de celular (só as nossas, "[CA] Cel — …") */
+export async function obsRemovePhoneCam(scene: string, source: string): Promise<ObsResult> {
+  try {
+    await ensure();
+    if (!scene.startsWith(MARK) || !source.startsWith(MARK)) return { ok: false, error: 'só apago o que o sistema criou' };
+    if ((await currentProgramScene()) === scene) return { ok: false, error: 'essa câmera está no ar — volte pra outra cena antes' };
+    await obs.call('RemoveInput', { inputName: source }).catch(() => {});
+    await obs.call('RemoveScene', { sceneName: scene }).catch(() => {});
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** "VOLTAR": a cena ao vivo configurada (se existir) → senão a que estava antes → senão a da câmera */
+export async function obsBackLive(): Promise<ObsResult> {
+  try {
+    await ensure();
+    const scenes = await listObsScenes();
+    const cfgLive = liveSceneCfg();
+    const target = (cfgLive && scenes.includes(cfgLive) && cfgLive) || (lastLiveScene && scenes.includes(lastLiveScene) && lastLiveScene) || (await suggestLive(scenes));
+    if (!target) return { ok: false, error: 'não sei pra qual cena voltar — escolha a "cena ao vivo" na aba Preparar' };
+    await obs.call('SetCurrentProgramScene', { sceneName: target });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** problemas do OBS que um leigo não enxerga: dois OBS abertos / navegador do OBS (CEF) quebrado */
+export function obsHealth(): { instances: number; cefFailed: boolean } {
+  let instances = 0;
+  let cefFailed = false;
+  if (process.platform === 'win32') {
+    try {
+      const r = spawnSync('tasklist', ['/FI', 'IMAGENAME eq obs64.exe', '/NH'], { encoding: 'utf8' });
+      instances = (String(r.stdout).match(/obs64\.exe/gi) || []).length;
+    } catch {
+      /* ignora */
+    }
+    try {
+      const dir = path.join(process.env.APPDATA ?? '', 'obs-studio', 'logs');
+      const last = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
+      if (last) cefFailed = /CEF failed to initialize/i.test(fs.readFileSync(path.join(dir, last.f), 'utf8'));
+    } catch {
+      /* ignora */
+    }
+  }
+  return { instances, cefFailed };
 }

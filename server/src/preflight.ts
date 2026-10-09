@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import type { OverlayState } from '@aranas/shared';
-import { getRecordDir, obsPreflight, obsSetupAll, reconnectObs, setRecordDir, startReplayBuffer } from './obs.js';
+import { getRecordDir, obsHealth, obsPreflight, obsSetupAll, reconnectObs, setRecordDir, startReplayBuffer } from './obs.js';
 import { ensurePy, missingPy } from './pydeps.js';
 import { loadSettings, updateSettings } from './settings.js';
 
@@ -89,6 +89,13 @@ export function registerPreflight(
     const add = (x: Check) => checks.push(x);
 
     /* ── OBS ── */
+    const h = obsHealth();
+    if (h.instances > 1)
+      add({ id: 'obs-dup', group: 'obs', title: `Tem ${h.instances} OBS abertos ao mesmo tempo`, state: 'fail',
+        detail: 'Feche TODOS (olhe também perto do relógio, na bandeja) e abra só um. Com dois abertos, o segundo não mostra placar, replay nem câmera de celular.' });
+    else if (h.cefFailed)
+      add({ id: 'obs-cef', group: 'obs', title: 'O navegador do OBS não iniciou', state: 'fail',
+        detail: 'Sem ele não aparece o placar, o Replay Studio nem a câmera de celular. Feche o OBS e abra de novo. Se continuar: OBS → Configurações → Avançado → desmarque "Aceleração de hardware da fonte navegador".' });
     add(o.connected
       ? { id: 'obs', group: 'obs', title: 'OBS conectado', state: 'ok', detail: s.obs.url }
       : {

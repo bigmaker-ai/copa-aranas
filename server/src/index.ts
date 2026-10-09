@@ -63,6 +63,7 @@ import { isChance } from './match.js';
 import https from 'node:https';
 import { registerAtem } from './atem.js';
 import { registerEquipe } from './equipe.js';
+import { registerCelcam } from './celcam.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -87,6 +88,7 @@ app.use(cors());
 app.use(express.json({ limit: '12mb' }));
 
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
 app.get('/api/state', (_req, res) => res.json(store.get()));
 
 /** IPs da máquina na rede local — o painel usa p/ gerar o QR code de pareamento. */
@@ -898,6 +900,9 @@ const equipe = registerEquipe(app, {
   liveScene: () => loadSettings().replay.liveScene,
 });
 app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/movel.html')));
+app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/intercom.js')));
+/* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
+const celcam = registerCelcam(app, { hub, port: PORT, liveScene: () => loadSettings().replay.liveScene });
 
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
 const lances = registerLances(app, {
@@ -1029,6 +1034,12 @@ function onWsConnection(socket: import('ws').WebSocket) {
       case 'ic:signal':
       case 'ic:talk': {
         equipe.onIc(client, m);
+        break;
+      }
+      case 'cel:pub':
+      case 'cel:sub':
+      case 'cel:signal': {
+        celcam.onCel(client, m);
         break;
       }
       case 'studio': {

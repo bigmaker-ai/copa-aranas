@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#000000" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Copa Aranãs — Câmera de celular</title>
+<!--
+  CÂMERA DE CELULAR SEM APP: escaneou o QR → diz o nome → o sistema cria a cena
+  "[CA] Cel — Nome" no OBS e a imagem deste celular vai pra lá sem fio (WebRTC, rede local).
+  Aqui também: PÔR NO AR / VOLTAR, luz de no ar, trocar câmera, zoom, lanterna, intercom, lance.
+-->
+<style>
+  :root { --green:#33e02a; --red:#ff3b30; --muted:#9fb3a7; --card:#121a16; --line:#26362d; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #000; color: #eef5f0; font: 16px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  body { min-height: 100vh; padding: env(safe-area-inset-top) 0 24px; }
+  body.onair { box-shadow: inset 0 0 0 8px var(--red); }
+  .wrap { padding: 10px; }
+  #prev { width: 100%; aspect-ratio: 16/9; background: #111; border-radius: 12px; object-fit: cover; display: block; }
+  .bar { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 13px; color: var(--muted); }
+  .bar .sp { flex: 1; }
+  .tally { font-weight: 900; letter-spacing: 2px; padding: 6px 10px; border-radius: 8px; background: #1b2a22; }
+  .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .7; } }
+  button { font: inherit; font-weight: 800; color: #eef5f0; background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; user-select: none; -webkit-user-select: none; }
+  button:active { transform: scale(.98); }
+  .air { background: var(--red); border-color: var(--red); color: #fff; font-size: 20px; padding: 20px 10px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row > * { flex: 1; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+  .lbl { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; font-weight: 800; margin-bottom: 8px; }
+  input[type=text] { width: 100%; font: inherit; font-size: 20px; color: #fff; background: #0f1713; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 10px 0; }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+  select { width: 100%; font: inherit; color: #fff; background: #0f1713; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .msg { font-size: 14px; color: #ff9b8f; min-height: 1.2em; margin-top: 6px; }
+  .msg.ok { color: var(--green); }
+  .ptt { background: #183224; border: 2px solid var(--green); padding: 22px 10px; font-size: 18px; touch-action: none; }
+  .ptt.talking { background: var(--green); color: #052; }
+  .peers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .peer { font-size: 12px; padding: 4px 9px; border-radius: 20px; background: #1b2a22; }
+  .peer.talking { background: var(--green); color: #052; font-weight: 800; }
+  .warn { background: #3a2c08; border: 1px solid #ffb020; color: #ffe2a0; border-radius: 12px; padding: 12px; font-size: 14px; margin: 10px; line-height: 1.45; }
+  .warn a { color: #fff; font-weight: 800; }
+  #rotate { position: fixed; left: 10px; right: 10px; top: 50%; transform: translateY(-50%); text-align: center; background: rgba(0,0,0,.85); border: 2px solid #ffb020; border-radius: 16px; padding: 18px; font-size: 18px; font-weight: 800; z-index: 9; pointer-events: none; }
+  .hidden { display: none !important; }
+  h1 { font-size: 22px; margin: 18px 0 4px; }
+</style>
+</head>
+<body>
+  <div id="httpWarn" class="warn hidden">
+    A câmera só funciona pelo link seguro. <a id="httpsLink" href="#">Toque aqui</a>.
+    Na primeira vez: "conexão não é particular" → <b>Avançado → Continuar</b>.
+  </div>
+
+  <!-- 1) nome -->
+  <div id="step1" class="wrap hidden">
+    <h1>📸 Câmera de celular</h1>
+    <p class="hint">A imagem deste celular vai pro OBS da transmissão, sem fio. Como você se chama?</p>
+    <input type="text" id="name" placeholder="seu nome (ex: Pedro)" maxlength="24" autocomplete="off">
+    <button id="btnGo" class="air">CONFIRMAR E LIGAR A CÂMERA</button>
+    <div class="msg" id="msg1"></div>
+    <p class="hint">Dica: use o celular <b>deitado</b> (horizontal), perto do roteador, com a bateria carregada.</p>
+  </div>
+
+  <!-- 2) câmera -->
+  <div id="step2" class="wrap hidden">
+    <video id="prev" autoplay playsinline muted></video>
+    <div class="bar">
+      <span id="tally" class="tally">FORA DO AR</span>
+      <span class="sp"></span>
+      <span id="stats">conectando…</span>
+    </div>
+    <button id="btnAir" class="air">🔴 PÔR MINHA CÂMERA NO AR</button>
+    <div class="row">
+      <button id="btnBack">⤺ VOLTAR</button>
+      <button id="btnLance">⚑ LANCE</button>
+    </div>
+    <div class="msg" id="msg2"></div>
+
+    <div class="card">
+      <div class="lbl">Câmera</div>
+      <div class="row" style="margin-top:0">
+        <button id="btnFlip">🔄 trocar câmera</button>
+        <button id="btnTorch" class="hidden">🔦 lanterna</button>
+      </div>
+      <div id="zoomBox" class="hidden" style="margin-top:10px">
+        <span class="hint">zoom</span>
+        <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
+      </div>
+      <div style="margin-top:10px">
+        <select id="quality">
+          <option value="1080">qualidade: 1080p (melhor)</option>
+          <option value="720">qualidade: 720p (Wi-Fi fraco)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">🎧 Intercom</div>
+      <button id="btnJoin">ENTRAR NO INTERCOM</button>
+      <div id="icOn" class="hidden">
+        <button id="ptt" class="ptt">🎙 SEGURE PARA FALAR</button>
+        <div class="peers" id="peers"></div>
+      </div>
+      <div class="msg" id="icMsg"></div>
+    </div>
+    <button id="btnName" style="margin-top:12px;background:transparent;font-size:14px;padding:10px">trocar meu nome</button>
+  </div>
+
+  <div id="rotate" class="hidden">↻ Vire o celular <b>deitado</b><br><span style="font-size:14px;font-weight:400">a transmissão é horizontal</span></div>
+
+<script src="/intercom.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'aranas.celcam';
+  let me = null;               // { id, name, scene }
+  let ws = null;
+  let stream = null;           // câmera
+  let facing = 'environment';
+  let quality = '1080';
+  const pcs = new Map();       // viewer -> RTCPeerConnection
+  const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+  const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
+  const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+  try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { me = null; }
+
+  if (!window.isSecureContext) {
+    $('httpWarn').classList.remove('hidden');
+    api('/api/equipe').then((r) => { if (r.ok) $('httpsLink').href = r.url.replace('/movel', '/cel'); });
+  }
+
+  /* ── 1) nome → cria a cena no OBS ── */
+  function showStep(n) {
+    $('step1').classList.toggle('hidden', n !== 1);
+    $('step2').classList.toggle('hidden', n !== 2);
+  }
+  $('name').value = me?.name ?? '';
+  $('btnGo').onclick = async () => {
+    const name = $('name').value.trim();
+    if (!name) return $('name').focus();
+    $('btnGo').disabled = true;
+    say($('msg1'), 'criando a sua cena no OBS…', true);
+    const r = await api('/api/celcam/register', { name, id: me?.name === name ? me.id : undefined });
+    $('btnGo').disabled = false;
+    if (!r.ok) return say($('msg1'), r.error);
+    me = { id: r.cam.id, name: r.cam.name, scene: r.cam.scene };
+    localStorage.setItem(KEY, JSON.stringify(me));
+    await start();
+  };
+  $('btnName').onclick = () => { showStep(1); $('name').focus(); };
+
+  /* ── 2) câmera ── */
+  async function openCamera() {
+    const h = quality === '720' ? 720 : 1080;
+    const s = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facing }, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } },
+      audio: false,
+    });
+    const old = stream;
+    stream = s;
+    $('prev').srcObject = s;
+    const track = s.getVideoTracks()[0];
+    // troca a imagem nas conexões abertas sem renegociar
+    for (const pc of pcs.values()) pc.getSenders().filter((x) => x.track?.kind === 'video').forEach((x) => x.replaceTrack(track));
+    old?.getTracks().forEach((t) => t.stop());
+    setupControls(track);
+  }
+  function setupControls(track) {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom) {
+      const z = $('zoom');
+      z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1; z.value = track.getSettings().zoom || caps.zoom.min;
+      $('zoomBox').classList.remove('hidden');
+    } else $('zoomBox').classList.add('hidden');
+    $('btnTorch').classList.toggle('hidden', !caps.torch);
+  }
+  $('zoom').oninput = (e) => stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +e.target.value }] }).catch(() => {});
+  let torch = false;
+  $('btnTorch').onclick = () => { torch = !torch; stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch }] }).catch(() => {}); };
+  $('btnFlip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; try { await openCamera(); } catch (e) { say($('msg2'), String(e.message || e)); } };
+  $('quality').onchange = async (e) => { quality = e.target.value; try { await openCamera(); } catch (er) { say($('msg2'), String(er.message || er)); } };
+
+  async function start() {
+    if (!navigator.mediaDevices?.getUserMedia) return say($('msg1'), 'este navegador não libera a câmera aqui — abra pelo link seguro');
+    try {
+      await openCamera();
+    } catch (e) {
+      return say($('msg1'), 'câmera não liberada: ' + (e.message || e) + ' — permita a câmera pro site');
+    }
+    showStep(2);
+    try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
+    send({ type: 'cel:pub', cam: me.id });
+  }
+
+  /* ── WebRTC: uma conexão pra cada tela do OBS que pedir a imagem ── */
+  function preferH264(pc) {
+    // H.264: o celular codifica no hardware (bateria e qualidade melhores) e o OBS decodifica bem
+    try {
+      const caps = RTCRtpSender.getCapabilities('video');
+      const h264 = caps.codecs.filter((c) => /h264/i.test(c.mimeType));
+      const rest = caps.codecs.filter((c) => !/h264/i.test(c.mimeType));
+      pc.getTransceivers().forEach((t) => t.sender.track?.kind === 'video' && t.setCodecPreferences([...h264, ...rest]));
+    } catch { /* navegador sem setCodecPreferences */ }
+  }
+  async function offerTo(viewer) {
+    if (!stream) return;
+    pcs.get(viewer)?.close();
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pcs.set(viewer, pc);
+    const track = stream.getVideoTracks()[0];
+    try { track.contentHint = 'motion'; } catch {}
+    const sender = pc.addTrack(track, stream);
+    preferH264(pc);
+    pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: viewer, data: { cand: e.candidate } }); };
+    pc.onconnectionstatechange = async () => {
+      if (pc.connectionState === 'connected') {
+        // qualidade alta na rede local: até 8 Mbps, prefere manter a resolução
+        const p = sender.getParameters();
+        p.encodings = p.encodings?.length ? p.encodings : [{}];
+        p.encodings[0].maxBitrate = quality === '720' ? 4_000_000 : 8_000_000;
+        p.encodings[0].maxFramerate = 30;
+        p.degradationPreference = 'maintain-resolution';
+        sender.setParameters(p).catch(() => {});
+      }
+      if (['failed', 'closed'].includes(pc.connectionState)) pcs.delete(viewer);
+    };
+    await pc.setLocalDescription(await pc.createOffer());
+    send({ type: 'cel:signal', to: viewer, data: { sdp: pc.localDescription } });
+  }
+  async function onSignal(from, d) {
+    const pc = pcs.get(from);
+    if (!pc) return;
+    if (d.sdp?.type === 'answer') await pc.setRemoteDescription(d.sdp);
+    else if (d.cand) { try { await pc.addIceCandidate(d.cand); } catch {} }
+  }
+
+  /* ── no ar / voltar / lance ── */
+  $('btnAir').onclick = async () => { const r = await api(`/api/celcam/${me.id}/air`, {}); say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok); tally(); };
+  $('btnBack').onclick = async () => { const r = await api(`/api/celcam/${me.id}/back`, {}); say($('msg2'), r.ok ? '✔ voltou' : r.error, r.ok); tally(); };
+  $('btnLance').onclick = async () => { const r = await api('/api/lances/mark', { label: `⚑ ${me.name} (celular)` }); say($('msg2'), r.ok ? '✔ lance marcado' : r.error, r.ok); navigator.vibrate?.(60); };
+  async function tally() {
+    if (!me) return;
+    const r = await api('/api/celcam');
+    const c = r.cams?.find((x) => x.id === me.id);
+    const on = !!c?.onAir;
+    $('tally').className = 'tally' + (on ? ' onair' : '');
+    $('tally').textContent = on ? '● NO AR' : 'FORA DO AR';
+    document.body.classList.toggle('onair', on);
+  }
+  setInterval(tally, 1500);
+
+  // o que está saindo de verdade (resolução/fps/taxa) — o operador vê se o Wi-Fi está bom
+  let lastBytes = 0, lastT = 0;
+  setInterval(async () => {
+    const pc = [...pcs.values()].find((p) => p.connectionState === 'connected');
+    if (!pc) { $('stats').textContent = stream ? (pcs.size ? 'conectando…' : 'esperando o OBS…') : ''; return; }
+    const s = await pc.getStats();
+    s.forEach((r) => {
+      if (r.type === 'outbound-rtp' && r.kind === 'video') {
+        const now = performance.now();
+        const mbps = lastT ? ((r.bytesSent - lastBytes) * 8) / ((now - lastT) / 1000) / 1e6 : 0;
+        lastBytes = r.bytesSent; lastT = now;
+        $('stats').textContent = `${r.frameHeight || '?'}p · ${Math.round(r.framesPerSecond || 0)} fps · ${mbps.toFixed(1)} Mbps`;
+      }
+    });
+  }, 1000);
+
+  // aviso de celular em pé
+  const rot = () => $('rotate').classList.toggle('hidden', !(stream && window.innerHeight > window.innerWidth));
+  window.addEventListener('resize', rot);
+  setInterval(rot, 1000);
+
+  /* ── intercom ── */
+  const ic = Intercom({
+    send,
+    name: () => `${me?.name ?? 'Câmera'} 📸`,
+    onMsg: (t) => say($('icMsg'), t),
+    onPeers: (list, myId) => { $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join(''); },
+  });
+  $('btnJoin').onclick = async () => {
+    try { await ic.join(); } catch (e) { return say($('icMsg'), 'microfone não liberado: ' + (e.message || e)); }
+    $('btnJoin').classList.add('hidden'); $('icOn').classList.remove('hidden');
+  };
+  const ptt = $('ptt');
+  const paint = () => { ptt.classList.toggle('talking', ic.talking); ptt.textContent = ic.talking ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR'; };
+  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); ic.talk(true); paint(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (ic.talking) { ic.talk(false); paint(); } }));
+
+  /* ── conexão ── */
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { if (me && stream) send({ type: 'cel:pub', cam: me.id }); ic.reconnected(); };
+    ws.onclose = () => setTimeout(connect, 1500);
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'cel:viewer') offerTo(m.viewer);
+      else if (m.type === 'cel:signal') onSignal(m.from, m.data);
+      else if (m.type?.startsWith('ic:')) ic.handle(m);
+    };
+  }
+  connect();
+  // já cadastrado antes: pede de novo pra garantir a cena (o OBS pode ter reiniciado) e liga direto
+  if (me) {
+    api('/api/celcam/register', { name: me.name, id: me.id }).then((r) => {
+      if (r.ok) { me.scene = r.cam.scene; start(); } else { showStep(1); say($('msg1'), r.error); }
+    });
+  } else showStep(1);
+  window.__cel = { pcs, get stream() { return stream; } };
+})();
+</script>
+</body>
+</html>
