@@ -581,7 +581,7 @@ app.post('/api/settings/cams/setup', async (_req, res) => {
 
 /** tela de patrocínio (estilo Cazé): o jogo encolhe pra janela da arte e volta sozinho.
  *  Com artes configuradas usa a cena animada "[CA] Patrocínio"; sem artes, o jeito antigo. */
-const patrocinio = registerPatrocinio(app, { liveScene: () => loadSettings().replay.liveScene });
+const patrocinio = registerPatrocinio(app, { liveScene: () => loadSettings().replay.liveScene, period: () => store.get().clock.period });
 app.post('/api/sponsor/frame', async (req, res) => {
   const on = (req.body as { on?: boolean })?.on !== false;
   if (patrocinio.ready()) return res.json(await patrocinio.set(on).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
@@ -967,6 +967,7 @@ registerNarrador(app, {
   // frases de lance ("na trave", "que chance"…) viram lance marcado (sem sugestão)
   onHeard: (text) => {
     if (isChance(text)) lances.mark('chance', `🎙 “${text.slice(0, 60)}”`, Date.now() - 3000);
+    patrocinio.heard(text);
   },
 });
 

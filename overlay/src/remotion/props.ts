@@ -11,6 +11,9 @@ export type ScoreboardProps = {
 
   homeName: string;
   awayName: string;
+  /** SIGLA do time (TeamInfo.shortName) — é o que o placar mostra; sem ela, 3 letras do nome */
+  homeShort?: string;
+  awayShort?: string;
   homeCity?: string;
   awayCity?: string;
   /** cor do time — usada na cidade quando o rodízio está ligado */

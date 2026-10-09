@@ -80,6 +80,8 @@ export function OverlayApp() {
           sponsorLogo: state.sponsorLogoUrl,
           homeName: teams.home.name,
           awayName: teams.away.name,
+          homeShort: teams.home.shortName,
+          awayShort: teams.away.shortName,
           homeCity: teams.home.city,
           awayCity: teams.away.city,
           homeColor: teams.home.color,

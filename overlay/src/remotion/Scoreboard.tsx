@@ -18,8 +18,8 @@ export const SCOREBOARD_OUT = 20;
 const CREST = 238;
 const BAR_H = 176;
 const BAR_X = CREST / 2 - 6;
-/** empurra tudo pra baixo pra caber a "coroa" do patrocinador + cabeçalho acima da barra */
-const BAR_Y = 190;
+/** sem cabeçalho: a barra fica centrada no escudo, que encosta no topo do bloco */
+const BAR_Y = (CREST - BAR_H) / 2;
 const CREST_CY = BAR_Y + BAR_H / 2;
 
 const EDGE_PAD = 20;
@@ -30,19 +30,18 @@ const NAME_MARGIN = 26;
 const CENTER_TOP_W = 350;
 const CENTER_BOT_W = 312;
 
-/* aba do tempo (extensão da cunha, pendurada abaixo) — bloco maior p/ leitura */
-const TIMER_W = 560;
-const TIMER_H = 150;
-const TIMER_SIDE = 50;
-const TIMER_CHAMFER = 22;
+/* aba do tempo (extensão da cunha, pendurada abaixo) — o rodapé é a informação de
+   apoio agora que o cabeçalho saiu: bloco bem maior p/ leitura */
+const TIMER_W = 780;
+const TIMER_H = 196;
+const TIMER_SIDE = 62;
+const TIMER_CHAMFER = 28;
 const TIMER_OVERLAP = 24;
-/** margem interna horizontal — mantém o conteúdo dentro do trapézio (chanfro) */
-const TIMER_PAD = 60;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** tamanho do nome do time — na altura dos números do placar */
-const nameSize = (s: string) => (s.length > 14 ? 82 : s.length > 10 ? 96 : 110);
+const nameSize = (s: string) => (s.length <= 4 ? 132 : s.length > 14 ? 82 : s.length > 10 ? 96 : 110);
 /** os dois lados usam o MESMO corpo — o mais restritivo dos dois */
 const pairSize = (a: string, b: string) => Math.min(nameSize(a), nameSize(b));
 const P = (pts: Array<[number, number]>) => pts.map((p) => p.join(',')).join(' ');
@@ -435,12 +434,10 @@ const NameCol: React.FC<{
 /* ─────────────────────────── composição ─────────────────────────── */
 
 export const Scoreboard: React.FC<ScoreboardProps> = ({
-  competition,
-  season,
-  sponsorName,
-  sponsorLogo,
   homeName,
   awayName,
+  homeShort,
+  awayShort,
   homeCity,
   awayCity,
   homeColor,
@@ -484,13 +481,18 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
   const homeAccent = readableAccent(homeColor);
   const awayAccent = readableAccent(awayColor);
 
+  // o placar mostra a SIGLA (curta) — sobra espaço pra números/tempo maiores
+  const sigla = (s: string | undefined, nome: string) =>
+    (s ?? '').trim().toUpperCase() || nome.normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+  const homeLabel = sigla(homeShort, homeName);
+  const awayLabel = sigla(awayShort, awayName);
   const hCity = homeCity || homeName;
   const aCity = awayCity || awayName;
-  const namesFS = pairSize(homeName, awayName);
+  const namesFS = pairSize(homeLabel, awayLabel);
   const citiesFS = pairSize(hCity, aCity);
   const colFor = (fs: number, a: string, b: string) =>
-    clamp(Math.max(estNameWidth(a, fs), estNameWidth(b, fs)) + NAME_MARGIN, 280, 660);
-  const namesCol = colFor(namesFS, homeName, awayName);
+    clamp(Math.max(estNameWidth(a, fs), estNameWidth(b, fs)) + NAME_MARGIN, 200, 660);
+  const namesCol = colFor(namesFS, homeLabel, awayLabel);
   const citiesCol = colFor(citiesFS, hCity, aCity);
 
   /* mix 0 = nome · 1 = cidade — tween por tempo, disparado na troca de nameMode */
@@ -550,51 +552,12 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
     [TIMER_SIDE, TIMER_H - TIMER_CHAMFER],
   ];
 
-  /* cabeçalho: placa quase-retangular — "COPA ARANÃS" | (plaquinha) | "2026" */
-  const HEADER_W = clamp(Math.round(BAR_W * 0.56), 1000, 1140);
-  const HEADER_H = 104;
-  const HEADER_FS = 40;
-  /** folga entre a plaquinha do patrocinador e os textos do cabeçalho */
-  const APX_TEXT_GAP = 50;
-  /** respiro mínimo entre os textos e a borda do cabeçalho */
-  const HEADER_EDGE = 48;
-  const HSL = 16;
-  const HCH = 16;
-  const headerPoly: Array<[number, number]> = [
-    [0, 0],
-    [HEADER_W, 0],
-    [HEADER_W - HSL, HEADER_H - HCH],
-    [HEADER_W - HSL - HCH, HEADER_H],
-    [HSL + HCH, HEADER_H],
-    [HSL, HEADER_H - HCH],
-  ];
-
-  /* plaquinha do patrocinador — badge que desce no meio do cabeçalho, entre
-     "COPA ARANÃS" e "2026", com a base tucando na barra do placar */
-  const APX_W = 340;
-  const APX_H = 104;
-  const APX_SIDE = 46;
-  const APX_CH = 20;
-  /** quanto a plaquinha desce sobre o cabeçalho. 104 = base alinhada com a base
-      do cabeçalho (ambos tucam o mesmo tanto na barra do placar) */
-  const APX_OVERLAP = 104;
-  const aperamPoly: Array<[number, number]> = [
-    [0, 0],
-    [APX_W, 0],
-    [APX_W - APX_SIDE, APX_H - APX_CH],
-    [APX_W - APX_SIDE - APX_CH, APX_H],
-    [APX_SIDE + APX_CH, APX_H],
-    [APX_SIDE, APX_H - APX_CH],
-  ];
-
   const crestLeftCX = BAR_X + 14;
   const crestRightCX = BAR_X + BAR_W - 14;
 
   /* animação de entrada */
   const barReveal = sp(6, 15, { damping: 15, mass: 0.7 });
   const beam = seg(0, 9, 0, 1) * (1 - seg(12, 18, 0, 1));
-  const headerDrop = sp(14, 13);
-  const wingIn = sp(17, 12, { damping: 13 });
   const crestL = sp(16, 15, { damping: 12, mass: 0.9 });
   const crestR = sp(18, 15, { damping: 12, mass: 0.9 });
   const shockL = seg(22, 32, 0, 1);
@@ -608,7 +571,6 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
   const clockEnter = sp(30, 14, { damping: 16 });
 
   const sponsorSrc = asset(centerSponsorUrl);
-  const sponsorLogoSrc = asset(sponsorLogo);
 
   return (
     <AbsoluteFill>
@@ -647,160 +609,6 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
             />
           )}
 
-          {/* asas decorativas (atrás do cabeçalho) */}
-          <Wing
-            side="left"
-            opacity={wingIn}
-            style={{
-              left: BAR_CX - HEADER_W / 2 - 62,
-              top: BAR_Y - HEADER_H + 16 + 14,
-              transform: `translateX(${interpolate(wingIn, [0, 1], [30, 0])}px)`,
-              zIndex: 0,
-            }}
-          />
-          <Wing
-            side="right"
-            opacity={wingIn}
-            style={{
-              left: BAR_CX + HEADER_W / 2 - 34,
-              top: BAR_Y - HEADER_H + 16 + 14,
-              transform: `translateX(${interpolate(wingIn, [0, 1], [-30, 0])}px)`,
-              zIndex: 0,
-            }}
-          />
-
-          {/* cabeçalho */}
-          <NeonShape
-            w={HEADER_W}
-            h={HEADER_H}
-            poly={headerPoly}
-            id="hdr"
-            fillFrom={copa.panelHeader}
-            fillTo="#050707"
-            glow={0.8}
-            reveal={interpolate(headerDrop, [0, 1], [0.35, 1])}
-            style={{
-              left: BAR_CX - HEADER_W / 2,
-              top: BAR_Y - HEADER_H + 12,
-              transform: `translateY(${interpolate(headerDrop, [0, 1], [-34, 0])}px)`,
-              opacity: headerDrop,
-              zIndex: 1,
-            }}
-          >
-            {/* "COPA ARANÃS" à esquerda e "2026" à direita, cada um a uma folga
-                fixa da plaquinha central (que fica exatamente no meio do header) */}
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                bottom: 12,
-                left: HEADER_EDGE,
-                width: `calc(50% - ${APX_W / 2 + APX_TEXT_GAP + HEADER_EDGE}px)`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-end',
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: FONT_DISPLAY,
-                  fontSize: HEADER_FS,
-                  color: copa.ink,
-                  letterSpacing: 1,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {competition}
-              </span>
-            </div>
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                bottom: 12,
-                right: HEADER_EDGE,
-                left: `calc(50% + ${APX_W / 2 + APX_TEXT_GAP}px)`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: FONT_DISPLAY,
-                  fontSize: HEADER_FS,
-                  color: copa.green,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {season}
-              </span>
-            </div>
-          </NeonShape>
-
-          {/* plaquinha do patrocinador — badge por cima do cabeçalho */}
-          <NeonShape
-            w={APX_W}
-            h={APX_H}
-            poly={aperamPoly}
-            id="apx"
-            fillFrom={copa.panelHeader}
-            fillTo="#050707"
-            hatch={false}
-            glow={0.8}
-            reveal={interpolate(headerDrop, [0, 1], [0.35, 1])}
-            style={{
-              left: BAR_CX - APX_W / 2,
-              top: BAR_Y - HEADER_H + 12 - APX_H + APX_OVERLAP,
-              transform: `translateY(${interpolate(headerDrop, [0, 1], [-30, 0])}px)`,
-              opacity: headerDrop,
-              // fica POR CIMA do cabeçalho (barra=2, escudos=3) + sombra forte
-              // pra ler como um badge sobreposto, não uma segunda barra colada
-              zIndex: 6,
-              filter: 'drop-shadow(0 11px 22px rgba(0,0,0,0.7))',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                top: 0,
-                bottom: APX_CH,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {sponsorLogoSrc ? (
-                <img
-                  src={sponsorLogoSrc}
-                  alt={sponsorName}
-                  style={{
-                    height: 72,
-                    maxWidth: APX_W - 64,
-                    objectFit: 'contain',
-                    display: 'block',
-                    filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.5))',
-                  }}
-                />
-              ) : (
-                <span
-                  style={{
-                    fontFamily: FONT_CONDENSED,
-                    fontSize: 42,
-                    fontWeight: 500,
-                    color: copa.ink,
-                    letterSpacing: 1,
-                    textTransform: 'lowercase',
-                  }}
-                >
-                  {sponsorName}
-                </span>
-              )}
-            </div>
-          </NeonShape>
-
           {/* aba do tempo — extensão da cunha central */}
           <NeonShape
             w={TIMER_W}
@@ -830,13 +638,13 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 16,
+                gap: 22,
               }}
             >
               <span
                 style={{
                   fontFamily: FONT_DISPLAY,
-                  fontSize: 68,
+                  fontSize: 96,
                   color: copa.ink,
                   letterSpacing: 1,
                   fontVariantNumeric: 'tabular-nums',
@@ -844,11 +652,11 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
               >
                 {time}
               </span>
-              <span style={{ width: 3, height: 52, background: copa.green, opacity: 0.85, boxShadow: `0 0 10px ${copa.green}` }} />
+              <span style={{ width: 4, height: 74, background: copa.green, opacity: 0.85, boxShadow: `0 0 10px ${copa.green}` }} />
               <span
                 style={{
                   fontFamily: FONT_DISPLAY,
-                  fontSize: 52,
+                  fontSize: 74,
                   color: copa.green,
                   letterSpacing: 1,
                   whiteSpace: 'nowrap',
@@ -861,7 +669,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                 <span
                   style={{
                     fontFamily: FONT_DISPLAY,
-                    fontSize: 40,
+                    fontSize: 56,
                     color: '#05230a',
                     background: copa.green,
                     borderRadius: 9,
@@ -961,7 +769,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center' }}>
               <div style={{ width: EDGE_PAD + CREST_SLOT, flexShrink: 0 }} />
               <NameCol
-                name={homeName}
+                name={homeLabel}
                 city={homeCity}
                 cityColor={homeAccent}
                 side="home"
@@ -1080,7 +888,7 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
               </div>
 
               <NameCol
-                name={awayName}
+                name={awayLabel}
                 city={awayCity}
                 cityColor={awayAccent}
                 side="away"

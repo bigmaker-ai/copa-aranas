@@ -14,7 +14,7 @@ import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
 import { PrepTab } from './PrepTab.js';
 import { LancesCard } from './LancesCard.js';
 import { CelAlert } from './EquipeCard.js';
-import { PatrocinioCard } from './PatrocinioCard.js';
+import { PatroAlert, PatrocinioCard } from './PatrocinioCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -75,6 +75,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
       </nav>
 
       <CelAlert />
+      <PatroAlert />
       <SuggestionBar ctl={ctl} />
 
       {tab === 'jogo' && (

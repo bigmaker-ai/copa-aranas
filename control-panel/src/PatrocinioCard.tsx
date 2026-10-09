@@ -15,6 +15,9 @@ interface Data {
   oldScene: string;
   obs: { connected: boolean; program: string; caScene: boolean; caParts: boolean; others: string[] };
   onAirNow: boolean;
+  auto: { mode: 'off' | 'suggest' | 'auto'; gap: number; periods: boolean };
+  pause: { reason: string; heard: string; sec: number } | null;
+  suggest: boolean;
   folder: string;
   seconds: number;
   slideSeconds: number;
@@ -150,6 +153,40 @@ export function PatrocinioCard() {
       {d.work.error && <div className="prep-msg">{d.work.error}</div>}
       {msg && <div className="prep-msg">{msg}</div>}
 
+      {/* nas paradas do jogo (narrador + intervalo/fim/antes do jogo) */}
+      <div className="patro-auto">
+        <span className="field">🎙 nas paradas do jogo</span>
+        <select value={d.auto.mode} onChange={(e) => act('/api/patrocinio/auto', { mode: e.target.value })}>
+          <option value="off">desligado (só pelo botão)</option>
+          <option value="suggest">avisar no painel pra eu confirmar</option>
+          <option value="auto">automático (entra e sai sozinho)</option>
+        </select>
+        {d.auto.mode !== 'off' && (
+          <>
+            <div className="row patro-opts">
+              <label>
+                espera entre uma entrada e outra{' '}
+                <input type="number" min={5} max={600} defaultValue={d.auto.gap} onBlur={(e) => act('/api/patrocinio/auto', { gap: e.target.value })} /> s
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={d.auto.periods} onChange={(e) => act('/api/patrocinio/auto', { periods: e.target.checked })} />
+                também no intervalo, fim e antes do jogo
+              </label>
+            </div>
+            <p className="hint" style={{ margin: 0 }}>
+              {d.pause ? (
+                <>
+                  ⏸ <b>parada agora: {d.pause.reason}</b> (há {d.pause.sec}s){d.pause.heard ? ` — “${d.pause.heard.slice(0, 50)}”` : ''}{' '}
+                  <button className="ghost" onClick={() => act('/api/patrocinio/resume')}>▶ o jogo voltou</button>
+                </>
+              ) : (
+                'Jogo rolando — esperando uma parada (atendimento, jogo parado, intervalo…).'
+              )}
+            </p>
+          </>
+        )}
+      </div>
+
       <button className="ghost" onClick={() => setOpen((o) => !o)}>{open ? '▲ fechar ajustes' : '⚙ ajustar artes, tempo e tamanho da tela'}</button>
 
       {open && (
@@ -215,5 +252,34 @@ export function PatrocinioCard() {
         </div>
       )}
     </section>
+  );
+}
+
+/** aviso no topo do painel: o jogo parou — pôr o patrocínio? (modo "avisar pra eu confirmar") */
+export function PatroAlert() {
+  const [d, setD] = useState<Data | null>(null);
+  useEffect(() => {
+    const tick = async () => {
+      try {
+        const r = (await (await fetch(`${httpBase()}/api/patrocinio`)).json()) as Data;
+        if (r.ok) setD(r);
+      } catch {
+        /* servidor fora */
+      }
+    };
+    tick();
+    const i = setInterval(tick, 1500);
+    return () => clearInterval(i);
+  }, []);
+  if (!d?.suggest || !d.pause) return null;
+  return (
+    <div className="cel-alert patro-alert">
+      <span>
+        🏷️ <b>Parada: {d.pause.reason}</b> — pôr a tela de patrocínio?
+        {d.pause.heard && <i style={{ opacity: 0.8 }}> “{d.pause.heard.slice(0, 50)}”</i>}
+      </span>
+      <button onClick={() => post('/api/patrocinio/on').then(() => setD(null))}>PÔR NO AR</button>
+      <button className="no" onClick={() => post('/api/patrocinio/dismiss').then(() => setD(null))}>agora não</button>
+    </div>
   );
 }

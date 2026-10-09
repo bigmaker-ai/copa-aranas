@@ -5,6 +5,13 @@ import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { Jimp } from 'jimp';
 import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
+import { norm } from './match.js';
+
+/* frases do narrador: jogo PAROU (atendimento, jogador no chão…) / VOLTOU (bola rolando…) */
+const RE_PAUSE =
+  /\batendimento\b|\b(esta|ficou|caiu|caido|cai|segue) no chao\b|\bjogador (caido|no chao|sentindo|sentiu)\b|\bsentiu\b|\bca(i|im)bra\b|\bmaca\b|\bmedico\b|\bmassagista\b|\bfisioterapeuta\b|\bjogo (parado|paralisado|esta parado)\b|\bparalisad[oa]\b|\bparada (tecnica|pra hidratacao|para hidratacao)\b|\bhidratacao\b|\b(para|parou|paralisa|paralisou) o jogo\b/;
+const RE_RESUME =
+  /\bbola rolando\b|\brola a bola\b|\b(recomeca|recomecou|reinicia|reiniciou|retoma|retomou|retomado|volta|voltou) (o )?(jogo|partida|bola)\b|\b(ta|esta) valendo\b|\bjogo segue\b|\bsegue o jogo\b|\bbola em jogo\b|\bvoltou a rolar\b/;
 
 /**
  * TELA DE PATROCÍNIO (estilo Cazé): o jogo ENCOLHE e entra na janela da arte do patrocinador,
@@ -50,14 +57,16 @@ interface Cfg {
   /** 'auto' = a animação do sistema ("[CA] Patrocínio") · 'cena' = uma cena de patrocínio feita antes, no OBS */
   mode: 'auto' | 'cena';
   oldScene: string;
+  /** patrocínio nas PARADAS do jogo (narrador + intervalo/fim/antes do jogo) */
+  auto: { mode: 'off' | 'suggest' | 'auto'; gap: number; periods: boolean };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lerp = (a: Rect, b: Rect, t: number): Rect => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
-export function registerPatrocinio(app: Express, deps: { liveScene: () => string }) {
-  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '' };
+export function registerPatrocinio(app: Express, deps: { liveScene: () => string; period: () => string }) {
+  let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '', auto: { mode: 'suggest', gap: 30, periods: true } };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
   } catch {
@@ -344,6 +353,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
       return { ok: true };
     }
     active = false;
+    lastEnd = Date.now();
     if (cfg.mode === 'cena') {
       if (prog === cfg.oldScene) return goBack(false);
       return { ok: true };
@@ -405,8 +415,65 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     return scan;
   }
 
+  /* ── PATROCÍNIO NAS PARADAS ──
+     Parada aberta = o narrador falou de atendimento/jogo parado (até ele dizer "bola rolando",
+     no máx. 4 min) ou o jogo está no intervalo / acabou / ainda não começou.
+     Durante a parada a tela ENTRA e SAI (fica "tempo no ar", espera "gap" s, entra de novo).
+     'suggest' = só aparece o aviso no painel pra confirmar · 'auto' = vai sozinho · 'off'. */
+  type Pause = { reason: string; kind: 'narr' | 'period'; since: number; until: number | null; heard: string };
+  let pause: Pause | null = null;
+  let lastEnd = 0;
+  let dismissed = 0; // "ignorar" vale pra parada atual
+  let autoBusy = false;
+  const PERIOD_REASON: Record<string, string> = { HT: 'intervalo', FT: 'fim de jogo', PRE: 'antes do jogo' };
+  function openPause(reason: string, kind: Pause['kind'], heard: string, maxMs: number | null) {
+    const until = maxMs ? Date.now() + maxMs : null;
+    if (pause && pause.kind === kind && pause.reason === reason) { pause.until = until; if (heard) pause.heard = heard; return; }
+    if (pause?.kind === 'period' && kind === 'narr') return; // intervalo já cobre
+    pause = { reason, kind, since: Date.now(), until, heard };
+    console.log(`[patrocinio] parada: ${reason}${heard ? ` (“${heard.slice(0, 60)}”)` : ''}`);
+  }
+  function closePause(why: string) {
+    if (!pause) return;
+    console.log(`[patrocinio] fim da parada (${why})`);
+    pause = null;
+    // o jogo voltou: tira a tela (menos o teste "fica até tirar")
+    if (active && !hold) run(() => exit()).catch(() => {});
+  }
+  /** cada frase do narrador */
+  function heardText(raw: string) {
+    if (cfg.auto.mode === 'off') return;
+    const t = norm(raw);
+    if (!t) return;
+    if (RE_RESUME.test(t)) closePause('narrador: jogo voltou');
+    else if (RE_PAUSE.test(t)) openPause('jogo parado / atendimento', 'narr', raw, 4 * 60_000);
+  }
+  /** a cena no ar pode receber o patrocínio? (não entra em cima de replay/vinheta) */
+  const okProgram = (p: string) => !!p && p !== PATRO_SCENE && !/replay|vinheta|studio|est[uú]dio/i.test(p);
+  const suggestionOn = () =>
+    cfg.auto.mode === 'suggest' && !!pause && !active && dismissed !== pause.since && Date.now() - lastEnd > cfg.auto.gap * 1000 && Date.now() - pause.since > 2000;
+  setInterval(async () => {
+    try {
+      // intervalo / fim / antes do jogo (pelo relógio do placar)
+      const pr = PERIOD_REASON[deps.period()] ?? '';
+      if (cfg.auto.mode !== 'off' && cfg.auto.periods && pr) openPause(pr, 'period', '', null);
+      else if (pause?.kind === 'period') closePause('o jogo começou/voltou');
+      if (pause?.until && Date.now() > pause.until) closePause('tempo máximo da parada');
+      if (cfg.auto.mode !== 'auto' || !pause || active || autoBusy || work.busy || !enabled().length) return;
+      if (Date.now() - lastEnd < cfg.auto.gap * 1000 || Date.now() - pause.since < 3000) return;
+      if (!okProgram(await currentProgramScene())) return;
+      autoBusy = true;
+      await run(() => (active ? Promise.resolve({ ok: true }) : enter())).catch(() => {});
+    } finally {
+      autoBusy = false;
+    }
+  }, 1000);
+
   /* ── rotas ── */
   const view = () => ({
+    auto: cfg.auto,
+    pause: pause ? { reason: pause.reason, heard: pause.heard, sec: Math.round((Date.now() - pause.since) / 1000) } : null,
+    suggest: suggestionOn(),
     ok: true,
     mode: cfg.mode,
     oldScene: cfg.oldScene,
@@ -447,6 +514,19 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     save();
     res.json({ ok: true });
   });
+  app.post('/api/patrocinio/auto', (req, res) => {
+    const b = req.body ?? {};
+    if (['off', 'suggest', 'auto'].includes(b.mode)) cfg.auto.mode = b.mode;
+    if (Number.isFinite(Number(b.gap)) && b.gap !== '') cfg.auto.gap = Math.min(600, Math.max(5, Number(b.gap)));
+    if (typeof b.periods === 'boolean') cfg.auto.periods = b.periods;
+    if (cfg.auto.mode === 'off') pause = null;
+    save();
+    res.json({ ok: true });
+  });
+  /** aviso de parada: "ignorar" (não pergunta mais nessa parada) / "o jogo voltou" (fecha a parada) */
+  app.post('/api/patrocinio/dismiss', (_req, res) => { if (pause) dismissed = pause.since; res.json({ ok: true }); });
+  app.post('/api/patrocinio/resume', (_req, res) => { closePause('operador'); res.json({ ok: true }); });
+
   /** botão de TESTE: põe no ar e deixa até clicar de novo */
   app.post('/api/patrocinio/test', async (_req, res) => {
     await scanObs();
@@ -515,5 +595,6 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     ready: () => (cfg.mode === 'cena' ? !!cfg.oldScene : enabled().length > 0 || work.busy),
     toggle: () => run(() => (active ? exit() : enter())),
     set: (on: boolean) => run(() => (on ? enter() : exit())),
+    heard: heardText,
   };
 }

@@ -14,6 +14,22 @@ dentro da janela da arte do patrocinador (a arte desliza por cima), fica uns seg
   "entra no rodízio" pra tirar uma arte.
 - No OBS fica a cena **`[CA] Patrocínio`** (o app monta sozinho; não precisa de transição Move).
 
+
+## Nas paradas do jogo (narrador)
+
+No cartão, **🎙 nas paradas do jogo**:
+- **avisar no painel pra eu confirmar** (padrão): quando o jogo para, aparece no topo do painel
+  "🏷️ Parada: … — pôr a tela de patrocínio?" → **PÔR NO AR** ou **agora não**.
+- **automático**: na parada a tela **entra e sai sozinha** (fica o "tempo no ar", espera
+  "espera entre uma entrada e outra", entra de novo com a próxima arte…).
+- **desligado**: só pelo botão.
+
+O que abre uma parada: o narrador falar de **atendimento, jogador no chão, sentiu, cãibra, médico,
+maca, jogo parado/paralisado, hidratação**; e (se marcado) o placar estar em **intervalo, fim de
+jogo ou antes do jogo**. Fecha quando o narrador diz **bola rolando, recomeça o jogo, tá valendo,
+jogo segue** (a tela sai na hora), quando o relógio do placar volta a correr, no máximo 4 min
+depois de um atendimento, ou no botão **▶ o jogo voltou**. Nunca entra em cima de replay/vinheta.
+
 **Voltar ao jeito antigo:** se não houver nenhuma arte configurada, o botão volta a usar a
 cena `JOGO + PATROCINIO` descrita abaixo.
 
