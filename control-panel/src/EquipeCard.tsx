@@ -60,7 +60,16 @@ const post = async (p: string, body?: unknown) => {
 };
 
 interface Tele { fps?: number; h?: number; mbps?: number; limit?: string; rtt?: number | null; freezes?: number; lostPct?: number; jitter?: number }
-interface CelCam { id: string; name: string; scene: string; online: boolean; onAir: boolean; tele?: { pub: Tele | null; sub: Tele | null } }
+interface CelCam {
+  id: string;
+  name: string;
+  scene: string;
+  online: boolean;
+  onAir: boolean;
+  tele?: { pub: Tele | null; sub: Tele | null };
+  health?: { level: 'ok' | 'weak' | 'bad' | 'lost'; why: string };
+}
+interface CelList { cams: CelCam[]; opts?: { autoFallback: boolean }; lastAuto?: { id: string; name: string; why: string } | null }
 
 /** resumo da saúde da conexão de uma câmera de celular */
 function health(c: CelCam): { txt: string; bad: boolean } {
@@ -72,13 +81,14 @@ function health(c: CelCam): { txt: string; bad: boolean } {
   if (s.lostPct) parts.push(`perda ${s.lostPct}%`);
   if (s.jitter != null) parts.push(`oscila ${s.jitter} ms`);
   const why = p?.limit === 'bandwidth' ? ' · ⚠ Wi-Fi fraco' : p?.limit === 'cpu' ? ' · ⚠ celular no limite' : '';
-  const bad = (s.fps ?? 0) < 24 || (s.lostPct ?? 0) > 1 || !!why;
+  const bad = (s.fps ?? 0) < 24 || (s.lostPct ?? 0) > 1 || !!why || (c.health?.level ?? 'ok') !== 'ok';
   return { txt: parts.join(' · ') + why, bad };
 }
 
 export function EquipeCard() {
   const [eq, setEq] = useState<Equipe | null>(null);
   const [cels, setCels] = useState<CelCam[]>([]);
+  const [autoFb, setAutoFb] = useState(true);
   const [at, setAt] = useState<Atem | null>(null);
   const [postos, setPostos] = useState<Posto[] | null>(null);
   const [main, setMain] = useState(1);
@@ -87,8 +97,9 @@ export function EquipeCard() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [e, a, c] = await Promise.all([get<Equipe>('/api/equipe'), get<Atem>('/api/atem'), get<{ cams: CelCam[] }>('/api/celcam')]);
+    const [e, a, c] = await Promise.all([get<Equipe>('/api/equipe'), get<Atem>('/api/atem'), get<CelList>('/api/celcam')]);
     if (c?.cams) setCels(c.cams);
+    if (c?.opts) setAutoFb(c.opts.autoFallback);
     if (e?.ok) {
       setEq(e);
       setPostos((p) => p ?? e.postos);
@@ -153,6 +164,10 @@ export function EquipeCard() {
 
       <span className="field">📸 câmeras de celular conectadas</span>
       {cels.length === 0 && <p className="hint">Nenhum celular ainda.</p>}
+      <label className="check">
+        <input type="checkbox" checked={autoFb} onChange={(e) => { setAutoFb(e.target.checked); post('/api/celcam/opts', { autoFallback: e.target.checked }).then(load); }} />
+        se o celular que está NO AR perder a conexão, voltar sozinho pra câmera principal
+      </label>
       {cels.map((c) => (
         <div key={c.id} className="cel-row">
           <span className={`dot ${c.online ? 'on' : 'off'}`} />
@@ -221,4 +236,38 @@ export function EquipeCard() {
       {msg && <div className="prep-msg ok" style={{ color: msg.startsWith('✔') ? undefined : '#ffc4bb' }}>{msg}</div>}
     </section>
   );
+}
+
+/**
+ * Aviso no topo do painel (em qualquer aba): celular NO AR com conexão fraca/ruim,
+ * ou que acabou de sair do ar sozinho porque caiu.
+ */
+export function CelAlert() {
+  const [d, setD] = useState<CelList | null>(null);
+  useEffect(() => {
+    const tick = () => get<CelList>('/api/celcam').then((r) => r && setD(r));
+    tick();
+    const i = setInterval(tick, 1500);
+    return () => clearInterval(i);
+  }, []);
+  if (!d) return null;
+  const air = d.cams.find((c) => c.onAir && c.health && c.health.level !== 'ok');
+  if (air) {
+    const bad = air.health!.level !== 'weak';
+    return (
+      <div className={`cel-alert ${bad ? 'bad' : 'weak'}`}>
+        <span>
+          {bad ? '🔴' : '⚠'} <b>{air.name}</b> está no ar com conexão {bad ? 'RUIM' : 'fraca'}: {air.health!.why}
+        </span>
+        <button onClick={() => post(`/api/celcam/${air.id}/back`)}>TIRAR DO AR</button>
+      </div>
+    );
+  }
+  if (d.lastAuto)
+    return (
+      <div className="cel-alert auto">
+        ⤺ <b>{d.lastAuto.name}</b> caiu ({d.lastAuto.why}) — voltei sozinho pra câmera principal.
+      </div>
+    );
+  return null;
 }

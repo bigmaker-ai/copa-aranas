@@ -24,6 +24,10 @@
   .tally { font-weight: 900; letter-spacing: 2px; padding: 6px 10px; border-radius: 8px; background: #1b2a22; }
   .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity: .7; } }
+  .net { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; padding: 10px 12px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.25; }
+  .net.weak { background: #f5a623; color: #111; }
+  .net.bad { background: var(--red); color: #fff; animation: pulse 1s infinite; }
+  .net.auto { background: #2b5cff; color: #fff; }
   button { font: inherit; font-weight: 800; color: #eef5f0; background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; user-select: none; -webkit-user-select: none; }
   button:active { transform: scale(.98); }
   .air { background: var(--red); border-color: var(--red); color: #fff; font-size: 20px; padding: 20px 10px; }
@@ -97,6 +101,7 @@
         <span class="sp"></span>
         <span id="stats">conectando…</span>
       </div>
+      <div id="net" class="net hidden"></div>
     </div>
     <div class="side">
       <button id="btnAir" class="air">🔴 PÔR NO AR</button>
@@ -302,14 +307,30 @@
   $('btnAir').onclick = async () => { const r = await api(`/api/celcam/${me.id}/air`, {}); say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok); tally(); };
   $('btnBack').onclick = async () => { const r = await api(`/api/celcam/${me.id}/back`, {}); say($('msg2'), r.ok ? '✔ voltou' : r.error, r.ok); tally(); };
   $('btnLance').onclick = async () => { const r = await api('/api/lances/mark', { label: `⚑ ${me.name} (celular)` }); say($('msg2'), r.ok ? '✔ lance marcado' : r.error, r.ok); navigator.vibrate?.(60); };
+  // aviso da conexão: aparece ANTES de ficar feio no ar, pra dar tempo de tirar a câmera
+  let wasBad = false;
+  function net(kind, text) {
+    const el = $('net');
+    el.className = 'net' + (kind ? ' ' + kind : ' hidden');
+    el.textContent = text || '';
+  }
   async function tally() {
     if (!me || !stream) return;
     const r = await api('/api/celcam');
+    if (!r.ok) { net('bad', '📵 SEM CONEXÃO COM O PC — confira se o celular está no Wi-Fi da transmissão'); return; }
     const c = r.cams?.find((x) => x.id === me.id);
     const on = !!c?.onAir;
     $('tally').className = 'tally' + (on ? ' onair' : '');
     $('tally').textContent = on ? '● NO AR' : 'FORA DO AR';
     document.body.classList.toggle('onair', on);
+    const h = c?.health || { level: 'ok' };
+    const bad = h.level === 'bad' || h.level === 'lost';
+    if (bad && on && !wasBad) navigator.vibrate?.([200, 100, 200]);
+    wasBad = bad && on;
+    if (r.lastAuto?.id === me.id && !on) net('auto', `⤺ SUA CÂMERA SAIU DO AR SOZINHA (${r.lastAuto.why}). Melhore o sinal antes de voltar.`);
+    else if (bad) net('bad', on ? `🔴 CONEXÃO RUIM NO AR — ${h.why}. Toque VOLTAR ou chegue perto do roteador.` : `🔴 CONEXÃO RUIM — ${h.why}. Melhore o sinal antes de entrar no ar.`);
+    else if (h.level === 'weak') net('weak', `⚠ CONEXÃO FRACA — ${h.why}. A imagem pode travar: chegue mais perto do roteador ou use 720p.`);
+    else net('', '');
   }
   setInterval(tally, 1500);
 

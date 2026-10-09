@@ -1237,3 +1237,12 @@ label.field {
 .qr-box.crew .qr-title { color: #8cc8ff; }
 .qr-sub { font-size: 13px; opacity: .8; margin-top: -4px; }
 .qr-box img { padding: 6px; }
+
+/* aviso de conexão do celular no ar */
+.cel-alert { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: 17px; }
+.cel-alert span { flex: 1; }
+.cel-alert.weak { background: #f5a623; color: #111; }
+.cel-alert.bad { background: #ff3b30; color: #fff; animation: cel-pulse 1s infinite; }
+.cel-alert.auto { background: #2b5cff; color: #fff; }
+.cel-alert button { font-weight: 900; padding: 10px 16px; border-radius: 10px; border: 0; background: #fff; color: #111; cursor: pointer; }
+@keyframes cel-pulse { 50% { opacity: .8; } }

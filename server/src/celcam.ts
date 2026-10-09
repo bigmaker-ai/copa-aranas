@@ -17,6 +17,10 @@ import { ffmpeg } from './highlights.js';
  */
 
 const FILE = path.resolve(process.cwd(), 'celcams.json');
+const OPTS_FILE = path.resolve(process.cwd(), 'celcam-opts.json');
+
+/** como está a imagem de um celular: ok · fraca (dá pra ver, mas atenção) · ruim (tire do ar) · caiu */
+export type CelLevel = 'ok' | 'weak' | 'bad' | 'lost';
 
 export interface CelCam {
   id: string;
@@ -168,10 +172,6 @@ export function registerCelcam(
   app.get('/cel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cel.html')));
   app.get('/cel-view', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cel-view.html')));
 
-  app.get('/api/celcam', async (_req, res) => {
-    const program = await currentProgramScene();
-    res.json({ ok: true, cams: cams.map((c) => ({ ...c, online: online(c.id), viewers: viewers(c.id), onAir: program === c.scene, tele: teleOf(c.id) })), program });
-  });
 
   /** o celular diz o nome → cria (ou reaproveita) a cena no OBS */
   app.post('/api/celcam/register', async (req, res) => {
@@ -205,6 +205,8 @@ export function registerCelcam(
   app.post('/api/celcam/:id/air', async (req, res) => {
     const c = cams.find((x) => x.id === req.params.id);
     if (!c) return res.json({ ok: false, error: 'câmera não cadastrada' });
+    const h = healthOf(c.id);
+    if (h.level === 'lost') return res.json({ ok: false, error: `não dá pra pôr no ar: ${h.why}` });
     res.json(await obsCutTo(c.scene));
   });
   app.post('/api/celcam/:id/back', async (_req, res) => res.json(await obsBackLive()));
@@ -219,21 +221,91 @@ export function registerCelcam(
   });
 
   /* saúde da conexão de cada câmera: o celular (pub) e a tela do OBS (sub) mandam a cada 2 s */
-  const tele = new Map<string, { pub?: any; sub?: any }>();
+  const tele = new Map<string, { pub?: any; sub?: any; freezes?: { at: number; n: number }[]; zeroSince?: number | null }>();
   app.post('/api/celcam/:id/tele', (req, res) => {
     const id = String(req.params.id);
     const b = req.body ?? {};
     const t = tele.get(id) ?? {};
-    if (b.role === 'pub') t.pub = { ...b, at: Date.now() };
-    else t.sub = { ...b, at: Date.now() };
+    const now = Date.now();
+    if (b.role === 'pub') t.pub = { ...b, at: now };
+    else {
+      t.sub = { ...b, at: now };
+      // travadas dos últimos 10 s e há quanto tempo a imagem está parada
+      t.freezes = [...(t.freezes ?? []), { at: now, n: Number(b.freezes) || 0 }].filter((f) => now - f.at <= 10_000);
+      t.zeroSince = (Number(b.fps) || 0) <= 2 ? (t.zeroSince ?? now) : null;
+    }
     tele.set(id, t);
     res.json({ ok: true });
+  });
+
+  /* ── NOTA DA CONEXÃO (o celular mostra o aviso; o painel também) ── */
+  const startedAt = Date.now();
+  function healthOf(id: string): { level: CelLevel; why: string } {
+    // logo depois de ligar o servidor o celular ainda está reconectando — não é queda
+    if (Date.now() - startedAt < 12_000) return { level: 'ok', why: '' };
+    if (!online(id)) return { level: 'lost', why: 'o celular desconectou' };
+    const t = tele.get(id) ?? {};
+    const s = t.sub && Date.now() - t.sub.at < 5000 ? t.sub : null;
+    if (!s) return { level: 'lost', why: 'a imagem não está chegando no OBS' };
+    if (t.zeroSince && Date.now() - t.zeroSince >= 3000) return { level: 'lost', why: 'a imagem congelou' };
+    const f = t.freezes ?? [];
+    const fr = f.length > 1 ? f[f.length - 1].n - f[0].n : 0;
+    const fps = Number(s.fps) || 0, lost = Number(s.lostPct) || 0, jit = Number(s.jitter) || 0;
+    const p = t.pub && Date.now() - t.pub.at < 5000 ? t.pub : null;
+    const lim = p?.limit === 'bandwidth' ? 'Wi-Fi fraco' : p?.limit === 'cpu' ? 'celular no limite' : '';
+    if (fps < 15 || lost > 3 || fr >= 2) return { level: 'bad', why: fr >= 2 ? 'a imagem está travando' : lost > 3 ? 'perdendo muito sinal' : 'imagem muito picotada' };
+    if (fps < 24 || lost > 1 || jit > 60 || fr >= 1 || lim) return { level: 'weak', why: lim || (fr ? 'deu uma travadinha' : 'sinal oscilando') };
+    return { level: 'ok', why: '' };
+  }
+
+  /* ── TROCA AUTOMÁTICA: o celular que está NO AR caiu → volta pra câmera principal sozinho.
+     Dá pra desligar no painel (volta ao jeito antigo: só o operador troca). ── */
+  let opts = { autoFallback: true };
+  try {
+    opts = { ...opts, ...JSON.parse(fs.readFileSync(OPTS_FILE, 'utf8')) };
+  } catch {
+    /* padrão */
+  }
+  let lastAuto: { id: string; name: string; why: string; at: number } | null = null;
+  let busyAuto = false;
+  let lostSince = 0;
+  setInterval(async () => {
+    if (!opts.autoFallback || busyAuto) return;
+    busyAuto = true;
+    try {
+      const program = await currentProgramScene();
+      const c = cams.find((x) => x.scene === program);
+      if (!c) return;
+      const h = healthOf(c.id);
+      // só troca se a queda durar 2 s (um soluço do Wi-Fi não tira a câmera do ar)
+      if (h.level !== 'lost') { lostSince = 0; return; }
+      lostSince ||= Date.now();
+      if (Date.now() - lostSince < 2000) return;
+      lostSince = 0;
+      const r = await obsBackLive();
+      if (r.ok) {
+        lastAuto = { id: c.id, name: c.name, why: h.why, at: Date.now() };
+        console.log(`[celcam] ${c.name} caiu (${h.why}) → voltei pra câmera principal`);
+      }
+    } finally {
+      busyAuto = false;
+    }
+  }, 1000);
+  app.post('/api/celcam/opts', (req, res) => {
+    if (typeof req.body?.autoFallback === 'boolean') opts.autoFallback = req.body.autoFallback;
+    fs.writeFileSync(OPTS_FILE, JSON.stringify(opts, null, 1));
+    res.json({ ok: true, opts });
   });
   const teleOf = (id: string) => {
     const t = tele.get(id) ?? {};
     const fresh = (x: any) => (x && Date.now() - x.at < 8000 ? x : null);
     return { pub: fresh(t.pub), sub: fresh(t.sub) };
   };
+
+  app.get('/api/celcam', async (_req, res) => {
+    const program = await currentProgramScene();
+    res.json({ ok: true, cams: cams.map((c) => ({ ...c, online: online(c.id), viewers: viewers(c.id), onAir: program === c.scene, tele: teleOf(c.id), health: healthOf(c.id) })), program, opts, lastAuto: lastAuto && Date.now() - lastAuto.at < 20_000 ? lastAuto : null });
+  });
 
   /** quais celulares estão gravando agora (pra lista/diagnóstico) */
   const recording = (id: string) => [...segs.values()].some((s) => s.cam === id && Date.now() - s.lastAt < 5000);
