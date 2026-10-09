@@ -206,7 +206,7 @@ export type OutboundMessage =
       status: NarradorStatus;
       suggestions: Suggestion[];
       /** últimas frases ouvidas (mais recente no fim) */
-      heard: Array<{ t: number; text: string; engine: string }>;
+      heard: Array<{ t: number; text: string; engine: string; did?: string[] }>;
     }
   | { type: 'error'; message: string };
 

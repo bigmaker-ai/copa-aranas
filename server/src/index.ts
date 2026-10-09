@@ -1026,6 +1026,12 @@ const resetGame = () => {
   penalties.reset();
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
+/** "voltar ao pré-jogo": placar 0×0, sem gols registrados, sem pênaltis, relógio parado */
+app.post('/api/match/reset', (_req, res) => {
+  resetGame();
+  broadcastState(store.get());
+  res.json({ ok: true });
+});
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,
   onNewMatch: (m) => {
     lances.reset();

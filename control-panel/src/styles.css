@@ -1277,3 +1277,5 @@ label.field {
 .pen-dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #ffffff55; display: grid; place-items: center; font-weight: 900; font-size: 14px; }
 .pen-dot.hit { background: #33E02A; border-color: #33E02A; color: #04140a; }
 .pen-dot.miss { background: #ff3b30; border-color: #ff3b30; color: #fff; }
+.phase-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; padding: 8px 12px; margin: 6px 0; border-radius: 10px; background: #12301a; border: 1px solid #33e02a66; font-size: 15px; }
+.phase-bar button { padding: 6px 12px; }

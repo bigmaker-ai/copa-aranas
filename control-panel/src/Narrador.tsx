@@ -100,6 +100,7 @@ export function NarradorCard({ ctl }: { ctl: Ctl }) {
         </select>
         <button className="ghost" onClick={loadDevices}>↻</button>
       </div>
+      <PhaseBar ctl={ctl} />
       <div className="row">
         {st?.running ? (
           <button className="bad big" onClick={() => api.narradorStop()}>⏹ PARAR DE OUVIR</button>
@@ -115,8 +116,15 @@ export function NarradorCard({ ctl }: { ctl: Ctl }) {
 
       {narrador.heard.length > 0 && (
         <div className="heard">
-          {narrador.heard.slice(-4).map((h) => (
-            <div key={h.t}>“{h.text}”</div>
+          {narrador.heard.slice(-6).map((h) => (
+            <div key={h.t}>
+              “{h.text}”
+              {h.did?.length ? (
+                <b style={{ color: h.did[0].startsWith('⚠') ? '#ffb020' : '#8dff86', marginLeft: 8 }}>→ {h.did.join(' · ')}</b>
+              ) : (
+                <span style={{ opacity: 0.45, marginLeft: 8 }}>→ (nada)</span>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -148,6 +156,26 @@ export function NarradorCard({ ctl }: { ctl: Ctl }) {
           }} style={{ flex: 1 }} />
       </div>
     </section>
+  );
+}
+
+/* ───────────── FASE DO JOGO (o que o narrador pode disparar depende dela) ───────────── */
+
+const FASE: Record<string, string> = {
+  PRE: '⏳ PRÉ-JOGO — esperando o início', '1H': '▶ 1º TEMPO rolando', HT: '⏸ INTERVALO — esperando o 2º tempo',
+  '2H': '▶ 2º TEMPO rolando', ET1: '▶ PRORROGAÇÃO', ET2: '▶ PRORROGAÇÃO', PEN: '🥅 PÊNALTIS', FT: '🏁 FIM DE JOGO',
+};
+function PhaseBar({ ctl }: { ctl: Ctl }) {
+  const p = ctl.state.clock.period;
+  const reset = async () => {
+    if (!confirm('Voltar ao PRÉ-JOGO? (placar 0×0, apaga os gols registrados, relógio parado)')) return;
+    await fetch(`${ctl.api.httpBase}/api/match/reset`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+  };
+  return (
+    <div className="phase-bar">
+      <span>fase agora: <b>{FASE[p] ?? p}</b> · placar {ctl.state.score.home}×{ctl.state.score.away}</span>
+      {p !== 'PRE' && <button className="ghost" onClick={reset}>↺ voltar ao pré-jogo</button>}
+    </div>
   );
 }
 

@@ -41,7 +41,7 @@ export function useControlSocket() {
   const [narrador, setNarrador] = useState<{
     status: NarradorStatus | null;
     suggestions: Suggestion[];
-    heard: Array<{ t: number; text: string; engine: string }>;
+    heard: Array<{ t: number; text: string; engine: string; did?: string[] }>;
   }>({ status: null, suggestions: [], heard: [] });
   const wsRef = useRef<WebSocket | null>(null);
 
@@ -155,7 +155,7 @@ export function useControlSocket() {
       try {
         return (await (await fetch(`${httpBase()}/api/narrador`)).json()) as {
           ok: boolean; status: NarradorStatus; suggestions: Suggestion[];
-          heard: Array<{ t: number; text: string; engine: string }>; device: string; groq: boolean;
+          heard: Array<{ t: number; text: string; engine: string; did?: string[] }>; device: string; groq: boolean;
         };
       } catch {
         return null;

@@ -20,7 +20,7 @@ const CFG_FILE = path.resolve(process.cwd(), 'narrador-config.json');
 const AUTO_SECS = 5;
 const PERIOD_KINDS: string[] = ['kickoff', 'halftime', 'second_half', 'fulltime'];
 /** momentos do jogo (início, intervalo, 2º tempo, fim) marcados como automático vão direto */
-const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime', 'pen_kick'].includes(ev.kind) ? 0 : AUTO_SECS);
+const autoSecs = (ev: MatchEvent) => (['kickoff', 'halftime', 'second_half', 'fulltime', 'pen_kick', 'lineup'].includes(ev.kind) ? 0 : AUTO_SECS);
 
 /** quanto tempo uma sugestão parecida fica "repetida" (o narrador grita GOOOL várias vezes) */
 const COOLDOWN_MS: Record<MatchEvent['kind'], number> = {
@@ -75,7 +75,11 @@ export function registerNarrador(
     running: false, source: '', engine: '', error: '', groqReqLastMin: 0, groqAudioSecLastHour: 0, auto: cfg.auto,
   };
   let suggestions: Suggestion[] = [];
-  const heard: Array<{ t: number; text: string; engine: string }> = [];
+  const heard: Array<{ t: number; text: string; engine: string; did?: string[] }> = [];
+  /** a frase que está sendo lida agora — o que ela disparar fica anotado nela (o painel mostra) */
+  let reading: { did?: string[] } | null = null;
+  const entryOf = new Map<string, { did?: string[] }>();
+  const note = (what: string) => { if (reading) (reading.did ??= []).push(what); };
   const recent: Array<{ key: string; at: number; auto?: boolean }> = [];
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let seq = 0;
@@ -118,6 +122,8 @@ export function registerNarrador(
       return;
     }
     recent.push({ key, at: now, auto });
+    note(`${auto ? '' : '❓ '}${eventLabel(ev, deps.get())}`);
+    const fromEntry = reading;
     const s: Suggestion = {
       id: `s${now.toString(36)}${++seq}`,
       event: ev,
@@ -127,6 +133,7 @@ export function registerNarrador(
       autoAt: auto ? now + autoSecs(ev) * 1000 : null,
     };
     suggestions = [...suggestions, s].slice(-6);
+    if (fromEntry) entryOf.set(s.id, fromEntry);
     console.log('[narrador] sugestão:', s.label, '←', JSON.stringify(text));
     if (auto) timers.set(s.id, setTimeout(() => confirm(s.id), autoSecs(ev) * 1000));
     push();
@@ -142,6 +149,10 @@ export function registerNarrador(
     if (!s) return { ok: false, error: 'sugestão não existe mais' };
     drop(id);
     const r = applyMatchEvent(edited ?? s.event, deps);
+    // não deu (ex.: sem escalação salva): a frase ouvida mostra o porquê, não um "feito" enganoso
+    const entry = entryOf.get(id);
+    entryOf.delete(id);
+    if (!r.ok && entry) (entry.did ??= []).push(`⚠ ${r.error ?? 'não deu certo'}`);
     if (r.ok) {
       const ev = edited ?? s.event;
       // início percebido com atraso: o cronômetro já começa no tempo certo (até 15 s)
@@ -390,7 +401,10 @@ export function registerNarrador(
     const annul = !!text && onAnnul(text);
     if (text) {
       const prev = heard[heard.length - 1];
-      heard.push({ t: Date.now(), text, engine: String(b.engine ?? '') });
+      const entry: { t: number; text: string; engine: string; did?: string[] } = { t: Date.now(), text, engine: String(b.engine ?? '') };
+      heard.push(entry);
+      reading = entry;
+      if (annul) note('❌ gol anulado');
       while (heard.length > 40) heard.shift();
       let evs = parseNarration(text, deps.get());
       // frase sozinha não disse nada? junta com a anterior (o narrador quebra a frase:
@@ -410,6 +424,16 @@ export function registerNarrador(
         lastShoutGoal = Date.now();
       }
       deps.onHeard?.(text, evs.length > 0 || shout > 0 || annul);
+      // nada? diz por quê, quando é óbvio (fase errada pra frase de início/escalação)
+      if (!entry.did?.length) {
+        const ph = deps.get().clock.period;
+        const nome: Record<string, string> = { PRE: 'pré-jogo', '1H': '1º tempo', HT: 'intervalo', '2H': '2º tempo', FT: 'fim de jogo', PEN: 'pênaltis' };
+        const quer = parseNarration(text, { ...deps.get(), clock: { ...deps.get().clock, period: 'PRE' } }).filter((e) => e.kind === 'kickoff' || e.kind === 'lineup');
+        // ("bola rolando" no meio do jogo é normal: só avisa escalação fora do pré-jogo e início depois do fim)
+        const q = quer.find((e) => e.kind === 'lineup' || (e.kind === 'kickoff' && ph === 'FT'));
+        if (q && ph !== 'PRE') note(`⚠ parece ${q.kind === 'kickoff' ? 'início de jogo' : 'escalação'}, mas o placar está em ${nome[ph] ?? ph}`);
+      }
+      reading = null;
     }
     push();
     res.json({ ok: true });
