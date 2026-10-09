@@ -1,0 +1,104 @@
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pythonCmd } from './pydeps.js';
+
+/**
+ * MELHORES MOMENTOS — corta o pedaço de cada lance dos replays salvos e junta num vídeo só
+ * (com a vinheta entre os lances, se tiver). Usa o ffmpeg: o do PATH, ou o que vem com a
+ * biblioteca Python imageio-ffmpeg (instalada sozinha num PC novo).
+ */
+
+export const OUT_DIR = path.resolve(process.cwd(), 'highlights');
+
+let ffmpegExe: string | null = null;
+export function ffmpeg(): string | null {
+  if (ffmpegExe) return ffmpegExe;
+  if (spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0) return (ffmpegExe = 'ffmpeg');
+  const r = spawnSync(pythonCmd(), ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], { encoding: 'utf8' });
+  const p = (r.stdout || '').trim();
+  if (r.status === 0 && p && fs.existsSync(p)) return (ffmpegExe = p);
+  return null;
+}
+
+function run(args: string[]): Promise<{ code: number; err: string }> {
+  return new Promise((resolve) => {
+    const exe = ffmpeg();
+    if (!exe) return resolve({ code: -1, err: 'ffmpeg não encontrado' });
+    const p = spawn(exe, ['-hide_banner', '-y', ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
+    p.on('exit', (code) => resolve({ code: code ?? -1, err }));
+    p.on('error', (e) => resolve({ code: -1, err: String(e) }));
+  });
+}
+
+/** duração (s) de um vídeo */
+export async function duration(file: string): Promise<number> {
+  const r = await run(['-i', file]);
+  const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(r.err);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+}
+
+// todos os pedaços no MESMO formato → dá pra juntar sem recodificar de novo
+const NORM = [
+  '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p',
+  '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21',
+  '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+];
+
+export interface Piece {
+  file: string;
+  /** início do corte (s) */
+  start: number;
+  len: number;
+}
+
+/**
+ * Monta o vídeo. `onProgress(0–1)`. Devolve o caminho do .mp4.
+ */
+export async function buildHighlights(
+  pieces: Piece[],
+  outName: string,
+  vinheta: string | undefined,
+  onProgress: (p: number) => void,
+): Promise<{ ok: boolean; file?: string; seconds?: number; error?: string }> {
+  if (!ffmpeg()) return { ok: false, error: 'ffmpeg não encontrado (instale os ajudantes na aba Preparar)' };
+  if (!pieces.length) return { ok: false, error: 'nenhum lance com replay salvo ainda' };
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(OUT_DIR, '.tmp-'));
+  try {
+    const parts: string[] = [];
+    let vin: string | null = null;
+    if (vinheta && fs.existsSync(vinheta)) {
+      vin = path.join(tmp, 'vinheta.mp4');
+      // vinheta sem áudio ganha silêncio (o concat exige áudio em todos)
+      const r = await run(['-i', vinheta, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, vin]);
+      if (r.code !== 0) vin = null;
+    }
+    for (let i = 0; i < pieces.length; i++) {
+      const pc = pieces[i];
+      const out = path.join(tmp, `p${i}.mp4`);
+      // com o áudio do replay; se o arquivo não tiver áudio, cai no silêncio abaixo
+      const r = await run(['-ss', pc.start.toFixed(2), '-t', pc.len.toFixed(2), '-i', pc.file, '-map', '0:v:0', '-map', '0:a:0', ...NORM, out]);
+      if (r.code !== 0) {
+        // sem áudio no replay: silêncio no lugar (o concat exige áudio em todos)
+        const r2 = await run(['-ss', pc.start.toFixed(2), '-t', pc.len.toFixed(2), '-i', pc.file, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-map', '0:v:0', '-map', '1:a:0', '-shortest', ...NORM, out]);
+        if (r2.code !== 0) continue;
+      }
+      if (vin && parts.length) parts.push(vin);
+      parts.push(out);
+      onProgress((i + 1) / (pieces.length + 1));
+    }
+    if (!parts.length) return { ok: false, error: 'não consegui cortar nenhum lance' };
+    const list = path.join(tmp, 'lista.txt');
+    fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
+    const file = path.join(OUT_DIR, `${outName}.mp4`);
+    const r = await run(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', file]);
+    if (r.code !== 0) return { ok: false, error: `ffmpeg falhou ao juntar: ${r.err.slice(-300)}` };
+    onProgress(1);
+    return { ok: true, file, seconds: await duration(file) };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}

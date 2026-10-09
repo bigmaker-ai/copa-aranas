@@ -233,6 +233,13 @@ function findTeams(text: string, st: OverlayState): Array<{ side: Side; at: numb
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** frase de LANCE (não é gol): vira lance marcado pros replays/melhores momentos */
+const RE_CHANCE = /\bquase\b|\bna trave\b|\btravessao\b|\bque chance\b|\bque lance\b|\bperde(u)? (o gol|a chance|uma chance)\b|\bdefend(e|eu)\b|\bque defesa\b|\bsalv(a|ou) (em cima|o goleiro|na linha)|\bpor pouco\b|\bpassou perto\b|\bra(s|z)pando\b|\buh+\b|\buu+h\b/;
+export function isChance(raw: string): boolean {
+  const t = norm(raw);
+  return RE_CHANCE.test(t) && !RE.goal.test(t.replace(/quase (o )?gol/g, ''));
+}
+
 const RE = {
   goal: /\bgo{2,}l+\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
   goalNo: /\bquase\b|\bperde(u)?\b|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,

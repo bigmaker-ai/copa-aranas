@@ -1424,7 +1424,14 @@ export async function obsSetupAll(o: {
       say(`placar (overlay) colocado na cena "${sc}"`, `pôr o placar (overlay "${ovName}") por cima na cena "${sc}"`);
     }
 
-    /* 5) Replay Buffer */
+    /* 5) Replay Buffer: tempo (≥ 45 s) e ligado */
+    const rbSec = await replayBufferSeconds();
+    if (rbSec !== null && rbSec < 45) {
+      if (apply) {
+        const r = await setReplayBufferSeconds(RB_RECOMMENDED);
+        notes.push(r.ok ? `Replay Buffer agora guarda ${RB_RECOMMENDED} s (era ${rbSec} s)` : `⚠ não consegui mudar o Replay Buffer: ${r.error}`);
+      } else notes.push(`aumentar o Replay Buffer de ${rbSec} s para ${RB_RECOMMENDED} s (o lance nunca some)`);
+    }
     const rb = (await obs.call('GetReplayBufferStatus').catch(() => ({ outputActive: false }))) as { outputActive: boolean };
     if (!rb.outputActive) {
       if (apply) {
@@ -1436,5 +1443,48 @@ export async function obsSetupAll(o: {
     return { ok: true, notes };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e), notes };
+  }
+}
+
+/* ─────────────── tempo do Replay Buffer ───────────────
+ * Com 20 s (padrão comum) o operador precisa "acertar" o momento; com 60 s o lance sempre
+ * está lá — e o sistema salva sozinho nos lances marcados (lances.ts).
+ */
+export const RB_RECOMMENDED = 60;
+
+export async function replayBufferSeconds(): Promise<number | null> {
+  try {
+    await ensure();
+    const mode = ((await obs.call('GetProfileParameter', { parameterCategory: 'Output', parameterName: 'Mode' })) as { parameterValue: string }).parameterValue;
+    const cat = mode === 'Advanced' ? 'AdvOut' : 'SimpleOutput';
+    const v = ((await obs.call('GetProfileParameter', { parameterCategory: cat, parameterName: 'RecRBTime' })) as { parameterValue: string }).parameterValue;
+    return Number(v) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** muda o tempo do Replay Buffer (reinicia o buffer pra valer — perde só o que estava guardado) */
+export async function setReplayBufferSeconds(sec: number): Promise<ObsResult> {
+  try {
+    await ensure();
+    for (const cat of ['SimpleOutput', 'AdvOut']) {
+      await obs.call('SetProfileParameter', { parameterCategory: cat, parameterName: 'RecRBTime', parameterValue: String(sec) });
+      // tamanho máximo em MB: 60 s em 1080p60 cabe folgado em 1 GB
+      await obs.call('SetProfileParameter', { parameterCategory: cat, parameterName: 'RecRBSize', parameterValue: '1024' }).catch(() => {});
+    }
+    const st = (await obs.call('GetReplayBufferStatus').catch(() => ({ outputActive: false }))) as { outputActive: boolean };
+    if (st.outputActive) {
+      await obs.call('StopReplayBuffer');
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const s2 = (await obs.call('GetReplayBufferStatus')) as { outputActive: boolean };
+        if (!s2.outputActive) break;
+      }
+    }
+    await obs.call('StartReplayBuffer');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
   }
 }

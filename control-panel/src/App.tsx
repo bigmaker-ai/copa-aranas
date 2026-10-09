@@ -12,6 +12,7 @@ import { LineupTab } from './LineupTab.js';
 import { ConnectCard } from './ConnectCard.js';
 import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
 import { PrepTab } from './PrepTab.js';
+import { LancesCard } from './LancesCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -76,6 +77,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
       {tab === 'jogo' && (
         <div className="grid">
           <MomentsCard ctl={ctl} />
+          <LancesCard />
           <NarradorCard ctl={ctl} />
           <ScoreCard state={state} api={api} />
           <ClockCard state={state} api={api} />

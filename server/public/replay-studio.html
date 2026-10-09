@@ -435,7 +435,8 @@
     setTimeout(trackClip, 50);
     v.addEventListener('loadedmetadata', () => {
       v.playbackRate = rate;
-      v.currentTime = opt.t || 0;
+      // t negativo = a partir do fim do arquivo (estado deixado pelo replay automático)
+      v.currentTime = (opt.t ?? 0) < 0 ? Math.max(0, v.duration + opt.t) : opt.t || 0;
       if (opt.play) v.play().catch(() => {});
       send();
     }, { once: true });

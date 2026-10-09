@@ -4,3 +4,4 @@ numpy>=1.26
 opencv-python>=4.9      # impedimento 3D (server/calib/calib_worker.py)
 sounddevice>=0.4        # ouvinte do narrador: captura do microfone
 faster-whisper>=1.0.3   # ouvinte do narrador: transcrição local (reserva do Groq)
+imageio-ffmpeg>=0.5     # ffmpeg portátil: monta os vídeos de melhores momentos (se não tiver ffmpeg no PC)

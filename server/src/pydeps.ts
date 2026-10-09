@@ -26,6 +26,7 @@ const PKG: Record<string, string> = {
   numpy: 'numpy',
   sounddevice: 'sounddevice',
   faster_whisper: 'faster-whisper',
+  imageio_ffmpeg: 'imageio-ffmpeg',
 };
 
 const ready = new Set<string>();

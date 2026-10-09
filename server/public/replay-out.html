@@ -84,6 +84,9 @@
 
   /** onde o vídeo DEVERIA estar agora */
   function targetTime(now) {
+    // t negativo = contado a partir do FIM do arquivo (o replay automático do gol usa:
+    // "comece 9 s antes do gol"); resolve quando a duração real é conhecida
+    if (S.t < 0 && isFinite(v.duration)) S.t = Math.max(0, v.duration + S.t);
     if (S.paused) return S.t;
     const t = S.t + ((now - gotAt) / 1000) * S.rate;
     return isFinite(v.duration) ? Math.min(t, v.duration) : t;

@@ -1207,3 +1207,16 @@ label.field {
 .match-meta { font-size: 13px; opacity: .75; }
 .match-cur { font-size: 13px; color: #8dff86; font-weight: 700; }
 .match-warn { font-size: 13px; color: #ffd27a; font-weight: 700; }
+
+/* ───── lances e melhores momentos ───── */
+.hl-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.hl-bar { height: 6px; background: rgba(255,255,255,.1); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+.hl-bar i { display: block; height: 100%; background: #33e02a; transition: width .4s; }
+.lances { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.lance { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.04); font-size: 14px; }
+.lance.k-goal { background: rgba(51,224,42,.12); }
+.lance.k-card { background: rgba(255,210,31,.10); }
+.lance-min { font-family: ui-monospace, Consolas, monospace; opacity: .8; min-width: 64px; }
+.lance-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lance-st { font-size: 12px; opacity: .7; }
+.lance button { padding: 4px 10px; }

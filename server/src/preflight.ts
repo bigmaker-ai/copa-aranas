@@ -34,7 +34,7 @@ export interface Check {
   optional?: boolean;
 }
 
-function vinhetaFile(): string | undefined {
+export function vinhetaFile(): string | undefined {
   const cands = [
     process.env.OBS_VINHETA_PATH,
     path.join(ROOT, '..', '00 - Arquivos', '06 - Vinhetas transmissão', 'Replay-Vinheta.webm'),
@@ -114,9 +114,9 @@ export function registerPreflight(
       : { id: 'clock', group: 'jogo', title: 'Jogo em andamento', state: 'ok', detail: `${st.clock.period} · ${st.score.home} x ${st.score.away}`, fix: 'reset-game', fixLabel: 'zerar (novo jogo)' });
 
     /* ── EXTRAS ── */
-    const miss = missingPy(['cv2', 'numpy', 'sounddevice', 'faster_whisper']);
+    const miss = missingPy(['cv2', 'numpy', 'sounddevice', 'faster_whisper', 'imageio_ffmpeg']);
     add(!miss.length
-      ? { id: 'py', group: 'extra', title: 'Ajudantes instalados', state: 'ok', detail: 'impedimento 3D e ouvinte do narrador', optional: true }
+      ? { id: 'py', group: 'extra', title: 'Ajudantes instalados', state: 'ok', detail: 'impedimento 3D, ouvinte do narrador e melhores momentos', optional: true }
       : { id: 'py', group: 'extra', title: 'Instalar os ajudantes', state: 'warn', fix: 'python', fixLabel: 'INSTALAR', optional: true, detail: `faltam: ${miss.join(', ')} (impedimento 3D / ouvinte do narrador) — demora uns minutos, só na 1ª vez` });
     add(c.control > 1
       ? { id: 'phone', group: 'extra', title: 'Celular / outros painéis conectados', state: 'ok', detail: `${c.control} painéis abertos`, optional: true }
@@ -136,7 +136,7 @@ export function registerPreflight(
       }));
     }
     if (id === 'replay-buffer') return res.json(await startReplayBuffer());
-    if (id === 'python') return res.json(await ensurePy(['cv2', 'numpy', 'sounddevice', 'faster_whisper']));
+    if (id === 'python') return res.json(await ensurePy(['cv2', 'numpy', 'sounddevice', 'faster_whisper', 'imageio_ffmpeg']));
     if (id === 'obs-password') {
       const password = String(req.body?.password ?? '').trim();
       const url = String(req.body?.url ?? '').trim() || loadSettings().obs.url;

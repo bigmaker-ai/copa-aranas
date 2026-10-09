@@ -56,6 +56,10 @@ import { registerCalibRoutes } from './calib.js';
 import { registerNarrador } from './narrador.js';
 import { registerPreflight, serveApps } from './preflight.js';
 import { registerIfut } from './ifut.js';
+import { registerLances } from './lances.js';
+import { OUT_DIR as HIGHLIGHTS_DIR } from './highlights.js';
+import { vinhetaFile } from './preflight.js';
+import { isChance } from './match.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -456,7 +460,8 @@ app.post('/api/replay/control', async (req, res) => {
 });
 
 /** volta pra cena ao vivo + apaga o selo (sem wipe se era só clipe de câmera) */
-app.post('/api/replay/live', async (_req, res) => {
+/** volta ao vivo + apaga o selo (o botão AO VIVO e o replay automático usam) */
+async function goLive() {
   const wasActive = replayState().active;
   const r = await backToLive();
   broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
@@ -466,7 +471,10 @@ app.post('/api/replay/live', async (_req, res) => {
     hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
   }
   currentReplayKind = null;
-  res.json(r);
+  return r;
+}
+app.post('/api/replay/live', async (_req, res) => {
+  res.json(await goLive());
 });
 
 /* ───── câmeras independentes (cinegrafista etc — plugin obs-source-record) ───── */
@@ -688,6 +696,7 @@ async function studioAllowedDirs(): Promise<string[]> {
   }
   const dirs = new Set(studioDirCache.dirs);
   for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
+  dirs.add(HIGHLIGHTS_DIR); // melhores momentos
   return [...dirs];
 }
 
@@ -791,8 +800,8 @@ app.post('/api/studio/setup', async (_req, res) => {
 });
 
 /** corta pro Studio. Body { selo?: boolean } — selo "REPLAY" + wipe do overlay (padrão: sim) */
-app.post('/api/studio/air', async (req, res) => {
-  const selo = req.body?.selo !== false;
+/** corta pro Replay Studio (REPLAY MANUAL), com selo + wipe por padrão */
+async function studioAirSelo(selo = true) {
   const r = await studioAir();
   if (r.ok && selo) {
     currentReplayKind = 'buffer';
@@ -801,7 +810,10 @@ app.post('/api/studio/air', async (req, res) => {
   } else if (r.ok) {
     currentReplayKind = 'cam'; // sem selo → volta sem wipe também
   }
-  res.json(r);
+  return r;
+}
+app.post('/api/studio/air', async (req, res) => {
+  res.json(await studioAirSelo(req.body?.selo !== false));
 });
 
 /** último estado do Studio — a saída que (re)conecta já entra no quadro certo */
@@ -872,6 +884,35 @@ function fireCue(cue: Cue): void {
   hub.broadcast({ type: 'cue', cue, id: `c${++cueSeq}`, ts: Date.now() });
 }
 
+/* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
+const lances = registerLances(app, {
+  get: () => store.get(),
+  saveBuffer: () => saveReplay(),
+  addTake: (file, label) => {
+    addTake({ path: file, label, kind: 'buffer' }, '@program');
+  },
+  clipId: (file) => studioId(file),
+  studioShow: (st) => {
+    lastStudio = st;
+    hub.broadcast({ type: 'studio', s: st }, (c) => !!c.studio);
+  },
+  studioAir: () => studioAirSelo(true),
+  live: () => goLive(),
+  vinhetaFile,
+});
+/** gatilhos dos momentos do jogo → lances (heardAt = quando o narrador falou, se veio dele) */
+function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number) {
+  const st = store.get();
+  if (ev.kind === 'goal') {
+    const who = ev.player ? ` — ${ev.number ? ev.number + ' ' : ''}${ev.player}` : '';
+    // o gol aconteceu um pouco ANTES de alguém confirmar: narrador ~3 s, botão ~8 s
+    lances.goal(`⚽ Gol do ${st.teams[ev.team].name}${who}`, heardAt ? heardAt - 3000 : Date.now() - 8000);
+  } else if (ev.kind === 'card') {
+    lances.mark('card', `${ev.card === 'red' ? '🟥' : '🟨'} ${ev.player ?? ''} (${st.teams[ev.team].name})`, (heardAt ?? Date.now()) - 4000);
+  } else if (ev.kind === 'halftime') lances.buildFor('1T');
+  else if (ev.kind === 'fulltime') lances.buildFor('jogo');
+}
+
 /* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
 registerNarrador(app, {
   port: PORT,
@@ -887,6 +928,11 @@ registerNarrador(app, {
     return { ok: true };
   },
   broadcast: (m) => hub.broadcast(m),
+  onEvent: onMatchEvent,
+  // frases de lance ("na trave", "que chance"…) viram lance marcado (sem sugestão)
+  onHeard: (text) => {
+    if (isChance(text)) lances.mark('chance', `🎙 “${text.slice(0, 60)}”`, Date.now() - 3000);
+  },
 });
 
 /* calendário do campeonato (iFut): "jogo de hoje" com um toque */
@@ -895,7 +941,7 @@ const resetGame = () => {
   store.score('away', { value: 0 });
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
-registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame });
+registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame, onNewMatch: () => lances.reset() });
 
 /* preparar o jogo (lista verde/vermelha + consertos) */
 registerPreflight(app, {
