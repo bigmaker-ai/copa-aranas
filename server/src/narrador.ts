@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { MatchEvent, NarradorStatus, OutboundMessage, OverlayState, Suggestion } from '@aranas/shared';
-import { applyMatchEvent, eventLabel, isChance, parseNarration, rosterOf, type MatchDeps } from './match.js';
+import { applyMatchEvent, eventLabel, isAnnul, isChance, parseNarration, rosterOf, sideMentioned, type MatchDeps } from './match.js';
 import { ensurePy, pythonCmd } from './pydeps.js';
 
 /**
@@ -21,7 +21,7 @@ const AUTO_SECS = 5;
 
 /** quanto tempo uma sugestão parecida fica "repetida" (o narrador grita GOOOL várias vezes) */
 const COOLDOWN_MS: Record<MatchEvent['kind'], number> = {
-  goal: 90_000, card: 40_000, sub: 60_000, lineup: 120_000,
+  goal: 90_000, goal_cancel: 60_000, card: 40_000, sub: 60_000, lineup: 120_000,
   kickoff: 300_000, halftime: 300_000, second_half: 300_000, fulltime: 300_000,
 };
 
@@ -77,6 +77,7 @@ export function registerNarrador(
 
   const evKey = (e: MatchEvent) =>
     e.kind === 'goal' ? `goal|${e.team}`
+    : e.kind === 'goal_cancel' ? `goal_cancel|${e.team}`
     : e.kind === 'card' ? `card|${e.team}|${e.number ?? e.player ?? ''}`
     : e.kind === 'sub' ? `sub|${e.team}|${e.numberIn ?? e.playerIn ?? ''}|${e.numberOut ?? e.playerOut ?? ''}`
     : e.kind === 'lineup' ? `lineup|${e.team}` : e.kind;
@@ -126,7 +127,7 @@ export function registerNarrador(
     if (!s) return { ok: false, error: 'sugestão não existe mais' };
     drop(id);
     const r = applyMatchEvent(edited ?? s.event, deps);
-    if (r.ok) deps.onEvent?.(edited ?? s.event, s.createdAt);
+    if (r.ok) { noteGoal(edited ?? s.event); deps.onEvent?.(edited ?? s.event, s.createdAt); }
     push();
     return r;
   }
@@ -289,6 +290,30 @@ export function registerNarrador(
     resolvePending();
   }
 
+  /* ── GOL ANULADO: o narrador fala "anulado / não valeu / impedimento…" até 5 min depois de um gol ──
+     - o gol ainda está só SUGERIDO (não foi pro placar)? → some a sugestão (e o grito pendente)
+     - já foi pro placar? → sugere "❌ GOL ANULADO" (tira 1 do placar desse time), você confirma */
+  let lastGoal: { team: 'home' | 'away'; at: number } | null = null;
+  const noteGoal = (ev: MatchEvent) => {
+    if (ev.kind === 'goal') lastGoal = { team: ev.team, at: Date.now() };
+    if (ev.kind === 'goal_cancel') lastGoal = null;
+  };
+  function onAnnul(text: string): boolean {
+    if (!isAnnul(text)) return false;
+    let did = false;
+    // 1) gol ainda só sugerido / grito pendente → descarta
+    for (const s of suggestions.filter((x) => x.event.kind === 'goal')) { drop(s.id); did = true; }
+    if (pending) { clearTimeout(pending.timer); pending = null; lastShoutGoal = Date.now(); did = true; }
+    if (did) { console.log('[narrador] gol anulado antes de confirmar ←', JSON.stringify(text)); return true; }
+    // 2) gol já no placar há pouco → sugere desfazer
+    const st = deps.get();
+    const team = lastGoal && Date.now() - lastGoal.at < 5 * 60_000 ? lastGoal.team : null;
+    const side = team ?? (sideMentioned(text, st) as 'home' | 'away' | null);
+    if (!side || (st.score[side] ?? 0) <= 0 || (!team && !/\bgol\b/.test(text.toLowerCase()))) return false;
+    suggest({ kind: 'goal_cancel', team: side }, text, undefined, { ask: true });
+    return true;
+  }
+
   app.post('/api/narrador/heard', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.groqReqLastMin === 'number') status.groqReqLastMin = b.groqReqLastMin;
@@ -303,6 +328,7 @@ export function registerNarrador(
       pending.texts.push(text);
       resolvePending();
     }
+    const annul = !!text && onAnnul(text);
     if (text) {
       const prev = heard[heard.length - 1];
       heard.push({ t: Date.now(), text, engine: String(b.engine ?? '') });
@@ -321,7 +347,7 @@ export function registerNarrador(
         pending = null;
         lastShoutGoal = Date.now();
       }
-      deps.onHeard?.(text, evs.length > 0 || shout > 0);
+      deps.onHeard?.(text, evs.length > 0 || shout > 0 || annul);
     }
     push();
     res.json({ ok: true });
@@ -347,7 +373,7 @@ export function registerNarrador(
     const ev = req.body as MatchEvent;
     if (!ev || typeof ev.kind !== 'string') return res.json({ ok: false, error: 'evento inválido' });
     const r = applyMatchEvent(ev, deps);
-    if (r.ok) deps.onEvent?.(ev);
+    if (r.ok) { noteGoal(ev); deps.onEvent?.(ev); }
     res.json(r);
   });
 

@@ -63,6 +63,8 @@ export interface LancesApi {
   mark: (kind: LanceKind, label: string, at?: number) => Lance;
   /** gol confirmado: marca + replay automático (se ligado) */
   goal: (label: string, at: number) => void;
+  /** gol anulado: o último gol desse time vira "anulado" (e não vai mais pro replay automático) */
+  annul: (teamName: string) => void;
   /** intervalo / fim: monta os melhores momentos */
   buildFor: (which: '1T' | 'jogo') => void;
   reset: () => void;
@@ -185,6 +187,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     clipReady(l).then(async () => {
       const wait = minAir - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      if (l.kind !== 'goal') return; // anularam antes do replay ir pro ar
       const r = await airLance(l, { slow: true });
       if (!r.ok) console.log('[lances] replay automático do gol:', r.error);
     });
@@ -284,5 +287,13 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     res.json(await airHighlights(req.body?.which === '1T' ? '1T' : 'jogo'));
   });
 
-  return { mark, goal, buildFor, reset };
+  function annul(teamName: string) {
+    const l = [...data.lances].reverse().find((x) => x.kind === 'goal' && x.label.includes(teamName));
+    if (!l) return;
+    l.kind = 'chance';
+    l.label = `❌ anulado — ${l.label.replace(/^⚽\s*/, '')}`;
+    save();
+  }
+
+  return { mark, goal, annul, buildFor, reset };
 }

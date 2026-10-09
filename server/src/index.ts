@@ -943,6 +943,8 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
     const who = ev.player ? ` — ${ev.number ? ev.number + ' ' : ''}${ev.player}` : '';
     // o gol aconteceu um pouco ANTES de alguém confirmar: narrador ~3 s, botão ~8 s
     lances.goal(`⚽ Gol do ${st.teams[ev.team].name}${who}`, heardAt ? heardAt - 3000 : Date.now() - 8000);
+  } else if (ev.kind === 'goal_cancel') {
+    lances.annul(st.teams[ev.team].name);
   } else if (ev.kind === 'card') {
     lances.mark('card', `${ev.card === 'red' ? '🟥' : '🟨'} ${ev.player ?? ''} (${st.teams[ev.team].name})`, (heardAt ?? Date.now()) - 4000);
   } else if (ev.kind === 'halftime') lances.buildFor('1T');

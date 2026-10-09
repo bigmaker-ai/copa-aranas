@@ -6,7 +6,7 @@ type Ctl = ReturnType<typeof useControlSocket>;
 type Api = Ctl['api'];
 
 const KIND_NAME: Record<MatchEvent['kind'], string> = {
-  goal: 'Gol', card: 'Cartão', sub: 'Substituição', lineup: 'Escalação',
+  goal: 'Gol', goal_cancel: 'Gol anulado', card: 'Cartão', sub: 'Substituição', lineup: 'Escalação',
   kickoff: 'Começa o jogo', halftime: 'Intervalo', second_half: '2º tempo', fulltime: 'Fim de jogo',
 };
 
@@ -163,7 +163,7 @@ interface IaInfo {
   recent: Array<{ at: number; text: string; kind: string }>;
 }
 const IA_KIND: Record<string, string> = {
-  goal: '⚽ gol', card: '🟨 cartão', sub: '🔁 substituição', pause: '⏸ parada', resume: '▶ voltou',
+  goal: '⚽ gol', goal_cancel: '❌ gol anulado', card: '🟨 cartão', sub: '🔁 substituição', pause: '⏸ parada', resume: '▶ voltou',
   kickoff: '▶ início', halftime: '⏸ intervalo', second_half: '▶ 2º tempo', fulltime: '🏁 fim',
 };
 
@@ -287,6 +287,13 @@ export function MomentsCard({ ctl }: { ctl: Ctl }) {
             {c === 'red' ? 'VERMELHO' : 'AMARELO'}
           </button>
         ))}
+      </div>
+      <span className="field">gol anulado</span>
+      <div className="row">
+        <button className="ghost" disabled={state.score[side] <= 0}
+          onClick={() => { if (confirm(`Anular 1 gol do ${state.teams[side].name}? (o placar volta ${state.score.home}×${state.score.away} → ${side === 'home' ? state.score.home - 1 : state.score.home}×${side === 'away' ? state.score.away - 1 : state.score.away})`)) fire({ kind: 'goal_cancel', team: side }); }}>
+          ❌ ANULAR GOL DO {state.teams[side].shortName || state.teams[side].name}
+        </button>
       </div>
       {roster.length === 0 && <p className="hint">Sem elenco desse time — monte a escalação na aba Escalação.</p>}
       {msg && <p className="hint" style={{ color: '#ff9b8f' }}>{msg}</p>}

@@ -94,6 +94,11 @@ export function applyMatchEvent(ev: MatchEvent, d: MatchDeps): { ok: boolean; er
       d.cue({ name: 'goal', team: ev.team, player: tag(p, ev.player, ev.number) });
       return { ok: true };
     }
+    case 'goal_cancel': {
+      if ((st.score[ev.team] ?? 0) <= 0) return { ok: false, error: `${st.teams[ev.team].name} não tem gol pra anular` };
+      d.score(ev.team, -1);
+      return { ok: true };
+    }
     case 'card': {
       const p = findP(ev.team, ev.player, ev.number);
       d.cue({
@@ -136,6 +141,7 @@ export function eventLabel(ev: MatchEvent, st: OverlayState): string {
     case 'halftime': return '⏸ INTERVALO (placar sai + tela do intervalo)';
     case 'second_half': return '▶ 2º TEMPO (placar entra + relógio do 2º tempo)';
     case 'fulltime': return '🏁 FIM DE JOGO (placar sai + tela final)';
+    case 'goal_cancel': return `❌ GOL ANULADO — tira 1 do ${team}`;
     case 'goal': return `⚽ GOL do ${team}${who(ev.player, ev.number) ? ' — ' + who(ev.player, ev.number) : ''}`;
     case 'card': return `${ev.card === 'red' ? '🟥 VERMELHO' : '🟨 AMARELO'} — ${team}${who(ev.player, ev.number) ? ' — ' + who(ev.player, ev.number) : ''}`;
     case 'sub': return `🔁 SUBSTITUIÇÃO ${team}: sai ${who(ev.playerOut, ev.numberOut) || '?'} · entra ${who(ev.playerIn, ev.numberIn) || '?'}`;
@@ -235,6 +241,19 @@ function findTeams(text: string, st: OverlayState): Array<{ side: Side; at: numb
 
 /** frase de LANCE (não é gol): vira lance marcado pros replays/melhores momentos */
 const RE_CHANCE = /\bquase\b|\bna trave\b|\btravessao\b|\bque chance\b|\bque lance\b|\bperde(u)? (o gol|a chance|uma chance)\b|\bdefend(e|eu)\b|\bque defesa\b|\bsalv(a|ou) (em cima|o goleiro|na linha)|\bpor pouco\b|\bpassou perto\b|\bra(s|z)pando\b|\buh+\b|\buu+h\b/;
+/** a frase fala que o gol foi anulado? */
+export function isAnnul(raw: string): boolean {
+  return RE.annul.test(norm(raw));
+}
+/** time citado na frase (nome, sigla, cidade ou um jogador dele) */
+export function sideMentioned(raw: string, st: OverlayState): Side | null {
+  const text = norm(raw);
+  const teams = findTeams(text, st);
+  if (teams[0]) return teams[0].side;
+  const p = findPlayers(text.split(' '), rosterOf(st), null)[0];
+  return p?.p.side ?? null;
+}
+
 export function isChance(raw: string): boolean {
   const t = norm(raw);
   return RE_CHANCE.test(t) && !RE.goal.test(t.replace(/quase (o )?gol/g, ''));
@@ -252,6 +271,8 @@ const RE = {
   // "fin" = o Whisper às vezes escreve "Fin de jogo"
   half: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrado)\b.{0,20}\b(primeiro tempo|primeira etapa)\b|\b(vamos|fomos) (para|pro) (o )?intervalo\b|\bintervalo de jogo\b/,
   full: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrada|apita o final)\b.{0,20}\b(jogo|partida|papo)\b|\bapito final\b|\bfim de papo\b/,
+  // o árbitro anulou (só vale logo depois de um gol — quem decide é o narrador.ts)
+  annul: /\banul(a|ado|ada|ar|ou|aram|acao)\b|\binvalid|\bnao (valeu|vale|foi gol|conta)\b|\bgol (anulado|invalidado|nao valeu)\b|\b(marcou|marca|deu|estava|tava) (o )?impedi|\bimpedido\b|\bvolta (o|a) (placar|lance)\b|\bfalta (no|do|em cima do) goleiro\b|\bmao na bola\b|\bteve (a )?mao\b|\bvar (anula|chama|revisa)/,
   lineup: /\bescalac|\bescalad|\bvai a campo com\b|\btime titular\b|\bonze inicial\b|\bentra em campo com\b/,
 };
 

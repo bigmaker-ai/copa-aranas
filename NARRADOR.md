@@ -102,3 +102,14 @@ de 2–4 s). Aí:
 - “uuuuh / quase” não conta; o lance fica marcado na hora do grito (replay certo).
 - Ajuste fino: variável `NARRADOR_SHOUT_MIN` (segundos). As últimas 30 frases ficam em
   `server/narrador-audio/` (nome mostra quanto de grito foi medido) pra calibrar.
+
+
+## ❌ Gol anulado
+
+Se o narrador falar **anulou / anulado / não valeu / impedimento / mão na bola / VAR anula…**:
+- o gol ainda estava só **sugerido** (ou era um grito pendente) → a sugestão some sozinha, nada vai pro placar;
+- o gol **já foi pro placar** há até 5 min → aparece **❌ GOL ANULADO — tira 1 do <time>** (nunca vai
+  sozinho; você confirma). Confirmando, o placar volta e o lance vira “❌ anulado” (sai do replay
+  automático se ainda não tinha ido pro ar).
+- Manual: **Momentos do jogo → gol anulado → ❌ ANULAR GOL DO <time>** (pede confirmação).
+- O Claude (se ligado) também reconhece anulações ditas de outro jeito.

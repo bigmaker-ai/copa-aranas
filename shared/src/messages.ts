@@ -70,6 +70,8 @@ export type PeriodMoment = 'kickoff' | 'halftime' | 'second_half' | 'fulltime';
 export type MatchEvent =
   | { kind: PeriodMoment }
   | { kind: 'goal'; team: Side; player?: string; number?: number }
+  /** o árbitro anulou o gol: tira 1 do placar desse time */
+  | { kind: 'goal_cancel'; team: Side }
   | { kind: 'card'; team: Side; card: 'yellow' | 'red'; player?: string; number?: number }
   | { kind: 'sub'; team: Side; playerIn?: string; numberIn?: number; playerOut?: string; numberOut?: number }
   | { kind: 'lineup'; team: Side };

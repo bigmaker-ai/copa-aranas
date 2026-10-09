@@ -43,6 +43,7 @@ Responda SÓ com um JSON array (sem markdown), um objeto por frase numerada:
 
 K é um destes:
 - "goal": gol que valeu agora (não replay, não "quase", não anulado)
+- "goal_cancel": o árbitro ANULOU um gol que tinha sido marcado (impedimento, falta, mão…) — team = o time que perdeu o gol
 - "card": cartão mostrado agora (card = yellow/red)
 - "sub": substituição (numberIn entra, numberOut sai)
 - "pause": jogo parou — jogador no chão, atendimento, médico, maca, cãibra, briga, hidratação, jogo paralisado
@@ -131,6 +132,7 @@ export function registerNarradorIA(
     const num = (v: unknown) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : undefined);
     switch (r?.kind) {
       case 'goal': return team ? { kind: 'goal', team, number: num(r.number) } : null;
+      case 'goal_cancel': return team ? { kind: 'goal_cancel', team } : null;
       case 'card': return team && (r.card === 'yellow' || r.card === 'red') ? { kind: 'card', team, card: r.card, number: num(r.number) } : null;
       case 'sub': return team ? { kind: 'sub', team, numberIn: num(r.numberIn), numberOut: num(r.numberOut) } : null;
       case 'kickoff': case 'halftime': case 'second_half': case 'fulltime': return { kind: r.kind } as MatchEvent;
