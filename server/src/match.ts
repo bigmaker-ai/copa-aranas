@@ -275,10 +275,25 @@ function findTeams(text: string, st: OverlayState): Array<{ side: Side; at: numb
     const names = [t.name, t.shortName, t.city?.split('-')[0]]
       .map((x) => norm(x ?? ''))
       .filter((x) => x.length >= 3);
+    let hit = -1;
     for (const nm of names) {
       const i = text.indexOf(nm);
-      if (i >= 0) { out.push({ side, at: i }); break; }
+      if (i >= 0) { hit = i; break; }
     }
+    // o Whisper erra o nome ("Raca Toco", "Hanca Toco"): procura trechos parecidos (mesmo nº de palavras)
+    if (hit < 0) {
+      const words = text.split(' ');
+      for (const nm of names) {
+        const n = nm.split(' ').length;
+        if (nm.length < 5) continue; // sigla curta só vale exata
+        for (let k = 0; k + n <= words.length && hit < 0; k++) {
+          const win = words.slice(k, k + n).join(' ');
+          if (Math.abs(win.length - nm.length) <= 3 && sim(win, nm) >= (nm.length >= 8 ? 0.78 : 0.84)) hit = words.slice(0, k).join(' ').length + (k ? 1 : 0);
+        }
+        if (hit >= 0) break;
+      }
+    }
+    if (hit >= 0) out.push({ side, at: hit });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -309,8 +324,8 @@ export function isChance(raw: string): boolean {
 }
 
 const RE = {
-  goal: /\bgo{2,}l+o*\b|\bgolo\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
-  goalNo: /\bquase\b|\bperde(u)?\b|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,
+  goal: /\bgo{2,}l+o*\b|\bgolo\b|\b(gol|gou|goal|gol+|gau|go)\s+(do|da|de|dos|das)\b|^(e |e o )?(gou|goal|gouda|goldo|godunha|gooo+\w*|gol)\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
+  goalNo: /\bquase\b|\bperde(u)?\b|\bperdi(do|da)\b|\bdesperdi\w*|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,
   yellow: /cartao amarelo|\bamarelo (pra|para)\b|\bamarelou\b|\bleva o amarelo\b|\brecebe o amarelo\b/,
   red: /cartao vermelho|vermelho direto|\bexpuls|\bleva o vermelho\b|\brecebe o vermelho\b|segundo amarelo/,
   // o Whisper às vezes ouve "saio/entre" no lugar de "sai/entra"
