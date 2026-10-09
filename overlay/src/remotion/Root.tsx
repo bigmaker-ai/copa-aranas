@@ -9,6 +9,9 @@ import { LowerThird, LOWER_IN, LOWER_OUT } from './LowerThird.js';
 import { LineupBoard, LINEUPBOARD_IN, LINEUPBOARD_OUT } from './lineup/LineupBoard.js';
 import { sampleLineupBoard } from './lineup/sample.js';
 import { sampleAway, sampleHome, sampleLineup } from './sample.js';
+import { SubStinger, SUB_DURATION } from './SubStinger.js';
+import { CardStinger, CARD_DURATION } from './CardStinger.js';
+import { PeriodCard, PERIOD_DURATION } from './PeriodCard.js';
 
 const { fps, width, height } = CANVAS;
 
@@ -41,6 +44,15 @@ const scoreboardSample = {
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      <Composition id="Substituicao" component={SubStinger} durationInFrames={SUB_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ teamName: sampleHome.name, teamLogo: sampleHome.logoUrl, teamColor: sampleHome.color,
+          playerOut: 'FREITAS', numberOut: 6, playerIn: 'CORDEIRO', numberIn: 12 }} />
+      <Composition id="Cartao" component={CardStinger} durationInFrames={CARD_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ card: 'yellow' as const, player: 'PASCOAL', number: 4, teamName: sampleHome.name, teamLogo: sampleHome.logoUrl }} />
+      <Composition id="Periodo" component={PeriodCard} durationInFrames={PERIOD_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ kind: 'halftime' as const, competition: 'COPA ARANÃS 2026', homeName: sampleHome.name, awayName: sampleAway.name,
+          homeLogo: sampleHome.logoUrl, awayLogo: sampleAway.logoUrl, homeColor: sampleHome.color, awayColor: sampleAway.color,
+          homeScore: 1, awayScore: 0 }} />
       <Composition
         id="Scoreboard"
         component={Scoreboard}

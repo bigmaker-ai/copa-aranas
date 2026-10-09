@@ -39,14 +39,67 @@ export type Cue =
   | { name: 'lowerThird:show'; title: string; subtitle?: string }
   | { name: 'lowerThird:hide' }
   | { name: 'goal'; team: Side; player?: string; assist?: string }
-  | { name: 'card'; team: Side; player?: string; card: 'yellow' | 'red' }
-  | { name: 'sub'; team: Side; playerIn: string; playerOut: string }
+  | { name: 'card'; team: Side; player?: string; card: 'yellow' | 'red'; number?: number; photo?: string }
+  | {
+      name: 'sub';
+      team: Side;
+      playerIn: string;
+      playerOut: string;
+      numberIn?: number;
+      numberOut?: number;
+      photoIn?: string;
+      photoOut?: string;
+    }
+  | { name: 'period'; kind: PeriodMoment } // tela de COMEÇA O JOGO / INTERVALO / 2º TEMPO / FIM DE JOGO
   | { name: 'replayWipe' }
   | { name: 'replay:enter' } // entra no replay: wipe + liga o selo de canto
   | { name: 'replay:seam' } // troca de take dentro do mesmo replay: só o wipe
   | { name: 'replay:exit' }; // volta ao vivo: wipe + desliga o selo
 
 export type CueName = Cue['name'];
+
+/* ─────────────── MOMENTOS DO JOGO (pacotes de ações) ─────────────── */
+
+export type PeriodMoment = 'kickoff' | 'halftime' | 'second_half' | 'fulltime';
+
+/**
+ * Um acontecimento do jogo. O servidor transforma cada um num PACOTE de ações
+ * (ex: intervalo = pausa o relógio + tela "INTERVALO" com o placar + placar sai).
+ * Vem do botão do operador ou de uma SUGESTÃO do ouvinte do narrador (confirmada).
+ */
+export type MatchEvent =
+  | { kind: PeriodMoment }
+  | { kind: 'goal'; team: Side; player?: string; number?: number }
+  | { kind: 'card'; team: Side; card: 'yellow' | 'red'; player?: string; number?: number }
+  | { kind: 'sub'; team: Side; playerIn?: string; numberIn?: number; playerOut?: string; numberOut?: number }
+  | { kind: 'lineup'; team: Side };
+
+/** sugestão do ouvinte do narrador, esperando o operador confirmar */
+export interface Suggestion {
+  id: string;
+  event: MatchEvent;
+  /** texto pronto pro botão (ex: "⚽ GOL do Aranãs — 9 Cauê") */
+  label: string;
+  /** o trecho que o narrador falou */
+  heard: string;
+  createdAt: number;
+  /** epoch ms em que vai sozinha pro ar (modo automático) — null = só confirmando */
+  autoAt: number | null;
+}
+
+export interface NarradorStatus {
+  running: boolean;
+  /** de onde vem o áudio (nome do microfone ou arquivo de teste) */
+  source: string;
+  /** motor usado no último trecho: groq (nuvem grátis) ou local */
+  engine: string;
+  error: string;
+  /** contadores pro limite do plano grátis do Groq */
+  groqReqLastMin: number;
+  groqAudioSecLastHour: number;
+  /** tipos de evento que vão sozinhos (com alguns segundos pra cancelar) */
+  auto: Partial<Record<MatchEvent['kind'], boolean>>;
+}
 
 /* ─────────────────────── AÇÕES DO CRONÔMETRO ─────────────────────── */
 
@@ -127,6 +180,13 @@ export type OutboundMessage =
   | { type: 'sheets:result'; ok: boolean; error?: string; summary?: ImportSummary }
   | { type: 'clients'; overlay: number; control: number }
   | { type: 'studio'; s: StudioState }
+  | {
+      type: 'narrador';
+      status: NarradorStatus;
+      suggestions: Suggestion[];
+      /** últimas frases ouvidas (mais recente no fim) */
+      heard: Array<{ t: number; text: string; engine: string }>;
+    }
   | { type: 'error'; message: string };
 
 /* ─────────────────────── helpers de tipo ─────────────────────── */

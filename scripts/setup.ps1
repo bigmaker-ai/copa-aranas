@@ -45,6 +45,22 @@ if (Have python -or (Test-Path "$env:LOCALAPPDATA\Programs\Python\Python312\pyth
   Write-Host "[ok] Python instalado"
 }
 
+# 2c. bibliotecas Python (impedimento 3D + ouvinte do narrador) — o servidor também
+#     instala sozinho na 1ª vez que precisar, isto só adianta
+Refresh-Path
+$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
+if (-not (Test-Path $py)) { $py = 'python' }
+Write-Host "[..] bibliotecas Python (OpenCV, Whisper, microfone)..."
+& $py -m pip install --disable-pip-version-check -q -r requirements.txt
+if ($LASTEXITCODE -eq 0) { Write-Host "[ok] bibliotecas Python instaladas" }
+else { Write-Host "[!!] pip falhou — o servidor tenta de novo sozinho quando precisar" -ForegroundColor Yellow }
+# placa NVIDIA: bibliotecas do CUDA pro Whisper rodar na placa (bem mais rápido que no processador)
+if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+  Write-Host "[..] placa NVIDIA encontrada: instalando cuBLAS/cuDNN pro Whisper (~1 GB)..."
+  & $py -m pip install --disable-pip-version-check -q nvidia-cublas-cu12 nvidia-cudnn-cu12
+  Write-Host "[ok] CUDA pro Whisper"
+}
+
 # 3. dependências do projeto
 if (Have npm) {
   Write-Host "[..] npm install (pode demorar alguns minutos)..."

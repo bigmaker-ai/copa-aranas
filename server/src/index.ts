@@ -53,6 +53,7 @@ import {
 import { loadSettings, updateSettings, type ReplaySettings } from './settings.js';
 import type { PlayStep } from './obs.js';
 import { registerCalibRoutes } from './calib.js';
+import { registerNarrador } from './narrador.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -859,6 +860,33 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
   }
 }
 
+/** dispara um cue (painel, momentos do jogo, ouvinte do narrador) */
+function fireCue(cue: Cue): void {
+  if (cue.name === 'sponsor:flash') return rotations.showRandomSponsor(true);
+  if (cue.name === 'nameSwap:flash') return rotations.flashName();
+  const changed = visibilityPatchFor(cue);
+  if (changed) broadcastState(changed);
+  if (cue.name === 'scoreboard:show' || cue.name === 'scoreboard:hide') rotations.sync();
+  hub.broadcast({ type: 'cue', cue, id: `c${++cueSeq}`, ts: Date.now() });
+}
+
+/* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
+registerNarrador(app, {
+  port: PORT,
+  get: () => store.get(),
+  cue: fireCue,
+  score: (team, delta) => broadcastState(store.score(team, { delta })),
+  clock: (op) => broadcastState(store.clock(op)),
+  lineup: (side) => {
+    const stored = (store.get() as any).lineupStore?.[side];
+    if (!stored) return { ok: false, error: `sem escalação salva do ${store.get().teams[side].name} (aba Escalação)` };
+    const total = 1 + (stored.starters?.length ?? 0);
+    broadcastState(store.patch({ lineupBoard: { ...stored, step: total, visible: true } } as any));
+    return { ok: true };
+  },
+  broadcast: (m) => hub.broadcast(m),
+});
+
 wss.on('connection', (socket) => {
   const client = hub.add(socket);
 
@@ -904,18 +932,7 @@ wss.on('connection', (socket) => {
         break;
       }
       case 'cue': {
-        if (m.cue.name === 'sponsor:flash') {
-          rotations.showRandomSponsor(true);
-          break;
-        }
-        if (m.cue.name === 'nameSwap:flash') {
-          rotations.flashName();
-          break;
-        }
-        const changed = visibilityPatchFor(m.cue);
-        if (changed) broadcastState(changed);
-        if (m.cue.name === 'scoreboard:show' || m.cue.name === 'scoreboard:hide') rotations.sync();
-        hub.broadcast({ type: 'cue', cue: m.cue, id: `c${++cueSeq}`, ts: Date.now() });
+        fireCue(m.cue);
         break;
       }
       case 'studio:sub': {

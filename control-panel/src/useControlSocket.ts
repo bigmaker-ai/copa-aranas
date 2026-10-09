@@ -5,6 +5,9 @@ import {
   type Cue,
   type ImportPart,
   type InboundMessage,
+  type MatchEvent,
+  type NarradorStatus,
+  type Suggestion,
   type OutboundMessage,
   type OverlayState,
   type Side,
@@ -35,6 +38,11 @@ export function useControlSocket() {
   const [connected, setConnected] = useState(false);
   const [clients, setClients] = useState({ overlay: 0, control: 0 });
   const [sheets, setSheets] = useState<SheetsResult | null>(null);
+  const [narrador, setNarrador] = useState<{
+    status: NarradorStatus | null;
+    suggestions: Suggestion[];
+    heard: Array<{ t: number; text: string; engine: string }>;
+  }>({ status: null, suggestions: [], heard: [] });
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -59,6 +67,8 @@ export function useControlSocket() {
         else if (msg.type === 'clients') setClients({ overlay: msg.overlay, control: msg.control });
         else if (msg.type === 'sheets:result')
           setSheets({ ok: msg.ok, error: msg.error, summary: msg.summary });
+        else if (msg.type === 'narrador')
+          setNarrador({ status: msg.status, suggestions: msg.suggestions, heard: msg.heard });
       };
       ws.onclose = () => {
         setConnected(false);
@@ -133,8 +143,36 @@ export function useControlSocket() {
     replayDeleteTake: (id: string) => post(`/api/replay/take/${id}/delete`),
     camRec: (id: string, on: boolean) => post(`/api/cam/${id}/${on ? 'start' : 'stop'}`),
 
+    /* ─── momentos do jogo + ouvinte do narrador ─── */
+    matchEvent: (ev: MatchEvent) => post('/api/match/event', ev),
+    narradorStart: (device: string) => post('/api/narrador/start', { device }),
+    narradorStop: () => post('/api/narrador/stop'),
+    narradorConfirm: (id: string) => post(`/api/narrador/confirm/${id}`),
+    narradorDismiss: (id: string) => post(`/api/narrador/dismiss/${id}`),
+    narradorAuto: (auto: Partial<Record<MatchEvent['kind'], boolean>>) => post('/api/narrador/auto', auto),
+    narradorTest: (text: string) => post('/api/narrador/test', { text }),
+    narradorInfo: async () => {
+      try {
+        return (await (await fetch(`${httpBase()}/api/narrador`)).json()) as {
+          ok: boolean; status: NarradorStatus; suggestions: Suggestion[];
+          heard: Array<{ t: number; text: string; engine: string }>; device: string; groq: boolean;
+        };
+      } catch {
+        return null;
+      }
+    },
+    narradorDevices: async () => {
+      try {
+        return (await (await fetch(`${httpBase()}/api/narrador/devices`)).json()) as {
+          ok: boolean; error?: string; devices?: Array<{ index: number; name: string; default: boolean }>;
+        };
+      } catch {
+        return { ok: false, error: 'sem conexão com o servidor' };
+      }
+    },
+
     httpBase: httpBase(),
   };
 
-  return { state, connected, clients, sheets, api };
+  return { state, connected, clients, sheets, narrador, api };
 }

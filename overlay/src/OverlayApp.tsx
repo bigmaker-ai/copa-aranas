@@ -8,6 +8,16 @@ import { useOverlaySocket } from './useOverlaySocket.js';
 import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
 import { LowerThird, LOWER_IN, LOWER_OUT } from './remotion/LowerThird.js';
+import { OneShotLayer } from './OneShotLayer.js';
+import { SubStinger, SUB_DURATION } from './remotion/SubStinger.js';
+import { CardStinger, CARD_DURATION } from './remotion/CardStinger.js';
+import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
+import type { Cue } from '@aranas/shared';
+
+type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
+const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
+const isCard = (c: Cue): c is CueOf<'card'> => c.name === 'card';
+const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
 
 /**
  * Se um render quebrar (ex: snapshot com formato antigo logo após um hot-reload),
@@ -38,7 +48,7 @@ class LayerBoundary extends Component<
 }
 
 export function OverlayApp() {
-  const { state, connected, lastCue } = useOverlaySocket();
+  const { state, connected, lastCue, cueLog } = useOverlaySocket();
 
   // relógio de parede para o cronômetro (o Player fica pausado no hold)
   const [now, setNow] = useState(() => Date.now());
@@ -117,6 +127,28 @@ export function OverlayApp() {
           accentColor: state.teams.home.color,
         }}
       />
+
+      {/* substituição / cartão / telas de período (momentos do jogo) */}
+      <OneShotLayer cues={cueLog} state={state} match={isPeriod} component={PeriodCard} duration={PERIOD_DURATION}
+        toProps={(c, st) => ({
+          kind: c.kind, competition: st.competition,
+          homeName: st.teams.home.name, awayName: st.teams.away.name,
+          homeLogo: st.teams.home.logoUrl, awayLogo: st.teams.away.logoUrl,
+          homeColor: st.teams.home.color, awayColor: st.teams.away.color,
+          homeScore: st.score.home, awayScore: st.score.away,
+        })} />
+      <OneShotLayer cues={cueLog} state={state} match={isSub} component={SubStinger} duration={SUB_DURATION}
+        toProps={(c, st) => ({
+          teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
+          teamColor: c.team ? st.teams[c.team].color : undefined,
+          playerOut: c.playerOut, numberOut: c.numberOut, photoOut: c.photoOut,
+          playerIn: c.playerIn, numberIn: c.numberIn, photoIn: c.photoIn,
+        })} />
+      <OneShotLayer cues={cueLog} state={state} match={isCard} component={CardStinger} duration={CARD_DURATION}
+        toProps={(c, st) => ({
+          card: c.card, player: c.player, number: c.number, photo: c.photo,
+          teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
+        })} />
 
       <GoalLayer event={lastCue} state={state} />
       <ReplayLayer event={lastCue} state={state} />

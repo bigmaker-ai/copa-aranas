@@ -10,13 +10,15 @@ import {
 import { useControlSocket } from './useControlSocket.js';
 import { LineupTab } from './LineupTab.js';
 import { ConnectCard } from './ConnectCard.js';
+import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
 type Tab = 'jogo' | 'escalacao' | 'ajustes';
 
 export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
-  const { state, connected, clients, sheets, api } = useControlSocket();
+  const ctl = useControlSocket();
+  const { state, connected, clients, sheets, api } = ctl;
   const [tab, setTab] = useState<Tab>('jogo');
 
   return (
@@ -52,8 +54,12 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         </button>
       </nav>
 
+      <SuggestionBar ctl={ctl} />
+
       {tab === 'jogo' && (
         <div className="grid">
+          <MomentsCard ctl={ctl} />
+          <NarradorCard ctl={ctl} />
           <ScoreCard state={state} api={api} />
           <ClockCard state={state} api={api} />
           <CuesCard state={state} api={api} />

@@ -1,0 +1,76 @@
+# Ouvinte do narrador + momentos do jogo
+
+O sistema **escuta o narrador**, entende o que aconteceu e deixa a animação pronta. No painel
+aparece uma faixa no topo, por exemplo "⚽ GOL do ARANÃS — 10 BARROS", com um botão grande
+**CONFIRMAR**. Um toque e vai ao ar, com o placar já atualizado. Sem digitar nada.
+
+Custo **zero**: Groq no plano grátis (sem cartão) e Whisper no próprio PC como reserva.
+
+## O que ele reconhece
+
+| O narrador fala… | Vira… |
+|---|---|
+| "vamos às escalações do Aranãs" (antes do jogo) | 📋 escalação do time na tela |
+| "autoriza o árbitro, começa o jogo" / "bola rolando" | ▶ placar entra + relógio corre + tela COMEÇA O JOGO |
+| "gol do Aranãs! Barros, camisa 10" | ⚽ placar +1 + vinheta de gol com o autor |
+| "cartão amarelo para o Pascoal" / "expulso" | 🟨/🟥 animação do cartão com foto |
+| "sai o Freitas, entra o Cordeiro" / "entra X no lugar de Y" / "sai o camisa 6, entra o 12" | 🔁 animação de substituição (quem sai ▼, quem entra ▲, com foto) |
+| "fim do primeiro tempo" | ⏸ relógio para + tela INTERVALO com o placar + placar sai |
+| "começa o segundo tempo" | ▶ placar volta + relógio do 2º tempo |
+| "apita o árbitro, fim de jogo" | 🏁 relógio para + tela FIM DE JOGO + placar sai |
+
+Ele **ignora** "quase o gol", "na trave", "pra fora", "gol anulado", "impedido", replay…
+Os nomes vêm das escalações salvas (aba Escalação). Por isso ele acerta "Barros" e
+"camisa 10", e não confunde quando o narrador só cita um jogador num lance comum.
+
+Os mesmos momentos também têm **botões** no cartão "Momentos do jogo" (aba Jogo) e no modo
+operador do celular. Funcionam sem o narrador.
+
+## Como usar
+
+1. Painel → aba **Jogo** → cartão **🎙 Ouvinte do narrador**.
+2. Escolha o **microfone do narrador** (o ideal é um microfone só dele, não o som misturado com a torcida).
+3. **▶ OUVIR O NARRADOR**. Na 1ª vez ele instala o que falta e carrega o Whisper (uns segundos).
+4. As sugestões aparecem no topo do painel. **CONFIRMAR** põe no ar, **✕** descarta.
+   Uma sugestão parada some sozinha em 90 s.
+5. Opcional: marque o que pode ir **sozinho**. Ele espera 5 s mostrando "VAI EM 5s" e dá
+   para cancelar. Recomendado: deixar gol, cartão e substituição só confirmando.
+6. Sem microfone, dá para testar digitando uma frase em "testar uma frase".
+
+## Groq grátis (opcional, mais preciso)
+
+Sem a chave, tudo roda no PC (Whisper "medium" na placa de vídeo: ~1,5 s por frase).
+Com a chave do Groq (whisper-large-v3 na nuvem) fica mais preciso com grito e torcida.
+
+1. Crie a conta em **console.groq.com** (grátis, sem cartão) → **API Keys** → **Create API Key**.
+2. No Windows: Iniciar → "variáveis de ambiente" → **Variáveis de usuário** → Novo:
+   nome `GROQ_API_KEY`, valor = a chave. Não precisa reiniciar o PC.
+3. Desligue e ligue o ouvinte. O painel mostra "Groq: ligado".
+
+O plano grátis tem limite (~20 pedidos/minuto e ~2 h de áudio por hora; confira em
+console.groq.com → Settings → Limits). O ouvinte só manda áudio quando o narrador **fala**,
+em frases de até 6 s, e fica abaixo de 18 por minuto. Se mesmo assim bater no limite ou a
+internet cair, ele passa sozinho para o Whisper do PC e volta ao Groq depois. O painel mostra
+quantos pedidos foram usados no último minuto.
+
+## Testado
+
+Narração sintética de um jogo inteiro (voz em pt-BR + barulho de torcida, em tempo real,
+Whisper local): os **8 acontecimentos** saíram certos (escalação, início, gol com autor,
+amarelo, intervalo, 2º tempo, substituição e fim), com **nenhum** alarme falso nos
+"quase gol" e "pra fora". O placar terminou 1 x 0 e o relógio parou no fim.
+Ainda falta testar com o **áudio de um narrador de verdade**.
+
+## Por dentro
+
+- `narrador/narrador.py`: microfone → frases (corta nas pausas da voz, até 6 s) → Groq ou Whisper local.
+- `server/src/match.ts`: frase → acontecimento (regras + nomes dos elencos) e os pacotes de ações de cada momento.
+- `server/src/narrador.ts`: liga/desliga o ouvinte, sugestões, modo automático, rotas `/api/narrador/*` e `/api/match/event`.
+- Overlay: `SubStinger`, `CardStinger`, `PeriodCard` (Remotion), tocados pelo `OneShotLayer`.
+
+## PC novo
+
+`git pull` e abrir o **PAINEL.bat**. Ele roda o `npm install` sozinho quando falta algo, e o
+servidor instala as bibliotecas Python (`requirements.txt`) na primeira vez que o ouvinte ou o
+impedimento 3D precisam. O `scripts/setup.ps1` também instala tudo, inclusive o CUDA do
+Whisper se tiver placa NVIDIA.

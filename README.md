@@ -21,6 +21,8 @@ roda como Browser Source com canal alpha real do Chromium.
 - **Replay instantâneo pelo OBS (câmera lenta, fila de takes):** [OBS-REPLAY.md](OBS-REPLAY.md)
 - **Câmeras extras (grava a fonte só dela → take):** [REPLAY-CAMERAS.md](REPLAY-CAMERAS.md)
 - **Moldura de patrocínio (estilo Cazé TV):** [PATROCINIO-OBS.md](PATROCINIO-OBS.md)
+- **Replay Studio (pausa, zoom, linha de impedimento 2D/3D):** [REPLAY-STUDIO.md](REPLAY-STUDIO.md)
+- **Ouvinte do narrador + momentos do jogo (substituição, cartão, intervalo, fim…):** [NARRADOR.md](NARRADOR.md)
 - **Arquitetura, schema e protocolo:** [DESIGN.md](DESIGN.md)
 
 ---

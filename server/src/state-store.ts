@@ -11,7 +11,8 @@ import {
   type StatePatch,
 } from '@aranas/shared';
 
-const STATE_FILE = path.resolve(process.cwd(), 'state.json');
+// STATE_FILE = outro arquivo de estado (testes sem mexer no jogo de verdade)
+const STATE_FILE = path.resolve(process.cwd(), process.env.STATE_FILE || 'state.json');
 
 /** Deep-merge simples: objetos são mesclados, o resto (inclusive arrays) é substituído. */
 function deepMerge<T>(target: T, patch: any): T {

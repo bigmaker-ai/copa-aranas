@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
+import { ensurePy, pythonCmd } from './pydeps.js';
 
 /**
  * CALIBRAÇÃO DO CAMPO (impedimento 3D) — uma por jogo.
@@ -52,15 +53,6 @@ const pending = new Map<number, (r: any) => void>();
 let buf = '';
 let workerError = '';
 
-function pythonCmd(): string {
-  if (process.env.CALIB_PYTHON) return process.env.CALIB_PYTHON;
-  const local = process.env.LOCALAPPDATA ?? '';
-  for (const v of ['Python312', 'Python313', 'Python311']) {
-    const p = path.join(local, 'Programs', 'Python', v, 'python.exe');
-    if (fs.existsSync(p)) return p;
-  }
-  return 'python';
-}
 
 function worker(): ChildProcessWithoutNullStreams {
   if (proc && !proc.killed && proc.exitCode === null) return proc;
@@ -100,7 +92,10 @@ function worker(): ChildProcessWithoutNullStreams {
   return p;
 }
 
-function ask(cmd: Record<string, unknown>, timeoutMs = 180_000): Promise<any> {
+async function ask(cmd: Record<string, unknown>, timeoutMs = 180_000): Promise<any> {
+  // PC novo: instala OpenCV/numpy sozinho na primeira vez
+  const deps = await ensurePy(['cv2', 'numpy']);
+  if (!deps.ok) return { ok: false, error: deps.error };
   return new Promise((resolve) => {
     const id = ++reqSeq;
     const t = setTimeout(() => {

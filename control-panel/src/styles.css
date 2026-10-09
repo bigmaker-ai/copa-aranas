@@ -1169,3 +1169,15 @@ label.field {
     font-size: 32px;
   }
 }
+
+/* ───── sugestões do ouvinte do narrador ───── */
+.sugg-bar { position: sticky; top: 0; z-index: 50; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: rgba(8, 14, 10, 0.96); border-bottom: 2px solid #33e02a; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.sugg { display: flex; align-items: center; gap: 10px; background: #13261a; border: 1px solid #33e02a88; border-radius: 12px; padding: 10px 12px; animation: sugg-in .25s ease-out; }
+.sugg-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 17px; }
+.sugg-heard { font-size: 13px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugg-ok { background: #33e02a; color: #052; font-weight: 900; font-size: 18px; padding: 14px 18px; border: 0; border-radius: 10px; white-space: nowrap; }
+.sugg-no { background: transparent; color: #ff9b8f; border: 1px solid #ff9b8f66; font-size: 20px; padding: 12px 14px; border-radius: 10px; }
+@keyframes sugg-in { from { transform: translateY(-8px); opacity: 0; } }
+.heard { font-size: 13px; opacity: .75; background: rgba(0,0,0,.25); border-radius: 8px; padding: 6px 10px; margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.moments button { flex: 1; }

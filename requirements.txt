@@ -1,0 +1,6 @@
+# bibliotecas Python do sistema — o servidor confere e instala sozinho o que faltar
+# (também roda no scripts/setup.ps1). Python 3.11–3.13.
+numpy>=1.26
+opencv-python>=4.9      # impedimento 3D (server/calib/calib_worker.py)
+sounddevice>=0.4        # ouvinte do narrador: captura do microfone
+faster-whisper>=1.0.3   # ouvinte do narrador: transcrição local (reserva do Groq)

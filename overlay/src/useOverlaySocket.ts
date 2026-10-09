@@ -20,6 +20,9 @@ export function useOverlaySocket() {
   const [state, setState] = useState<OverlayState>(() => createInitialState());
   const [connected, setConnected] = useState(false);
   const [lastCue, setLastCue] = useState<CueEvent | null>(null);
+  // fila dos últimos cues: dois cues colados (ex: "tela INTERVALO" + "esconde placar")
+  // chegam no mesmo instante e o lastCue sozinho perderia o primeiro
+  const [cueLog, setCueLog] = useState<CueEvent[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -47,7 +50,9 @@ export function useOverlaySocket() {
         } else if (msg.type === 'cue') {
           // ignora cues antigos (acúmulo após reconexão)
           if (Date.now() - msg.ts < 5000) {
-            setLastCue({ cue: msg.cue, id: msg.id, ts: msg.ts });
+            const ev = { cue: msg.cue, id: msg.id, ts: msg.ts };
+            setLastCue(ev);
+            setCueLog((l) => [...l.slice(-19), ev]);
           }
         }
       };
@@ -67,5 +72,5 @@ export function useOverlaySocket() {
     };
   }, []);
 
-  return { state, connected, lastCue };
+  return { state, connected, lastCue, cueLog };
 }

@@ -1,0 +1,270 @@
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Express } from 'express';
+import type { MatchEvent, NarradorStatus, OutboundMessage, OverlayState, Suggestion } from '@aranas/shared';
+import { applyMatchEvent, eventLabel, parseNarration, rosterOf, type MatchDeps } from './match.js';
+import { ensurePy, pythonCmd } from './pydeps.js';
+
+/**
+ * OUVINTE DO NARRADOR.
+ *  narrador/narrador.py (Python) escuta o microfone do narrador, corta em frases e
+ *  transcreve (Groq whisper-large-v3 no plano GRÁTIS se tiver GROQ_API_KEY; senão / se
+ *  bater no limite, faster-whisper local). Cada frase chega aqui em /api/narrador/heard,
+ *  vira acontecimento (match.ts) e aparece no painel como SUGESTÃO pra confirmar.
+ *  Tipos marcados como "automático" vão sozinhos depois de AUTO_SECS (dá pra cancelar).
+ */
+
+const WORKER = path.resolve(process.cwd(), '..', 'narrador', 'narrador.py');
+const CFG_FILE = path.resolve(process.cwd(), 'narrador-config.json');
+const AUTO_SECS = 5;
+
+/** quanto tempo uma sugestão parecida fica "repetida" (o narrador grita GOOOL várias vezes) */
+const COOLDOWN_MS: Record<MatchEvent['kind'], number> = {
+  goal: 90_000, card: 40_000, sub: 60_000, lineup: 120_000,
+  kickoff: 300_000, halftime: 300_000, second_half: 300_000, fulltime: 300_000,
+};
+
+interface Cfg {
+  device: string;
+  auto: NarradorStatus['auto'];
+}
+function loadCfg(): Cfg {
+  try {
+    return { device: '', auto: {}, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
+  } catch {
+    return { device: '', auto: {} };
+  }
+}
+function saveCfg(c: Cfg) {
+  try {
+    fs.writeFileSync(CFG_FILE, JSON.stringify(c, null, 1));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function registerNarrador(
+  app: Express,
+  deps: MatchDeps & { broadcast: (m: OutboundMessage) => void; port: number },
+): void {
+  let cfg = loadCfg();
+  let proc: ChildProcessWithoutNullStreams | null = null;
+  const status: NarradorStatus = {
+    running: false, source: '', engine: '', error: '', groqReqLastMin: 0, groqAudioSecLastHour: 0, auto: cfg.auto,
+  };
+  let suggestions: Suggestion[] = [];
+  const heard: Array<{ t: number; text: string; engine: string }> = [];
+  const recent: Array<{ key: string; at: number }> = [];
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let seq = 0;
+
+  const push = () => deps.broadcast({ type: 'narrador', status: { ...status, auto: cfg.auto }, suggestions, heard: heard.slice(-12) });
+
+  const evKey = (e: MatchEvent) =>
+    e.kind === 'goal' ? `goal|${e.team}`
+    : e.kind === 'card' ? `card|${e.team}|${e.number ?? e.player ?? ''}`
+    : e.kind === 'sub' ? `sub|${e.team}|${e.numberIn ?? e.playerIn ?? ''}|${e.numberOut ?? e.playerOut ?? ''}`
+    : e.kind === 'lineup' ? `lineup|${e.team}` : e.kind;
+
+  function suggest(ev: MatchEvent, text: string) {
+    const key = evKey(ev);
+    const now = Date.now();
+    while (recent.length && now - recent[0].at > 300_000) recent.shift();
+    if (recent.some((r) => r.key === key && now - r.at < COOLDOWN_MS[ev.kind])) return;
+    // mesma sugestão ainda aberta → só atualiza (ex: o nome do autor apareceu na frase seguinte)
+    const open = suggestions.find((s) => evKey(s.event) === key || (s.event.kind === ev.kind && 'team' in s.event && 'team' in ev && s.event.team === ev.team && ev.kind === 'goal'));
+    if (open) {
+      if (ev.kind === 'goal' && open.event.kind === 'goal' && !open.event.player && ev.player) {
+        open.event = ev;
+        open.label = eventLabel(ev, deps.get());
+        open.heard = text;
+        push();
+      }
+      return;
+    }
+    recent.push({ key, at: now });
+    const auto = !!cfg.auto[ev.kind];
+    const s: Suggestion = {
+      id: `s${now.toString(36)}${++seq}`,
+      event: ev,
+      label: eventLabel(ev, deps.get()),
+      heard: text,
+      createdAt: now,
+      autoAt: auto ? now + AUTO_SECS * 1000 : null,
+    };
+    suggestions = [...suggestions, s].slice(-6);
+    console.log('[narrador] sugestão:', s.label, '←', JSON.stringify(text));
+    if (auto) timers.set(s.id, setTimeout(() => confirm(s.id), AUTO_SECS * 1000));
+    push();
+  }
+
+  function drop(id: string) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    suggestions = suggestions.filter((s) => s.id !== id);
+  }
+  function confirm(id: string, edited?: MatchEvent) {
+    const s = suggestions.find((x) => x.id === id);
+    if (!s) return { ok: false, error: 'sugestão não existe mais' };
+    drop(id);
+    const r = applyMatchEvent(edited ?? s.event, deps);
+    push();
+    return r;
+  }
+  // sugestão velha some sozinha (o lance passou)
+  setInterval(() => {
+    const before = suggestions.length;
+    suggestions = suggestions.filter((s) => s.autoAt || Date.now() - s.createdAt < 90_000);
+    if (suggestions.length !== before) push();
+  }, 10_000);
+
+  /* ── processo Python ── */
+  async function start(opt: { device?: string; file?: string }) {
+    if (proc) stop();
+    status.error = '';
+    status.source = opt.file ? `arquivo: ${path.basename(opt.file)}` : opt.device || 'microfone padrão';
+    push();
+    const deps2 = await ensurePy(['numpy', 'sounddevice', 'faster_whisper']);
+    if (!deps2.ok) {
+      status.error = deps2.error ?? 'faltam bibliotecas';
+      push();
+      return { ok: false, error: status.error };
+    }
+    const args = ['-u', WORKER, '--server', `http://127.0.0.1:${deps.port}`];
+    if (opt.file) args.push('--file', opt.file);
+    else if (opt.device) args.push('--device', opt.device);
+    const p = spawn(pythonCmd(), args, {
+      cwd: path.dirname(WORKER),
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8', GROQ_API_KEY: groqKey() },
+    });
+    proc = p;
+    status.running = true;
+    p.stdout.setEncoding('utf8');
+    p.stderr.setEncoding('utf8');
+    const log = (d: string) => {
+      for (const l of d.split('\n')) if (l.trim()) console.log(l.trim().startsWith('[') ? l.trim() : `[narrador] ${l.trim()}`);
+      const err = d.split('\n').find((l) => /Error|Traceback|ERRO/.test(l));
+      if (err) status.error = err.trim().slice(0, 200);
+    };
+    p.stdout.on('data', log);
+    p.stderr.on('data', log);
+    p.on('exit', (code) => {
+      if (proc === p) proc = null;
+      status.running = false;
+      if (code && !status.error) status.error = `o ouvinte parou (código ${code})`;
+      push();
+    });
+    push();
+    return { ok: true };
+  }
+  function stop() {
+    const p = proc;
+    proc = null;
+    try {
+      p?.kill();
+    } catch {
+      /* já saiu */
+    }
+    status.running = false;
+    push();
+  }
+
+  /** chave do Groq: variável de ambiente do processo OU a de usuário do Windows */
+  function groqKey(): string {
+    if (process.env.GROQ_API_KEY) return process.env.GROQ_API_KEY;
+    if (process.platform !== 'win32') return '';
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', "[Environment]::GetEnvironmentVariable('GROQ_API_KEY','User')"], { encoding: 'utf8' });
+    return (r.stdout || '').trim();
+  }
+
+  /* ── rotas ── */
+  app.get('/api/narrador', (_req, res) => {
+    res.json({ ok: true, status: { ...status, auto: cfg.auto }, suggestions, heard: heard.slice(-12), device: cfg.device, groq: !!groqKey() });
+  });
+  app.get('/api/narrador/devices', async (_req, res) => {
+    const d = await ensurePy(['sounddevice']);
+    if (!d.ok) return res.json({ ok: false, error: d.error });
+    const r = spawnSync(pythonCmd(), [WORKER, '--list'], { encoding: 'utf8', timeout: 30_000 });
+    try {
+      res.json({ ok: true, devices: JSON.parse(r.stdout) });
+    } catch {
+      res.json({ ok: false, error: (r.stderr || 'não listei os microfones').slice(-300) });
+    }
+  });
+  app.post('/api/narrador/start', async (req, res) => {
+    const device = String(req.body?.device ?? cfg.device ?? '');
+    const file = req.body?.file ? String(req.body.file) : undefined;
+    if (!file) {
+      cfg = { ...cfg, device };
+      saveCfg(cfg);
+    }
+    res.json(await start({ device, file }));
+  });
+  app.post('/api/narrador/stop', (_req, res) => {
+    stop();
+    res.json({ ok: true });
+  });
+  app.post('/api/narrador/auto', (req, res) => {
+    cfg = { ...cfg, auto: { ...cfg.auto, ...(req.body ?? {}) } };
+    saveCfg(cfg);
+    push();
+    res.json({ ok: true, auto: cfg.auto });
+  });
+  /** vocabulário pro Whisper (nomes dos jogadores/times melhoram muito o acerto) */
+  app.get('/api/narrador/vocab', (_req, res) => {
+    const st = deps.get();
+    const names = rosterOf(st).map((p) => p.name);
+    res.json({ ok: true, teams: [st.teams.home.name, st.teams.away.name], players: names });
+  });
+  /** o worker manda cada frase ouvida + contadores */
+  app.post('/api/narrador/heard', (req, res) => {
+    const b = req.body ?? {};
+    if (typeof b.groqReqLastMin === 'number') status.groqReqLastMin = b.groqReqLastMin;
+    if (typeof b.groqAudioSecLastHour === 'number') status.groqAudioSecLastHour = b.groqAudioSecLastHour;
+    if (b.engine) status.engine = String(b.engine);
+    if (b.error !== undefined) status.error = String(b.error || '');
+    const text = String(b.text ?? '').trim();
+    if (text) {
+      const prev = heard[heard.length - 1];
+      heard.push({ t: Date.now(), text, engine: String(b.engine ?? '') });
+      while (heard.length > 40) heard.shift();
+      let evs = parseNarration(text, deps.get());
+      // frase sozinha não disse nada? junta com a anterior (o narrador quebra a frase:
+      // "Substituição no Aranãs" | "sai o Freitas, entra o Cordeiro")
+      if (!evs.length && prev && Date.now() - prev.t < 8000) {
+        const both = `${prev.text} ${text}`;
+        evs = parseNarration(both, deps.get());
+        for (const ev of evs) suggest(ev, both);
+      } else for (const ev of evs) suggest(ev, text);
+    }
+    push();
+    res.json({ ok: true });
+  });
+  app.post('/api/narrador/confirm/:id', (req, res) => {
+    res.json(confirm(req.params.id, req.body?.event));
+  });
+  app.post('/api/narrador/dismiss/:id', (req, res) => {
+    drop(req.params.id);
+    push();
+    res.json({ ok: true });
+  });
+  /** testar o leitor sem microfone: { text } → sugestões */
+  app.post('/api/narrador/test', (req, res) => {
+    const text = String(req.body?.text ?? '');
+    const evs = parseNarration(text, deps.get());
+    for (const ev of evs) suggest(ev, text);
+    res.json({ ok: true, events: evs });
+  });
+
+  /* ── momentos do jogo pelo botão do operador ── */
+  app.post('/api/match/event', (req, res) => {
+    const ev = req.body as MatchEvent;
+    if (!ev || typeof ev.kind !== 'string') return res.json({ ok: false, error: 'evento inválido' });
+    res.json(applyMatchEvent(ev, deps));
+  });
+
+  process.on('exit', () => proc?.kill());
+}
+
+export type { OverlayState };

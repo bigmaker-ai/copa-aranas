@@ -1084,6 +1084,7 @@ class Painel:
             self._start_server_node()
             return
 
+        self._npm_install_if_needed(npm)
         self.log("Iniciando servidores (npm run dev)…")
         try:
             crewinfo = 0
@@ -1109,6 +1110,29 @@ class Painel:
         # se o esbuild estiver bloqueado (Smart App Control), o servidor não sobe pelo npm;
         # depois de 14s sem a porta 4000, sobe SÓ o servidor pelo Node (modo de emergência)
         self.root.after(14000, self._server_fallback_check)
+
+    def _npm_install_if_needed(self, npm):
+        """PC novo ou depois de um git pull com pacote novo: instala as dependências do Node
+        sozinho (node_modules faltando ou package-lock.json mais novo que a última instalação).
+        As bibliotecas Python (impedimento 3D, ouvinte do narrador) o servidor instala sozinho."""
+        nm = os.path.join(ROOT, "node_modules")
+        marker = os.path.join(nm, ".package-lock.json")
+        lock = os.path.join(ROOT, "package-lock.json")
+        try:
+            need = not os.path.isdir(nm) or (
+                os.path.exists(lock) and (not os.path.exists(marker) or os.path.getmtime(lock) > os.path.getmtime(marker) + 1))
+        except OSError:
+            need = False
+        if not need:
+            return
+        self.log("Instalando dependências (npm install) — só na primeira vez / depois de atualizar…")
+        try:
+            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            r = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=ROOT, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", creationflags=flags, timeout=1800)
+            self.log("npm install ok" if r.returncode == 0 else "!! npm install falhou: " + (r.stderr or r.stdout)[-300:])
+        except Exception as e:  # noqa: BLE001
+            self.log(f"!! npm install falhou: {e}")
 
     def _esbuild_ok(self) -> bool:
         """Testa se o esbuild roda (o Smart App Control bloqueia o .exe dele)."""

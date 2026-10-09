@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Replay } from '@aranas/shared';
 import { useControlSocket } from './useControlSocket.js';
+import { SuggestionBar } from './Narrador.js';
 import { clearBase, httpBase, isNative, overlayBase } from './serverAddr.js';
 
 type PreviewView = 'lineup' | 'score' | 'referee' | 'all';
@@ -537,7 +538,8 @@ function stepLabel(step: number, starters: { number: number; name: string }[]): 
 
 /** modo operador — avança o "slide" da escalação + controles rápidos de placar. Pra celular. */
 export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
-  const { state, connected, api } = useControlSocket();
+  const ctl = useControlSocket();
+  const { state, connected, api } = ctl;
   const b = state.lineupBoard;
   const total = 1 + (b?.starters?.length ?? 0);
   const step = b?.step ?? 0;
@@ -560,6 +562,8 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <span className="pill">{b?.formation || '—'}</span>
         )}
       </header>
+
+      <SuggestionBar ctl={ctl} />
 
       <LivePreview
         step={step}
@@ -601,6 +605,13 @@ export function RunnerView({ onSwitchMode }: { onSwitchMode?: () => void }) {
       </div>
 
       <div className="runner-sec">
+        <span className="field">momentos do jogo</span>
+        <div className="runner-row">
+          <button onClick={() => api.matchEvent({ kind: 'kickoff' })}>▶ início</button>
+          <button onClick={() => api.matchEvent({ kind: 'halftime' })}>⏸ intervalo</button>
+          <button onClick={() => api.matchEvent({ kind: 'second_half' })}>▶ 2º tempo</button>
+          <button onClick={() => api.matchEvent({ kind: 'fulltime' })}>🏁 fim</button>
+        </div>
         <span className="field">placar / jogo</span>
         <div className="runner-row">
           <button
