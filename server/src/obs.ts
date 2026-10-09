@@ -118,6 +118,12 @@ async function ensure(): Promise<void> {
   return connecting;
 }
 
+/** acesso direto ao OBS pra módulos que montam suas próprias cenas (ex.: patrocínio) */
+export async function obsRaw(): Promise<OBSWebSocket> {
+  await ensure();
+  return obs;
+}
+
 /** força reconectar (usado quando o operador troca URL/senha no painel) */
 export async function reconnectObs(): Promise<{ connected: boolean; error: string }> {
   connected = false;

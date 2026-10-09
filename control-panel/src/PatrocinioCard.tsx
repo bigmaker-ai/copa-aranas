@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { httpBase } from './serverAddr.js';
+
+/**
+ * TELA DE PATROCÍNIO — o jogo encolhe pra dentro da arte do patrocinador e volta sozinho.
+ * O operador escolhe a pasta das artes; o sistema acha a janela de cada arte e encaixa o jogo.
+ * Na prévia dá pra ajustar o tamanho/posição do jogo arte por arte.
+ */
+
+interface Rect { x: number; y: number; w: number; h: number }
+interface ArtV { i: number; file: string; on: boolean; auto: boolean; found: boolean; game: Rect }
+interface Data {
+  ok: boolean;
+  folder: string;
+  seconds: number;
+  slideSeconds: number;
+  animMs: number;
+  work: { busy: boolean; done: number; total: number; error: string };
+  active: boolean;
+  hold: boolean;
+  curArt: number;
+  leftSec: number | null;
+  canvas: { w: number; h: number };
+  arts: ArtV[];
+}
+
+async function post(path: string, body?: unknown) {
+  try {
+    const r = await fetch(`${httpBase()}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+    return (await r.json()) as { ok: boolean; error?: string; folder?: string };
+  } catch {
+    return { ok: false, error: 'sem conexão com o servidor' };
+  }
+}
+
+const nice = (f: string) => f.replace(/\.(png|jpe?g|webp)$/i, '').replace(/^Moldura\s*-\s*/i, '');
+const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
+
+export function PatrocinioCard() {
+  const [d, setD] = useState<Data | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState(0);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Rect | null>(null); // ajuste em andamento (antes de salvar)
+  const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = (await (await fetch(`${httpBase()}/api/patrocinio`)).json()) as Data;
+      if (r.ok) setD(r);
+    } catch {
+      /* servidor fora */
+    }
+  }, []);
+  useEffect(() => {
+    load();
+    const i = setInterval(load, 1000);
+    return () => clearInterval(i);
+  }, [load]);
+
+  if (!d) return null;
+  const art = d.arts[Math.min(sel, d.arts.length - 1)];
+  const rect = edit ?? art?.game;
+  const k = (d.canvas.w / d.canvas.h) * (9 / 16);
+  const act = async (p: string, body?: unknown) => {
+    setBusy(true);
+    setMsg('');
+    const r = await post(p, body);
+    setBusy(false);
+    if (!r.ok && r.error) setMsg(r.error);
+    load();
+  };
+
+  // ajuste do jogo na arte selecionada: salva sozinho meio segundo depois de mexer
+  const change = (patch: Partial<Rect>) => {
+    if (!art || !rect) return;
+    const n = { ...rect, ...patch };
+    n.h = n.w * k;
+    setEdit(n);
+    if (saveT.current) clearTimeout(saveT.current);
+    saveT.current = setTimeout(async () => {
+      await post(`/api/patrocinio/art/${art.i}`, { fix: { x: n.x, y: n.y, w: n.w } });
+      await load();
+      setEdit(null);
+    }, 400);
+  };
+  const go = (n: number) => {
+    setEdit(null);
+    setSel((n + d.arts.length) % d.arts.length);
+  };
+
+  const onCount = d.arts.filter((a) => a.on).length;
+
+  return (
+    <section className="card patro">
+      <h2>🏷️ Tela de patrocínio</h2>
+
+      {d.active ? (
+        <button className="primary big patro-on" disabled={busy} onClick={() => act('/api/patrocinio/off')}>
+          ⤺ VOLTAR AO JOGO {d.leftSec != null ? `(volta sozinho em ${d.leftSec}s)` : ''}
+        </button>
+      ) : (
+        <button className="primary big" disabled={busy || !onCount || d.work.busy} onClick={() => act('/api/patrocinio/on')}>
+          🏷️ PATROCÍNIO NO AR
+        </button>
+      )}
+      <p className="hint">
+        {d.work.busy
+          ? `preparando as artes… ${d.work.done}/${d.work.total}`
+          : onCount
+            ? `O jogo encolhe pra dentro da arte, fica ${d.seconds}s e volta sozinho. ${onCount} arte(s) no rodízio — cada clique mostra a próxima.`
+            : 'Nenhuma arte ainda: abra "ajustar" e escolha a pasta das artes.'}
+      </p>
+      {d.work.error && <div className="prep-msg">{d.work.error}</div>}
+      {msg && <div className="prep-msg">{msg}</div>}
+
+      <button className="ghost" onClick={() => setOpen((o) => !o)}>{open ? '▲ fechar ajustes' : '⚙ ajustar artes, tempo e tamanho da tela'}</button>
+
+      {open && (
+        <div className="patro-cfg">
+          <span className="field">pasta das artes</span>
+          <div className="row">
+            <input type="text" value={folder ?? d.folder} onChange={(e) => setFolder(e.target.value)} placeholder="ex: D:\Patrocinadores\artes" style={{ flex: 1 }} />
+            <button className="ghost" disabled={d.work.busy} onClick={async () => { const r = await post('/api/patrocinio/pick'); if (r.ok && r.folder) { setFolder(r.folder); act('/api/patrocinio/folder', { folder: r.folder }); } }}>
+              📁 ESCOLHER…
+            </button>
+            {folder != null && folder !== d.folder && (
+              <button className="primary" disabled={d.work.busy} onClick={() => act('/api/patrocinio/folder', { folder })}>USAR ESSA</button>
+            )}
+          </div>
+          <p className="hint">
+            Artes com a janela do jogo em <b>verde</b> (ou já transparente). O sistema acha a janela de cada arte sozinho.
+            Trocou as artes? Escolha a pasta de novo.
+          </p>
+
+          <div className="row patro-opts">
+            <label>tempo no ar <input type="number" min={3} max={600} defaultValue={d.seconds} onBlur={(e) => act('/api/patrocinio/opts', { seconds: e.target.value })} /> s</label>
+            <label>troca de arte a cada <input type="number" min={3} max={600} defaultValue={d.slideSeconds} onBlur={(e) => act('/api/patrocinio/opts', { slideSeconds: e.target.value })} /> s</label>
+            <label>
+              animação{' '}
+              <select value={d.animMs} onChange={(e) => act('/api/patrocinio/opts', { animMs: Number(e.target.value) })}>
+                <option value={500}>rápida</option>
+                <option value={800}>normal</option>
+                <option value={1200}>lenta</option>
+              </select>
+            </label>
+          </div>
+
+          {art && rect && (
+            <>
+              <div className="row" style={{ alignItems: 'center' }}>
+                <button className="ghost" onClick={() => go(sel - 1)}>‹</button>
+                <b style={{ flex: 3, textAlign: 'center' }}>
+                  {sel + 1}/{d.arts.length} · {nice(art.file)}
+                  {!art.found && ' ⚠ janela não achada'}
+                </b>
+                <button className="ghost" onClick={() => go(sel + 1)}>›</button>
+              </div>
+              {/* prévia: o "jogo" por baixo, a arte (janela transparente) por cima — igual ao OBS */}
+              <div className="patro-prev">
+                <div className="patro-game" style={{ left: pct(rect.x), top: pct(rect.y), width: pct(rect.w), height: pct(rect.h) }}>JOGO</div>
+                <img src={`${httpBase()}/api/patrocinio/art/${art.i}`} alt="" />
+              </div>
+              <div className="patro-sliders">
+                <label>tamanho <input type="range" min={0.3} max={1.05} step={0.002} value={rect.w} onChange={(e) => { const w = Number(e.target.value); change({ w, x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - w * k) / 2 }); }} /></label>
+                <label>← → <input type="range" min={-0.1} max={0.9} step={0.001} value={rect.x} onChange={(e) => change({ x: Number(e.target.value) })} /></label>
+                <label>↑ ↓ <input type="range" min={-0.1} max={0.9} step={0.001} value={rect.y} onChange={(e) => change({ y: Number(e.target.value) })} /></label>
+              </div>
+              <div className="row">
+                <label className="check">
+                  <input type="checkbox" checked={art.on} onChange={(e) => act(`/api/patrocinio/art/${art.i}`, { on: e.target.checked })} /> entra no rodízio
+                </label>
+                <button className="ghost" disabled={art.auto} onClick={() => { setEdit(null); act(`/api/patrocinio/art/${art.i}`, { fix: null }); }}>↺ automático</button>
+                <button className="ghost" disabled={busy} onClick={() => act('/api/patrocinio/on', { hold: true, art: art.i })}>👁 VER ESTA NO OBS</button>
+              </div>
+              <p className="hint">Mexa nos controles com a arte no ar (👁) e o OBS acompanha na hora. Fica salvo pra essa arte.</p>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

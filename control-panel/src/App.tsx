@@ -14,6 +14,7 @@ import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
 import { PrepTab } from './PrepTab.js';
 import { LancesCard } from './LancesCard.js';
 import { CelAlert } from './EquipeCard.js';
+import { PatrocinioCard } from './PatrocinioCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -80,6 +81,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         <div className="grid">
           <MomentsCard ctl={ctl} />
           <LancesCard />
+          <PatrocinioCard />
           <NarradorCard ctl={ctl} />
           <ScoreCard state={state} api={api} />
           <ClockCard state={state} api={api} />

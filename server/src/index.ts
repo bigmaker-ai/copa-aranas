@@ -64,6 +64,7 @@ import https from 'node:https';
 import { registerAtem } from './atem.js';
 import { registerEquipe } from './equipe.js';
 import { registerCelcam } from './celcam.js';
+import { registerPatrocinio } from './patrocinio.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -578,9 +579,12 @@ app.post('/api/settings/cams/setup', async (_req, res) => {
   res.json({ ok: true, results: await ensureCamFilters() });
 });
 
-/** moldura de patrocínio (estilo Cazé): troca pra cena do patrocínio por ~10s, volta sozinho */
+/** tela de patrocínio (estilo Cazé): o jogo encolhe pra janela da arte e volta sozinho.
+ *  Com artes configuradas usa a cena animada "[CA] Patrocínio"; sem artes, o jeito antigo. */
+const patrocinio = registerPatrocinio(app, { liveScene: () => loadSettings().replay.liveScene });
 app.post('/api/sponsor/frame', async (req, res) => {
   const on = (req.body as { on?: boolean })?.on !== false;
+  if (patrocinio.ready()) return res.json(await patrocinio.set(on).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
   res.json(await sponsorFrame(on));
 });
 

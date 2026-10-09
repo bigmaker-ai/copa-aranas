@@ -61,3 +61,6 @@ server/atem-config.json
 server/equipe-config.json
 server/pastas-config.json
 server/celcams.json
+server/patrocinio.json
+server/patrocinio-artes/
+server/celcam-opts.json

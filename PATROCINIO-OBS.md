@@ -1,4 +1,25 @@
-# Moldura de patrocínio (estilo Cazé TV) — FUNCIONANDO ✅
+# Tela de patrocínio (estilo Cazé TV) — pelo app ✅
+
+**Painel → aba Jogo → 🏷️ Tela de patrocínio → PATROCÍNIO NO AR.** O jogo **encolhe** pra
+dentro da janela da arte do patrocinador (a arte desliza por cima), fica uns segundos e
+**cresce de volta** pra cena que estava no ar. O botão 🏷️ PATROCÍNIO do modo operador faz o mesmo.
+
+- **Pasta das artes:** "⚙ ajustar" → 📁 ESCOLHER… (ou cole o caminho). Artes com a janela do
+  jogo em verde (ou já transparente). O sistema acha a janela de **cada** arte sozinho e
+  encaixa o jogo nela — artes com janelas de tamanhos diferentes funcionam.
+- **Ajuste fino por arte:** na prévia, ‹ › escolhe a arte; *tamanho*, ← → e ↑ ↓ mexem no jogo;
+  👁 VER ESTA NO OBS deixa ela no ar enquanto ajusta (o OBS acompanha). ↺ automático desfaz.
+- **Tempo no ar**, **troca de arte a cada** e **velocidade da animação** no mesmo lugar.
+  Cada clique mostra a próxima arte do rodízio (todo patrocinador aparece). Desmarque
+  "entra no rodízio" pra tirar uma arte.
+- No OBS fica a cena **`[CA] Patrocínio`** (o app monta sozinho; não precisa de transição Move).
+
+**Voltar ao jeito antigo:** se não houver nenhuma arte configurada, o botão volta a usar a
+cena `JOGO + PATROCINIO` descrita abaixo.
+
+---
+
+# (antigo) Moldura de patrocínio montada por scripts
 
 O jogo aparece encaixado dentro da moldura do patrocinador (bordas com logo, slogan,
 ícones), trocando sozinho a cada 10s, com o jogo **deslizando** suave.
