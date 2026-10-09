@@ -159,3 +159,16 @@ placar do jogo.
 O Whisper escreve o "gol" curto torto ("Gou do", "Goal do", "Gouda", "Goldo", "Go do") e o nome do time
 também ("Raca Toco", "Hanca Toco"): o sistema agora entende essas formas e acha o time por semelhança.
 Testado o modelo maior (large-v3-turbo): mais lento (3,8 s × 2,4 s) e não acerta melhor o "gol" — fica o medium.
+
+
+## Bateria de testes das regras (não piorar ao mexer)
+
+`server/test/narracao-corpus.ts` (127 frases) + `narracao-novas.ts` (40) — cada frase com a fase do jogo e o
+que deveria acontecer (inclusive os erros do Whisper e as armadilhas: "com a bola rolando o time foi
+melhor" no intervalo, "lembrando o gol", "jogo valendo a liderança", "procura o gol"). Rodar:
+
+    cd server
+    node --experimental-transform-types --no-warnings --loader ../scripts/ts-hooks.mjs test/narracao-check.ts
+
+Mostra acertos, ALARMES FALSOS (o pior: mexe no jogo sem ter acontecido) e o que escapou.
+Sempre que um narrador falar algo que o sistema errar, acrescente a frase aqui antes de ajustar a regra.

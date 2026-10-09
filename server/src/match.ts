@@ -329,19 +329,19 @@ export function isChance(raw: string): boolean {
 }
 
 const RE = {
-  goal: /\bgo{2,}l+o*\b|\bgolo\b|\b(gol|gou|goal|gol+|gau|go)\s+(do|da|de|dos|das)\b|^(e |e o )?(gou|goal|gouda|goldo|godunha|gooo+\w*|gol)\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
-  goalNo: /\bquase\b|\bperde(u)?\b|\bperdi(do|da)\b|\bdesperdi\w*|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,
+  goal: /\bgo{2,}l+o*\b|\bgolo\b|\bgol gol\b|\babre o placar\b|\bestuf\w* (a )?rede\b|\bamplia o placar\b|\bempata o jogo\b|\b(gol|gou|goal|gol+|gau|go)\s+(do|da|de|dos|das)\b|^(e |e o )?(gou|goal|gouda|goldo|godunha|gooo+\w*|gol)\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
+  goalNo: /\bquase\b|\bpor pouco\b|\bnao (sai|saiu|entrou|entra|sai o)\b|\blembr\w*|\brelembr\w*|\brecord\w*|\bperde(u)?\b|\bperdi(do|da)\b|\bdesperdi\w*|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,
   yellow: /cartao amarelo|\bamarelo (pra|para)\b|\bamarelou\b|\bleva o amarelo\b|\brecebe o amarelo\b/,
   red: /cartao vermelho|vermelho direto|\bexpuls|\bleva o vermelho\b|\brecebe o vermelho\b|segundo amarelo/,
   // o Whisper às vezes ouve "saio/entre" no lugar de "sai/entra"
   sub: /\bsubstitui|\balteracao\b|\bmexe(u)? no time\b|\b(sai|saiu|saio)\b.*\b(entra|entrou|entre)\b|\b(entra|entrou|entre)\b.*\bno lugar d|\b(entra|entrou)\b.*\b(sai|saiu|saindo)\b/,
   // "come(ça/çou)…" tolerante ao Whisper ("comeão", "comear"), mas não "comentar"/"comemorar"
-  kickoff: /\b(come(?!nt|m)\w*|inici\w*|autoriz\w*|apita\w*)\b.{0,30}\b(jogo|partida)\b|\b[bv]ola rolando\b|\brola a bola\b|\b(ta|esta) valendo\b/,
+  kickoff: /\b(come(?!nt|m)\w*|inici\w*|autoriz\w*|apita\w*)\b.{0,30}\b(jogo|partida|etapa|segundo tempo)\b|\b[bv]ola rolando\b|\brola a bola\b|\b(ta|esta) valendo\b/,
   // começo de tempo dito de vários jeitos (o QUAL depende da fase: pré-jogo → início, intervalo → 2º tempo)
-  start: /\bdamos (o )?inicio\b|\binicio (de|do|da|ao|a) (jogo|partida|segundo|etapa)\b|\bsaida de bola\b|\bda (a )?saida\b|\bbola em jogo\b|\bcomecou\b|\b(ta|esta) rolando\b|\bvai rolando\b|\bapit\w* (o )?(arbitro|juiz)\b|\b(arbitro|juiz) apit\w*\b|\bautoriz\w*\b|\brecomec\w*\b|\bvolta (o|a) (jogo|bola|partida)\b/,
+  start: /\bdamos (o )?inicio\b|\brolou a bola\b|\b(e )?dada a saida\b|\binicio (de|do|da|ao|a) (jogo|partida|segundo|etapa)\b|\bsaida de bola\b|\bda (a )?saida\b|\bbola em jogo\b|\bcomecou\b|\b(ta|esta) rolando\b|\bvai rolando\b|\bapit\w* (o )?(arbitro|juiz)\b|\b(arbitro|juiz) apit\w*\b|\bautoriz\w*\b|\brecomec\w*\b|\bvolta (o|a) (jogo|bola|partida)\b/,
   // o início ainda NÃO aconteceu ("vai começar", "daqui a pouco começa")
-  notYet: /\b(vai|vamos|daqui|logo mais|ja ja|instantes|prestes|minutos para|antes d|aguard|espera|ainda nao|quando)\b/,
-  second: /\b(comeca|comecou|recomeca|recomecou|inicia|iniciou)\w*\b.{0,25}\bsegundo tempo\b|\bbola rolando (para|pro) (o )?segundo tempo\b|\bsegundo tempo (ja )?(comeca|comecou|rolando)/,
+  notYet: /\b(vai(?! rolando)|vamos|daqui|logo mais|ja ja|instantes|prestes|minutos para|antes d|aguard|espera|ainda nao|quando)\b/,
+  second: /\b(comeca|comecou|recomeca|recomecou|inicia|iniciou)\w*\b.{0,25}\b(segundo tempo|etapa (final|complementar)|segunda etapa)\b|\bsegundo tempo (valendo|rolando)\b|\bbola rolando (para|pro) (o )?segundo tempo\b|\bsegundo tempo (ja )?(comeca|comecou|rolando)/,
   // "fin" = o Whisper às vezes escreve "Fin de jogo"
   half: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrado)\b.{0,20}\b(primeiro tempo|primeira etapa)\b|\b(vamos|fomos) (para|pro) (o )?intervalo\b|\bintervalo de jogo\b/,
   full: /\b(fim|fin|final|termina|terminou|acaba|acabou|encerra|encerrada|apita o final)\b.{0,20}\b(jogo|partida|papo)\b|\bapito final\b|\bfim de papo\b/,
@@ -375,11 +375,14 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
   const sideOf = (): Side | null => teams[0]?.side ?? players[0]?.p.side ?? null;
 
   // ── fases do jogo ──
-  const starts = (RE.kickoff.test(text) || RE.start.test(text)) && !RE.notYet.test(text);
+  // "com a bola rolando…", "de bola rolando…", "tem bola rolando…" = comentário, não é o início
+  const startText = text.replace(/\b(com|de|sem|tem|ter|teve|houve|enquanto) (a )?bola (rolando|rolava|rolou)\b/g, ' ');
+  const short = words.length <= 3 && /\b(valendo|rolando|rolou|rola)\b/.test(startText);
+  const starts = (RE.kickoff.test(startText) || RE.start.test(startText) || short) && !RE.notYet.test(text);
   if ((period === 'HT' || /segundo tempo/.test(text)) && RE.second.test(text) && !RE.notYet.test(text) && period !== '2H') out.push({ kind: 'second_half' });
   // no INTERVALO, "rola a bola / damos início / apita o árbitro" = começou o 2º tempo
   else if (period === 'HT' && starts) out.push({ kind: 'second_half' });
-  else if (starts && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
+  else if (starts && period === 'PRE' && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
   if (RE.half.test(text) && period === '1H') out.push({ kind: 'halftime' });
   if (RE.full.test(text) && (period === '2H' || period === 'ET2' || period === 'PEN')) out.push({ kind: 'fulltime' });
   // "apitou o fim", "encerrou", "terminou o tempo"… — só depois de 15 min de bola rolando (segurança)
@@ -397,7 +400,8 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
   }
 
   // ── gol ──
-  if (RE.goal.test(text) && !RE.goalNo.test(text) && period !== 'HT' && period !== 'FT' && period !== 'PEN') {
+  const golNoFim = /[,.!?]\s*go+l+[!.]*\s*$/i.test(String(raw ?? '').trim());
+  if ((RE.goal.test(text) || golNoFim) && !RE.goalNo.test(text) && period !== 'HT' && period !== 'FT' && period !== 'PEN') {
     const side = sideOf();
     if (side) {
       const p = players.find((h) => h.p.side === side);
