@@ -237,21 +237,24 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     await ensureScene();
     const prog = await currentProgramScene();
     if (!prog) return { ok: false, error: 'OBS desconectado' };
-    if (prog === PATRO_SCENE) return { ok: true };
-    from = prog;
-    // a cena que está no ar entra aninhada (o jogo + placar exatamente como estão)
+    // já está na cena (alguém escolheu ela direto no OBS, ou ficou de antes): anima a entrada ali mesmo
+    const already = prog === PATRO_SCENE;
+    if (!already) from = prog;
+    else if (lastProgram && lastProgram !== PATRO_SCENE) from = lastProgram;
     const items = ((await obs.call('GetSceneItemList', { sceneName: PATRO_SCENE })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sourceType: string }>;
-    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== prog) await obs.call('RemoveSceneItem', { sceneName: PATRO_SCENE, sceneItemId: it.sceneItemId });
-    ids.game = items.find((it) => it.sourceName === prog)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: PATRO_SCENE, sourceName: prog })) as any).sceneItemId as number);
+    // a cena que estava no ar entra aninhada (o jogo + placar exatamente como estão)
+    const nest = from || items.find((it) => it.sourceType === 'OBS_SOURCE_TYPE_SCENE')?.sourceName || deps.liveScene();
+    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== nest) await obs.call('RemoveSceneItem', { sceneName: PATRO_SCENE, sceneItemId: it.sceneItemId });
+    ids.game = items.find((it) => it.sourceName === nest)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: PATRO_SCENE, sourceName: nest })) as any).sceneItemId as number);
     for (const [id, idx] of [[ids.bg, 0], [ids.game, 1], [ids.a, 2], [ids.b, 3]] as const) await obs.call('SetSceneItemIndex', { sceneName: PATRO_SCENE, sceneItemId: id, sceneItemIndex: idx });
     await setFile(ART_A, cfg.arts[i].out);
     front = 'A';
     curArt = i;
     await obs.callBatch([fade(0), setTf(ids.game, FULL), ...artsAt(1)] as any);
     await sleep(150); // a imagem carrega
-    await cutTo(PATRO_SCENE);
+    if (!already) await cutTo(PATRO_SCENE);
     active = true;
-    hold = !!o.hold;
+    hold = !!o.hold || already;
     const target = gameRect(cfg.arts[i]);
     await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(FULL, target, t)), ...artsAt(1 - t)]);
     curRect = target;
@@ -340,6 +343,33 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(a, FULL, t)), ...artsAt(t)]);
     return goBack(true);
   }
+
+  /* ── a cena foi escolhida DIRETO NO OBS (clique na cena / atalho): roda a animação de entrada
+     do mesmo jeito; se saiu dela pelo OBS, o sistema esquece que estava no ar ── */
+  let lastProgram = '';
+  let watching = false;
+  setInterval(async () => {
+    if (watching) return;
+    try {
+      const obs = await obsRaw();
+      watching = true;
+      obs.on('CurrentProgramSceneChanged', (ev: any) => {
+        const name = String(ev?.sceneName ?? '');
+        if (name === PATRO_SCENE && !active && cfg.mode === 'auto' && enabled().length) {
+          run(() => (active ? Promise.resolve({ ok: true }) : enter({ hold: true }))).catch(() => {});
+        } else if (name !== PATRO_SCENE && active && cfg.mode === 'auto') {
+          active = false;
+          clearTimers();
+          endsAt = 0;
+        }
+        if (name !== PATRO_SCENE) lastProgram = name;
+      });
+      obs.on('ConnectionClosed', () => { watching = false; });
+      lastProgram = await currentProgramScene();
+    } catch {
+      watching = false;
+    }
+  }, 3000);
 
   /* ── o que já existe no OBS (o painel mostra; não cria nada repetido) ── */
   let scan = { connected: false, program: '', caScene: false, caParts: false, others: [] as string[], at: 0 };
