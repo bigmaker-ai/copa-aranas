@@ -58,8 +58,11 @@ import { registerPreflight, serveApps } from './preflight.js';
 import { registerIfut } from './ifut.js';
 import { registerLances } from './lances.js';
 import { OUT_DIR as HIGHLIGHTS_DIR } from './highlights.js';
-import { vinhetaFile } from './preflight.js';
+import { folderForMatch, vinhetaFile } from './preflight.js';
 import { isChance } from './match.js';
+import https from 'node:https';
+import { registerAtem } from './atem.js';
+import { registerEquipe } from './equipe.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -884,6 +887,18 @@ function fireCue(cue: Cue): void {
   hub.broadcast({ type: 'cue', cue, id: `c${++cueSeq}`, ts: Date.now() });
 }
 
+/* MESA DE CORTE (ATEM) + CELULARES DA EQUIPE (página /movel: corte, luz de no ar, intercom) */
+const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 4443);
+const atem = registerAtem(app, (status) => hub.broadcast({ type: 'atem', status }));
+const equipe = registerEquipe(app, {
+  hub,
+  port: PORT,
+  httpsPort: HTTPS_PORT,
+  atemProgram: (n) => atem.program(n),
+  liveScene: () => loadSettings().replay.liveScene,
+});
+app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/movel.html')));
+
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
 const lances = registerLances(app, {
   get: () => store.get(),
@@ -941,7 +956,12 @@ const resetGame = () => {
   store.score('away', { value: 0 });
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
-registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame, onNewMatch: () => lances.reset() });
+registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,
+  onNewMatch: (m) => {
+    lances.reset();
+    return folderForMatch(m); // "uma pasta por jogo"
+  },
+});
 
 /* preparar o jogo (lista verde/vermelha + consertos) */
 registerPreflight(app, {
@@ -951,7 +971,7 @@ registerPreflight(app, {
   resetGame,
 });
 
-wss.on('connection', (socket) => {
+function onWsConnection(socket: import('ws').WebSocket) {
   const client = hub.add(socket);
 
   socket.on('message', async (raw) => {
@@ -1004,6 +1024,13 @@ wss.on('connection', (socket) => {
         if (lastStudio) hub.send(client, { type: 'studio', s: lastStudio });
         break;
       }
+      case 'ic:join':
+      case 'ic:leave':
+      case 'ic:signal':
+      case 'ic:talk': {
+        equipe.onIc(client, m);
+        break;
+      }
       case 'studio': {
         lastStudio = m.s;
         // repassa pra saída do OBS (e outros Studios abertos), menos pra quem mandou
@@ -1024,11 +1051,13 @@ wss.on('connection', (socket) => {
   });
 
   socket.on('close', () => {
+    equipe.onClose(client);
     hub.remove(client);
     broadcastClients();
   });
   socket.on('error', () => {});
-});
+}
+wss.on('connection', onWsConnection);
 
 // semeia a lista de patrocinadores a partir da pasta do overlay
 if (store.get().sponsorRotation.slots.length === 0) {
@@ -1045,3 +1074,30 @@ server.listen(PORT, () => {
   console.log(`[server] HTTP + WS em http://localhost:${PORT}  (ws: ws://localhost:${PORT}/ws)`);
   console.log(`[server] estado inicial rev=${store.get().rev}`);
 });
+
+/* HTTPS na rede local (porta 4443): o celular só libera o MICROFONE (intercom) em conexão
+   segura. Certificado próprio, gerado uma vez (o celular pede "continuar" na 1ª vez). */
+(async () => {
+  try {
+    const dir = path.resolve(process.cwd(), 'certs');
+    const file = path.join(dir, 'cert.json');
+    let pem: { private: string; cert: string };
+    if (fs.existsSync(file)) pem = JSON.parse(fs.readFileSync(file, 'utf8'));
+    else {
+      const sel: any = await import('selfsigned');
+      const gen = sel.generate ?? sel.default.generate;
+      let r = gen([{ name: 'commonName', value: 'copa-aranas.local' }], { days: 3650, keySize: 2048 });
+      if (r?.then) r = await r;
+      pem = { private: r.private, cert: r.cert };
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(pem));
+    }
+    const httpsServer = https.createServer({ key: pem.private, cert: pem.cert }, app);
+    new WebSocketServer({ server: httpsServer, path: '/ws' }).on('connection', onWsConnection);
+    httpsServer
+      .listen(HTTPS_PORT, () => console.log(`[server] HTTPS (celulares da equipe) em https://localhost:${HTTPS_PORT}/movel`))
+      .on('error', (e) => console.log('[server] HTTPS não subiu:', String(e)));
+  } catch (e) {
+    console.log('[server] HTTPS desligado:', String(e));
+  }
+})();

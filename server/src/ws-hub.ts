@@ -7,6 +7,8 @@ interface Client {
   label?: string;
   /** assinou o espelho do Replay Studio (página /replay-out ou outro Studio) */
   studio?: boolean;
+  /** intercom: id/nome/posto de quem entrou (celulares da equipe) */
+  ic?: { id: string; name: string; posto?: string; talking: boolean };
 }
 
 export class WsHub {
@@ -20,6 +22,10 @@ export class WsHub {
 
   remove(client: Client): void {
     this.clients.delete(client);
+  }
+
+  list(): Client[] {
+    return [...this.clients];
   }
 
   counts(): { overlay: number; control: number } {

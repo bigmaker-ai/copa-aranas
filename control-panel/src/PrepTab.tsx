@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { httpBase } from './serverAddr.js';
 import { MatchPicker } from './MatchPicker.js';
+import { EquipeCard } from './EquipeCard.js';
 
 /**
  * PREPARAR O JOGO — lista verde/vermelha com o conserto de cada item.
@@ -15,7 +16,9 @@ interface Check {
   detail: string;
   fix?: string;
   fixLabel?: string;
-  input?: 'obsPassword' | 'liveScene';
+  input?: 'obsPassword' | 'liveScene' | 'folder';
+  value?: string;
+  flag?: boolean;
   goto?: string;
   optional?: boolean;
 }
@@ -50,6 +53,8 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
   const [msg, setMsg] = useState<{ id: string; text: string; ok: boolean } | null>(null);
   const [pwd, setPwd] = useState('');
   const [scene, setScene] = useState('');
+  const [folder, setFolder] = useState<string | null>(null);
+  const [perGame, setPerGame] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +122,18 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
                     </button>
                   </div>
                 )}
+                {c.input === 'folder' && (
+                  <>
+                    <div className="row">
+                      <input type="text" placeholder="ex: D:\Replays Copa Aranãs" value={folder ?? c.value ?? ''} onChange={(e) => setFolder(e.target.value)} style={{ flex: 1 }} />
+                      <button className="ghost" disabled={busy === c.id} onClick={() => fix(c, { base: folder ?? c.value ?? '', perGame: perGame ?? c.flag ?? true }, 'folder')}>SALVAR PASTA</button>
+                    </div>
+                    <label className="check">
+                      <input type="checkbox" checked={perGame ?? c.flag ?? true} onChange={(e) => setPerGame(e.target.checked)} />
+                      uma subpasta por jogo (ex: …6-10-17 TDG x ARANÃS), criada ao escolher o jogo do dia
+                    </label>
+                  </>
+                )}
                 {c.fix && (
                   <div className="row">
                     <button className={c.state === 'ok' ? 'ghost' : 'primary big'} disabled={busy === c.id} onClick={() => fix(c)}>
@@ -133,6 +150,7 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
           ))}
         </section>
       ))}
+      <EquipeCard />
       <p className="hint" style={{ textAlign: 'center' }}>A lista se atualiza sozinha a cada 4 segundos.</p>
     </div>
   );

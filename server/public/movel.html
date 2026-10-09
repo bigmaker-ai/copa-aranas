@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0c1512" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Copa Aranãs — Equipe</title>
+<!--
+  CELULAR DA EQUIPE: "PÔR MINHA CÂMERA NO AR" (ATEM ou câmera sem fio no OBS), VOLTAR,
+  luz de no ar, MARCAR LANCE e INTERCOM (fone + microfone, segure pra falar).
+  Abra pelo link https (o celular só libera o microfone em conexão segura).
+-->
+<style>
+  :root { --bg:#0c1512; --card:#14211b; --line:#23352b; --muted:#8fae9b; --text:#e8f5ec; --green:#33e02a; --red:#ff3b30; --amber:#ffb020; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 16px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  body { padding: 12px 12px 30px; transition: box-shadow .2s; }
+  body.onair { box-shadow: inset 0 0 0 10px var(--red); }
+  body.preview { box-shadow: inset 0 0 0 6px var(--green); }
+  h1 { font-size: 15px; letter-spacing: 2px; margin: 0; }
+  .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .top .who { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); display: inline-block; }
+  .dot.on { background: var(--green); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .lbl { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; font-weight: 800; margin-bottom: 8px; }
+  button { font: inherit; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; font-weight: 800; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  button:active { transform: scale(.98); }
+  button[disabled] { opacity: .45; }
+  .air { background: var(--red); border-color: var(--red); color: #fff; font-size: 22px; padding: 26px 14px; letter-spacing: 1px; }
+  .back { margin-top: 10px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .tally { text-align: center; font-weight: 900; letter-spacing: 3px; font-size: 20px; padding: 10px; border-radius: 10px; margin-bottom: 10px; background: #1b2a22; color: var(--muted); }
+  .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
+  .tally.preview { background: #123a1a; color: var(--green); }
+  @keyframes pulse { 50% { opacity: .7; } }
+  .ptt { background: #1d3a2a; border: 2px solid var(--green); font-size: 22px; padding: 34px 14px; touch-action: none; }
+  .ptt.talking { background: var(--green); color: #052; }
+  .peers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .peer { font-size: 13px; padding: 5px 10px; border-radius: 20px; background: #1b2a22; border: 1px solid var(--line); }
+  .peer.talking { background: var(--green); color: #052; font-weight: 800; }
+  .peer.me { border-color: var(--green); }
+  select, input[type=text] { width: 100%; font: inherit; color: var(--text); background: #0f1a15; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .warn { background: #3a2c08; border: 1px solid var(--amber); color: #ffe2a0; border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 12px; line-height: 1.45; }
+  .warn a { color: #fff; font-weight: 800; }
+  .msg { font-size: 14px; margin-top: 8px; color: #ff9b8f; min-height: 1em; }
+  .msg.ok { color: var(--green); }
+  label.check { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 10px; }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+  .hidden { display: none !important; }
+  a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span id="dot" class="dot"></span>
+    <h1>COPA ARANÃS · EQUIPE</h1>
+    <div class="who" id="who"></div>
+  </div>
+
+  <div id="httpWarn" class="warn hidden">
+    Para o <b>intercom</b> o celular precisa da conexão segura. <a id="httpsLink" href="#">Toque aqui para abrir pelo link seguro</a>.
+    Na primeira vez aparece "conexão não é particular" → <b>Avançado → Continuar</b> (é o PC da transmissão, na sua rede).
+  </div>
+
+  <!-- 1ª vez: quem sou eu -->
+  <div id="setup" class="card hidden">
+    <div class="lbl">Quem é você?</div>
+    <input type="text" id="name" placeholder="seu nome (ex: Pedro)" maxlength="30">
+    <select id="posto"></select>
+    <button id="btnSave" class="air" style="font-size:18px;padding:18px">ENTRAR</button>
+    <p class="hint">O posto é a sua câmera. "Só intercom" se você não opera câmera.</p>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="card" id="camCard">
+      <div id="tally" class="tally">FORA DO AR</div>
+      <button id="btnAir" class="air">🔴 PÔR MINHA CÂMERA NO AR</button>
+      <button id="btnBack" class="back">⤺ VOLTAR PRA CÂMERA PRINCIPAL</button>
+      <div class="msg" id="camMsg"></div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">🎧 Intercom</div>
+      <button id="btnJoin">ENTRAR NO INTERCOM</button>
+      <div id="icOn" class="hidden">
+        <button id="ptt" class="ptt">🎙 SEGURE PARA FALAR</button>
+        <label class="check"><input type="checkbox" id="openMic"> microfone aberto (sem segurar)</label>
+        <label class="hint" style="display:block;margin-top:10px">volume dos outros</label>
+        <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
+        <div class="peers" id="peers"></div>
+        <button id="btnLeave" class="back" style="font-size:14px;padding:10px">sair do intercom</button>
+      </div>
+      <div class="msg" id="icMsg"></div>
+    </div>
+
+    <div class="card">
+      <button id="btnLance">⚑ MARCAR LANCE (pro replay)</button>
+      <div class="msg" id="lanceMsg"></div>
+    </div>
+
+    <div class="card hidden" id="larixCard">
+      <div class="lbl">📱 Esta câmera é o próprio celular (sem fio)</div>
+      <p class="hint">Use o app <b>Larix Broadcaster</b> (grátis). Ele usa a câmera e a estabilização do celular e manda a imagem
+        pro OBS pelo Wi-Fi. Toque abaixo com o Larix instalado e ele já fica configurado.</p>
+      <a class="btnlink" id="larixLink" href="#">⚙ CONFIGURAR O LARIX</a>
+      <div class="row" style="margin-top:8px">
+        <a class="btnlink" href="https://play.google.com/store/apps/details?id=com.wmspanel.larix_broadcaster" target="_blank">Android</a>
+        <a class="btnlink" href="https://apps.apple.com/app/larix-broadcaster/id1042474385" target="_blank">iPhone</a>
+      </div>
+      <p class="hint" id="srtTxt"></p>
+    </div>
+
+    <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'aranas.equipe.me';
+  let me = null;           // { name, posto }
+  let cfg = null;          // /api/equipe
+  let atem = null;         // status do ATEM
+  let obsProgram = '';
+  let ws = null, myId = null;
+  let micStream = null, talking = false;
+  const pcs = new Map();   // peerId -> { pc, audio }
+  let peersList = [];
+
+  const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+  const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
+
+  try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { me = null; }
+
+  async function loadCfg() {
+    cfg = await api('/api/equipe');
+    if (!cfg.ok) return;
+    if (location.protocol === 'http:' && location.hostname !== 'localhost') {
+      $('httpWarn').classList.remove('hidden');
+      $('httpsLink').href = cfg.url;
+    }
+    const sel = $('posto');
+    sel.innerHTML = cfg.postos.map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('') + '<option value="">Só intercom (sem câmera)</option>';
+    if (me) sel.value = me.posto ?? '';
+    render();
+  }
+  const posto = () => cfg?.postos.find((p) => p.id === me?.posto);
+
+  function render() {
+    const show = !!me;
+    $('setup').classList.toggle('hidden', show);
+    $('main').classList.toggle('hidden', !show);
+    if (!show) { $('name').value = me?.name ?? ''; return; }
+    const p = posto();
+    $('who').innerHTML = `<b>${me.name}</b><br>${p ? p.name : 'só intercom'}`;
+    $('camCard').classList.toggle('hidden', !p || p.kind === 'nenhum');
+    const lx = p && p.kind === 'sem-fio' && cfg.larix?.[p.id];
+    $('larixCard').classList.toggle('hidden', !lx);
+    if (lx) { $('larixLink').href = lx.link; $('srtTxt').textContent = `Ou configure na mão no Larix: ${lx.srt} (modo caller, latência 300 ms)`; }
+    paintTally();
+  }
+
+  /* ── luz de no ar ── */
+  function paintTally() {
+    const p = posto();
+    let st = 'off';
+    if (p?.kind === 'atem' && atem?.connected) st = atem.program === p.atemInput ? 'onair' : atem.preview === p.atemInput ? 'preview' : 'off';
+    if (p?.kind === 'sem-fio' && p.obsScene) st = obsProgram === p.obsScene ? 'onair' : 'off';
+    const t = $('tally');
+    t.className = 'tally' + (st === 'off' ? '' : ' ' + st);
+    t.textContent = st === 'onair' ? '● NO AR' : st === 'preview' ? 'PRÓXIMA (PREVIEW)' : (p?.kind === 'atem' && !atem?.connected ? 'ATEM DESCONECTADO' : 'FORA DO AR');
+    document.body.className = st === 'off' ? '' : st;
+  }
+  setInterval(async () => {
+    const p = posto();
+    if (p?.kind === 'sem-fio') { const r = await api('/api/equipe/tally'); obsProgram = r.obsProgram || ''; paintTally(); }
+  }, 1500);
+
+  $('btnSave').onclick = () => {
+    const name = $('name').value.trim();
+    if (!name) return $('name').focus();
+    me = { name, posto: $('posto').value || '' };
+    localStorage.setItem(KEY, JSON.stringify(me));
+    render();
+    if (myId) send({ type: 'ic:join', name: me.name, posto: me.posto });
+  };
+  $('btnWho').onclick = () => { me = null; render(); $('setup').classList.remove('hidden'); $('main').classList.add('hidden'); };
+  $('btnAir').onclick = async () => { const r = await api('/api/equipe/air', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok); };
+  $('btnBack').onclick = async () => { const r = await api('/api/equipe/back', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ voltou' : r.error, r.ok); };
+  $('btnLance').onclick = async () => {
+    const r = await api('/api/lances/mark', { label: `⚑ ${me.name}` });
+    say($('lanceMsg'), r.ok ? '✔ lance marcado — o replay é salvo sozinho' : r.error, r.ok);
+    if (navigator.vibrate) navigator.vibrate(60);
+  };
+
+  /* ── conexão (o mesmo WebSocket do sistema) ── */
+  function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { $('dot').classList.add('on'); if (micStream && me) send({ type: 'ic:join', name: me.name, posto: me.posto }); };
+    ws.onclose = () => { $('dot').classList.remove('on'); myId = null; closeAll(); setTimeout(connect, 1500); };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === 'atem') { atem = m.status; paintTally(); }
+      else if (m.type === 'ic:hello') myId = m.id;
+      else if (m.type === 'ic:peers') onPeers(m.peers);
+      else if (m.type === 'ic:signal') onSignal(m.from, m.data);
+    };
+  }
+
+  /* ── intercom: WebRTC de áudio em malha (cada um com cada um), só na rede local ── */
+  $('btnJoin').onclick = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) return say($('icMsg'), 'este navegador não libera o microfone aqui — abra pelo link seguro (https)');
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      return say($('icMsg'), 'microfone não liberado: ' + (e.message || e));
+    }
+    setTalk(false);
+    $('btnJoin').classList.add('hidden');
+    $('icOn').classList.remove('hidden');
+    send({ type: 'ic:join', name: me.name, posto: me.posto });
+    try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
+  };
+  $('btnLeave').onclick = () => {
+    send({ type: 'ic:leave' });
+    closeAll();
+    micStream?.getTracks().forEach((t) => t.stop());
+    micStream = null;
+    $('btnJoin').classList.remove('hidden');
+    $('icOn').classList.add('hidden');
+  };
+  function setTalk(on) {
+    talking = on;
+    micStream?.getAudioTracks().forEach((t) => (t.enabled = on));
+    $('ptt').classList.toggle('talking', on);
+    $('ptt').textContent = on ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR';
+    send({ type: 'ic:talk', on });
+  }
+  const ptt = $('ptt');
+  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('openMic').checked) setTalk(true); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (!$('openMic').checked && talking) setTalk(false); }));
+  $('openMic').onchange = (e) => setTalk(e.target.checked);
+  $('vol').oninput = (e) => pcs.forEach((x) => (x.audio.volume = +e.target.value));
+
+  function onPeers(list) {
+    peersList = list;
+    $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}${p.id === myId ? ' me' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join('');
+    if (!micStream || !myId) return;
+    const ids = new Set(list.map((p) => p.id));
+    for (const [id, x] of pcs) if (!ids.has(id)) { x.pc.close(); x.audio.remove(); pcs.delete(id); }
+    // quem chegou depois (id maior) liga pros que já estavam
+    for (const p of list) if (p.id !== myId && !pcs.has(p.id) && num(myId) > num(p.id)) call(p.id);
+  }
+  const num = (id) => parseInt(String(id).slice(1), 36);
+
+  function makePc(id) {
+    const pc = new RTCPeerConnection({ iceServers: [] }); // mesma rede: não precisa de servidor externo
+    micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
+    const audio = new Audio();
+    audio.autoplay = true;
+    audio.playsInline = true;
+    audio.volume = +$('vol').value;
+    document.body.appendChild(audio);
+    pc.ontrack = (e) => { audio.srcObject = e.streams[0]; audio.play().catch(() => say($('icMsg'), 'toque na tela para ativar o som')); };
+    pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'ic:signal', to: id, data: { cand: e.candidate } }); };
+    const x = { pc, audio };
+    pcs.set(id, x);
+    return x;
+  }
+  async function call(id) {
+    const { pc } = makePc(id);
+    await pc.setLocalDescription(await pc.createOffer());
+    send({ type: 'ic:signal', to: id, data: { sdp: pc.localDescription } });
+  }
+  async function onSignal(from, data) {
+    if (!micStream) return;
+    let x = pcs.get(from);
+    if (data.sdp) {
+      if (data.sdp.type === 'offer') {
+        if (!x) x = makePc(from);
+        await x.pc.setRemoteDescription(data.sdp);
+        await x.pc.setLocalDescription(await x.pc.createAnswer());
+        send({ type: 'ic:signal', to: from, data: { sdp: x.pc.localDescription } });
+      } else if (x) await x.pc.setRemoteDescription(data.sdp);
+    } else if (data.cand && x) {
+      try { await x.pc.addIceCandidate(data.cand); } catch { /* candidato velho */ }
+    }
+  }
+  function closeAll() { for (const [, x] of pcs) { x.pc.close(); x.audio.remove(); } pcs.clear(); }
+  document.addEventListener('click', () => pcs.forEach((x) => x.audio.paused && x.audio.play().catch(() => {})));
+
+  // estado inicial do ATEM
+  api('/api/atem').then((r) => { if (r.ok) { atem = r; paintTally(); } });
+  connect();
+  loadCfg();
+  window.__ic = { pcs, peers: () => peersList, id: () => myId }; // diagnóstico
+})();
+</script>
+</body>
+</html>

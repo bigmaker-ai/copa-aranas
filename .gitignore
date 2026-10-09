@@ -56,3 +56,7 @@ monitor/painel-config.json
 server/ifut-cache.json
 server/lances.json
 server/highlights/
+server/certs/
+server/atem-config.json
+server/equipe-config.json
+server/pastas-config.json

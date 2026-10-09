@@ -243,7 +243,12 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate(
 
 export function registerIfut(
   app: Express,
-  deps: { get: () => OverlayState; patch: (p: any) => void; resetGame: () => void; onNewMatch?: () => void },
+  deps: {
+    get: () => OverlayState;
+    patch: (p: any) => void;
+    resetGame: () => void;
+    onNewMatch?: (m: { date: string; homeName: string; awayName: string }) => Promise<string | null | void> | void;
+  },
 ): void {
   // seed: o visual dos times que já estão no placar vira o "lembrado"
   if (!fs.existsSync(PRESETS)) rememberTeams(deps.get());
@@ -292,8 +297,9 @@ export function registerIfut(
         match: { ifutId: g.id, date: g.date ?? '', round: g.round, field: g.field, homeName: g.home.name, awayName: g.away.name },
       });
       deps.resetGame();
-      deps.onNewMatch?.();
+      const folder = await deps.onNewMatch?.({ date: g.date ?? '', homeName: g.home.name, awayName: g.away.name });
       res.json({
+        folder: folder || undefined,
         ok: true,
         home: { name: home.name, slug: g.home.slug },
         away: { name: away.name, slug: g.away.slug },

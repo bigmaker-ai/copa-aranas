@@ -24,6 +24,7 @@ roda como Browser Source com canal alpha real do Chromium.
 - **Moldura de patrocínio (estilo Cazé TV):** [PATROCINIO-OBS.md](PATROCINIO-OBS.md)
 - **Replay Studio (pausa, zoom, linha de impedimento 2D/3D):** [REPLAY-STUDIO.md](REPLAY-STUDIO.md)
 - **Ouvinte do narrador + momentos do jogo (substituição, cartão, intervalo, fim…):** [NARRADOR.md](NARRADOR.md)
+- **Celulares da equipe (corte no ATEM, câmera sem fio, intercom):** [EQUIPE.md](EQUIPE.md)
 - **Arquitetura, schema e protocolo:** [DESIGN.md](DESIGN.md)
 
 ---

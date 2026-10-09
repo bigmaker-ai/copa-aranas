@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import type { OverlayState } from '@aranas/shared';
-import { obsPreflight, obsSetupAll, reconnectObs, startReplayBuffer } from './obs.js';
+import { getRecordDir, obsPreflight, obsSetupAll, reconnectObs, setRecordDir, startReplayBuffer } from './obs.js';
 import { ensurePy, missingPy } from './pydeps.js';
 import { loadSettings, updateSettings } from './settings.js';
 
@@ -28,10 +28,36 @@ export interface Check {
   fix?: string;
   fixLabel?: string;
   /** o painel mostra um campo pra preencher (senha do OBS, cena ao vivo) */
-  input?: 'obsPassword' | 'liveScene';
+  input?: 'obsPassword' | 'liveScene' | 'folder';
+  /** valor atual do campo (ex: pasta base) e da opção (ex: uma pasta por jogo) */
+  value?: string;
+  flag?: boolean;
   /** aba do painel que resolve (ex: escalação) */
   goto?: string;
   optional?: boolean;
+}
+
+/* ── pasta dos replays: base + (opcional) uma subpasta por jogo ── */
+const FOLDERS = path.resolve(process.cwd(), 'pastas-config.json');
+interface Folders { base: string; perGame: boolean }
+export function loadFolders(): Folders {
+  try {
+    return { base: '', perGame: true, ...JSON.parse(fs.readFileSync(FOLDERS, 'utf8')) };
+  } catch {
+    return { base: '', perGame: true };
+  }
+}
+function saveFolders(f: Folders) {
+  fs.writeFileSync(FOLDERS, JSON.stringify(f, null, 1));
+}
+/** jogo novo (iFut): com "uma pasta por jogo", o OBS passa a salvar em base\AAAA-MM-DD Casa x Visitante */
+export async function folderForMatch(m: { date: string; homeName: string; awayName: string }): Promise<string | null> {
+  const f = loadFolders();
+  if (!f.base || !f.perGame) return null;
+  const day = (m.date || new Date().toISOString()).slice(0, 10);
+  const name = `${day} ${m.homeName} x ${m.awayName}`.replace(/[<>:"/\\|?*]+/g, '-').trim();
+  const r = await setRecordDir(path.join(f.base, name));
+  return r.ok ? r.dir ?? null : null;
 }
 
 export function vinhetaFile(): string | undefined {
@@ -89,6 +115,15 @@ export function registerPreflight(
       add(o.replayBuffer.active
         ? { id: 'rb', group: 'obs', title: 'Replay Buffer ligado', state: 'ok', detail: 'o botão GRAVAR REPLAY funciona' }
         : { id: 'rb', group: 'obs', title: 'Ligar o Replay Buffer', state: 'fail', fix: 'replay-buffer', fixLabel: 'LIGAR', detail: 'sem ele não dá pra gravar replay' });
+      const rec = await getRecordDir();
+      const fl = loadFolders();
+      add({
+        id: 'folder', group: 'obs', title: `Pasta dos replays: ${rec || '—'}`, state: rec ? 'ok' : 'warn', input: 'folder',
+        value: fl.base || rec, flag: fl.perGame, optional: true,
+        detail: fl.base
+          ? `base: ${fl.base}${fl.perGame ? ' · uma subpasta por jogo (criada ao escolher o jogo do dia)' : ''}`
+          : 'onde o OBS salva os replays e os vídeos. Defina uma pasta base (ex: D:\\Replays Copa Aranãs) e, se quiser, uma subpasta por jogo.',
+      });
       add(c.overlay > 0
         ? { id: 'ov', group: 'obs', title: 'Overlay aparecendo no OBS', state: 'ok', detail: `${c.overlay} tela(s) do overlay conectada(s)` }
         : { id: 'ov', group: 'obs', title: 'Overlay ainda não apareceu no OBS', state: 'warn', detail: 'depois de montar as cenas, deixe a cena ao vivo aberta no OBS (se continuar, clique com o botão direito na fonte "Overlay" → Atualizar)' });
@@ -147,6 +182,16 @@ export function registerPreflight(
     if (id === 'reset-game') {
       deps.resetGame();
       return res.json({ ok: true });
+    }
+    if (id === 'folder') {
+      const base = String(req.body?.base ?? '').trim();
+      const perGame = req.body?.perGame !== false;
+      if (!base) return res.json({ ok: false, error: 'escreva a pasta (ex: D:\\Replays Copa Aranãs)' });
+      saveFolders({ base, perGame });
+      // aplica já: com subpasta por jogo e jogo configurado → a do jogo; senão a base
+      const m = deps.get().match;
+      const dir = perGame && m ? await folderForMatch(m) : (await setRecordDir(base)).dir;
+      return res.json(dir ? { ok: true, notes: [`o OBS agora salva em ${dir}`] } : { ok: false, error: 'não consegui mudar a pasta no OBS' });
     }
     if (id === 'live-scene') {
       updateSettings({ replay: { ...loadSettings().replay, liveScene: String(req.body?.scene ?? '') } } as any);

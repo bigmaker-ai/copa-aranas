@@ -1488,3 +1488,94 @@ export async function setReplayBufferSeconds(sec: number): Promise<ObsResult> {
     return { ok: false, error: String((e as Error)?.message ?? e) };
   }
 }
+
+/* ─────────────── câmeras SEM FIO (celular com Larix → SRT) e corte pelo celular ─────────────── */
+
+/** corta o programa do OBS pra uma cena (lembra a ao vivo, pro "voltar") */
+export async function obsCutTo(scene: string): Promise<ObsResult> {
+  try {
+    await ensure();
+    if (!scene) return { ok: false, error: 'cena não configurada (escolha a cena ao vivo na aba Preparar)' };
+    const cur = await currentProgramScene();
+    if (cur && cur !== scene && !cur.startsWith(MARK)) lastLiveScene = cur;
+    await obs.call('SetCurrentProgramScene', { sceneName: scene });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/**
+ * Cena "[CA] Sem fio — <nome>" com uma Fonte de Mídia ESPERANDO o celular por SRT na porta.
+ * O app Larix no celular "liga" nela (srt://IP-do-PC:porta). Placar por cima.
+ */
+export async function obsSetupWireless(name: string, port: number): Promise<ObsResult & { scene?: string; note?: string }> {
+  const scene = `${MARK}Sem fio — ${name}`;
+  const source = `${MARK}Sem fio ${port}`;
+  try {
+    await ensure();
+    const scenes = await listObsScenes();
+    const inputs = (await listObsInputs()).map((i) => i.name);
+    let note = '';
+    if (!scenes.includes(scene)) {
+      await obs.call('CreateScene', { sceneName: scene });
+      note = `cena "${scene}" criada no OBS`;
+    }
+    // latência 300 ms: estável no Wi-Fi do roteador e ainda rápido
+    const settings = {
+      is_local_file: false,
+      input: `srt://0.0.0.0:${port}?mode=listener&latency=300000`,
+      input_format: 'mpegts',
+      reconnect_delay_sec: 1,
+      buffering_mb: 1,
+      hw_decode: true,
+      clear_on_media_end: false,
+      close_when_inactive: false,
+      restart_on_activate: false,
+    };
+    if (!inputs.includes(source)) {
+      await obs.call('CreateInput', { sceneName: scene, inputName: source, inputKind: 'ffmpeg_source', inputSettings: settings as any });
+      await fillCanvas(scene, source).catch(() => {});
+    } else {
+      await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
+      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+    }
+    // placar por cima (se já existir a fonte do overlay)
+    const ovs = await overlayInputs();
+    if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
+    return { ok: true, scene, note };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/* ─────────────── pasta onde o OBS salva os replays (e gravações) ─────────────── */
+
+export async function getRecordDir(): Promise<string> {
+  try {
+    await ensure();
+    return ((await obs.call('GetRecordDirectory')) as { recordDirectory?: string }).recordDirectory ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** muda a pasta (cria se não existir). O Replay Buffer passa a salvar lá no próximo replay. */
+export async function setRecordDir(dir: string): Promise<ObsResult & { dir?: string }> {
+  try {
+    await ensure();
+    const abs = path.resolve(dir);
+    fs.mkdirSync(abs, { recursive: true });
+    try {
+      await obs.call('SetRecordDirectory' as any, { recordDirectory: abs } as any);
+    } catch {
+      // OBS antigo (sem SetRecordDirectory): grava direto no perfil
+      for (const [cat, name] of [['SimpleOutput', 'FilePath'], ['AdvOut', 'RecFilePath']]) {
+        await obs.call('SetProfileParameter', { parameterCategory: cat, parameterName: name, parameterValue: abs }).catch(() => {});
+      }
+    }
+    return { ok: true, dir: await getRecordDir() };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}

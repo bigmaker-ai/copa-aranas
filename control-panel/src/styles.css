@@ -1220,3 +1220,8 @@ label.field {
 .lance-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lance-st { font-size: 12px; opacity: .7; }
 .lance button { padding: 4px 10px; }
+
+/* ───── celulares da equipe ───── */
+.posto { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.posto input, .posto select { min-width: 0; }
+.posto-larix { flex-basis: 100%; display: flex; gap: 12px; align-items: center; margin-top: 4px; }

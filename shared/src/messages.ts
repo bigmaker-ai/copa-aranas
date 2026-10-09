@@ -170,7 +170,12 @@ export type InboundMessage =
   | { type: 'cue'; cue: Cue }
   | { type: 'sheets:import'; parts?: ImportPart[] }
   | { type: 'studio:sub' } // quero receber o estado do Replay Studio (saída / outro Studio)
-  | { type: 'studio'; s: StudioState }; // o Studio mudou algo -> repassa pra quem assinou
+  | { type: 'studio'; s: StudioState } // o Studio mudou algo -> repassa pra quem assinou
+  /* ── intercom (celulares da equipe): WebRTC de áudio, o servidor só repassa a negociação ── */
+  | { type: 'ic:join'; name: string; posto?: string }
+  | { type: 'ic:leave' }
+  | { type: 'ic:signal'; to: string; data: unknown }
+  | { type: 'ic:talk'; on: boolean };
 
 /* ─────────────────── SERVIDOR -> CLIENTE ─────────────────── */
 
@@ -180,6 +185,10 @@ export type OutboundMessage =
   | { type: 'sheets:result'; ok: boolean; error?: string; summary?: ImportSummary }
   | { type: 'clients'; overlay: number; control: number }
   | { type: 'studio'; s: StudioState }
+  | { type: 'ic:hello'; id: string }
+  | { type: 'ic:peers'; peers: IntercomPeer[] }
+  | { type: 'ic:signal'; from: string; data: unknown }
+  | { type: 'atem'; status: AtemStatusMsg }
   | {
       type: 'narrador';
       status: NarradorStatus;
@@ -193,4 +202,24 @@ export type OutboundMessage =
 
 export function isInbound(msg: unknown): msg is InboundMessage {
   return !!msg && typeof msg === 'object' && typeof (msg as any).type === 'string';
+}
+
+/* ─────────────── celulares da equipe ─────────────── */
+
+export interface IntercomPeer {
+  id: string;
+  name: string;
+  posto?: string;
+  talking: boolean;
+}
+
+/** mesa de corte (ATEM): o que está no ar, pra luz de "no ar" dos celulares */
+export interface AtemStatusMsg {
+  ip: string;
+  connected: boolean;
+  model: string;
+  program: number | null;
+  preview: number | null;
+  inputs: Array<{ id: number; name: string; short: string }>;
+  error: string;
 }
