@@ -124,7 +124,10 @@ tela (o WebSocket do OBS não permite criar transição por fora).
 
 ## Parte C — rodar e testar
 
-1. **Ligar**: 2 cliques em **`PAINEL.bat`** → abre o painel de controle → botão **▶ INICIAR TUDO**.
+1. **Ligar**: 2 cliques no ícone **Copa Aranãs** da área de trabalho (o `Copa Aranas.bat` cria o
+   ícone na 1ª vez). Ele liga tudo e abre o painel na aba **✅ Preparar o jogo**, que confere e
+   monta o OBS sozinho (cenas, overlay, Replay Buffer). Ver **[DIA-DO-JOGO.md](DIA-DO-JOGO.md)**.
+   Jeito antigo: 2 cliques em **`PAINEL.bat`** → botão **▶ INICIAR TUDO**.
    Espere as 3 luzes (Servidor / Overlay / Painel) ficarem **verdes**.
 2. Botão **abrir Painel do Operador** (ou vá em `http://localhost:5174`).
 3. **Checar OBS**: painel do operador → aba **Jogo** → card **"Replay (OBS)"** → 🟢 **OBS conectado**.

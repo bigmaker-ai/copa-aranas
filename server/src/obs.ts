@@ -1119,3 +1119,222 @@ export async function studioAir(): Promise<ObsResult> {
 export async function studioOnAir(): Promise<boolean> {
   return (await currentProgramScene()) === STUDIO_SCENE;
 }
+
+/* ─────────────── PREPARAR O JOGO: conferir e montar o OBS sozinho ───────────────
+ * O operador leigo só precisa LIGAR o WebSocket do OBS (Ferramentas → Configurações do
+ * Servidor WebSocket). O resto (cenas de replay, fonte do overlay na cena ao vivo, vinheta,
+ * REPLAY MANUAL, Replay Buffer) o botão "Montar tudo no OBS" faz. Nunca apaga nada.
+ */
+
+const OVERLAY_SOURCE = 'Overlay Copa Aranãs';
+
+async function sceneSources(scene: string): Promise<string[]> {
+  try {
+    const r = (await obs.call('GetSceneItemList', { sceneName: scene })) as unknown as {
+      sceneItems: Array<{ sourceName: string }>;
+    };
+    return r.sceneItems.map((i) => i.sourceName);
+  } catch {
+    return [];
+  }
+}
+
+/** fontes navegador que apontam pro overlay (:5173) */
+async function overlayInputs(): Promise<string[]> {
+  const out: string[] = [];
+  for (const i of await listObsInputs()) {
+    if (i.kind !== 'browser_source') continue;
+    try {
+      const s = (await obs.call('GetInputSettings', { inputName: i.name })) as { inputSettings: { url?: string } };
+      if (/:5173\b/.test(String(s.inputSettings?.url ?? ''))) out.push(i.name);
+    } catch {
+      /* ignora */
+    }
+  }
+  return out;
+}
+
+export interface ObsPreflight {
+  connected: boolean;
+  error: string;
+  scenes: string[];
+  liveScene: string;
+  liveExists: boolean;
+  overlaySources: string[];
+  overlayInLive: boolean;
+  replayBuffer: { active: boolean; error: string };
+  replayScene: { scene: string; source: string; ok: boolean };
+  studioScene: boolean;
+  vinheta: { scene: string; ok: boolean };
+}
+
+export async function obsPreflight(): Promise<ObsPreflight> {
+  const rep = loadSettings().replay;
+  const live = liveSceneCfg() || lastLiveScene;
+  const out: ObsPreflight = {
+    connected: false, error: '', scenes: [], liveScene: live, liveExists: false, overlaySources: [],
+    overlayInLive: false, replayBuffer: { active: false, error: '' },
+    replayScene: { scene: rep.playScene, source: rep.playSource, ok: false }, studioScene: false,
+    vinheta: { scene: rep.vinhetaScene, ok: false },
+  };
+  try {
+    await ensure();
+  } catch (e) {
+    out.error = String((e as Error)?.message ?? e) || lastError;
+    return out;
+  }
+  out.connected = true;
+  out.scenes = await listObsScenes();
+  out.liveExists = !!live && out.scenes.includes(live);
+  out.overlaySources = await overlayInputs();
+  if (out.liveExists) {
+    const inLive = await sceneSources(live);
+    out.overlayInLive = out.overlaySources.some((s) => inLive.includes(s));
+  }
+  try {
+    const st = (await obs.call('GetReplayBufferStatus')) as { outputActive: boolean };
+    out.replayBuffer.active = !!st.outputActive;
+  } catch (e) {
+    out.replayBuffer.error = String((e as Error)?.message ?? e);
+  }
+  const inputs = (await listObsInputs()).map((i) => i.name);
+  out.replayScene.ok = out.scenes.includes(rep.playScene) && inputs.includes(rep.playSource);
+  out.studioScene = out.scenes.includes(STUDIO_SCENE);
+  out.vinheta.ok = out.scenes.includes(rep.vinhetaScene) && inputs.includes(rep.vinhetaSource);
+  return out;
+}
+
+/** liga o Replay Buffer (e, se estiver desativado nas configurações, ativa com 30 s) */
+export async function startReplayBuffer(): Promise<ObsResult> {
+  try {
+    await ensure();
+    try {
+      await obs.call('StartReplayBuffer');
+      return { ok: true };
+    } catch {
+      /* desativado nas configurações de saída → ativa nos dois modos (simples e avançado) */
+    }
+    const params: Array<[string, string, string]> = [
+      ['SimpleOutput', 'RecRB', 'true'], ['SimpleOutput', 'RecRBTime', '30'],
+      ['AdvOut', 'RecRB', 'true'], ['AdvOut', 'RecRBTime', '30'],
+    ];
+    for (const [cat, name, value] of params) {
+      await obs
+        .call('SetProfileParameter', { parameterCategory: cat, parameterName: name, parameterValue: value })
+        .catch(() => {});
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    await obs.call('StartReplayBuffer');
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: `não consegui ligar o Replay Buffer (${String((e as Error)?.message ?? e)}) — no OBS: Configurações → Saída → Replay Buffer → Ativar, e depois "Iniciar Replay Buffer"`,
+    };
+  }
+}
+
+async function fillCanvas(scene: string, source: string) {
+  const item = (await obs.call('GetSceneItemId', { sceneName: scene, sourceName: source })) as { sceneItemId: number };
+  const V = (await obs.call('GetVideoSettings')) as { baseWidth: number; baseHeight: number };
+  await obs.call('SetSceneItemTransform', {
+    sceneName: scene,
+    sceneItemId: item.sceneItemId,
+    sceneItemTransform: {
+      positionX: 0, positionY: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0,
+      boundsWidth: V.baseWidth, boundsHeight: V.baseHeight,
+    } as any,
+  });
+}
+
+/** coloca a fonte do overlay POR CIMA numa cena (cria a fonte se ainda não existe) */
+async function ensureOverlayIn(scene: string, overlayUrl: string, notes: string[]): Promise<void> {
+  const existing = await overlayInputs();
+  const name = existing[0] ?? OVERLAY_SOURCE;
+  if (!existing.length) {
+    const V = (await obs.call('GetVideoSettings')) as { baseWidth: number; baseHeight: number };
+    await obs.call('CreateInput', {
+      sceneName: scene,
+      inputName: name,
+      inputKind: 'browser_source',
+      inputSettings: { url: overlayUrl, width: V.baseWidth, height: V.baseHeight, shutdown: false, restart_when_active: false } as any,
+    });
+    notes.push(`fonte do overlay criada na cena "${scene}"`);
+  } else if (!(await sceneSources(scene)).some((s) => existing.includes(s))) {
+    await obs.call('CreateSceneItem', { sceneName: scene, sourceName: name });
+    notes.push(`overlay colocado na cena "${scene}"`);
+  } else return;
+  // sempre por cima de tudo
+  const item = (await obs.call('GetSceneItemId', { sceneName: scene, sourceName: name })) as { sceneItemId: number };
+  const items = (await obs.call('GetSceneItemList', { sceneName: scene })) as unknown as { sceneItems: unknown[] };
+  await obs
+    .call('SetSceneItemIndex', { sceneName: scene, sceneItemId: item.sceneItemId, sceneItemIndex: items.sceneItems.length - 1 })
+    .catch(() => {});
+}
+
+/**
+ * "Montar tudo no OBS": cena REPLAY + vinheta (se achar o arquivo) + REPLAY MANUAL +
+ * overlay por cima na cena ao vivo e nas de replay + Replay Buffer ligado. Não apaga nada.
+ */
+export async function obsSetupAll(o: {
+  overlayUrl: string;
+  studioUrl: string;
+  vinhetaFile?: string;
+}): Promise<ObsResult & { notes: string[] }> {
+  const notes: string[] = [];
+  try {
+    await ensure();
+    const rep = loadSettings().replay;
+    const scenes = await listObsScenes();
+    const inputs = (await listObsInputs()).map((i) => i.name);
+    const live = liveSceneCfg() || lastLiveScene;
+
+    // 1) cena REPLAY + Fonte de Mídia vazia (o sistema põe o arquivo na hora)
+    if (!scenes.includes(rep.playScene)) {
+      await obs.call('CreateScene', { sceneName: rep.playScene });
+      notes.push(`cena "${rep.playScene}" criada`);
+    }
+    if (!inputs.includes(rep.playSource)) {
+      await obs.call('CreateInput', {
+        sceneName: rep.playScene, inputName: rep.playSource, inputKind: 'ffmpeg_source',
+        inputSettings: { is_local_file: true, looping: false, restart_on_activate: true } as any,
+      });
+      await fillCanvas(rep.playScene, rep.playSource).catch(() => {});
+      notes.push(`fonte de mídia "${rep.playSource}" criada`);
+    }
+
+    // 2) vinheta do replay (opcional: só se tiver o arquivo)
+    if (o.vinhetaFile && !(scenes.includes(rep.vinhetaScene) && inputs.includes(rep.vinhetaSource))) {
+      if (!scenes.includes(rep.vinhetaScene)) await obs.call('CreateScene', { sceneName: rep.vinhetaScene });
+      if (!inputs.includes(rep.vinhetaSource)) {
+        await obs.call('CreateInput', {
+          sceneName: rep.vinhetaScene, inputName: rep.vinhetaSource, inputKind: 'ffmpeg_source',
+          inputSettings: { local_file: o.vinhetaFile, is_local_file: true, looping: false, restart_on_activate: true } as any,
+        });
+        await fillCanvas(rep.vinhetaScene, rep.vinhetaSource).catch(() => {});
+      }
+      notes.push(`vinheta do replay pronta (${o.vinhetaFile.split(/[\\/]/).pop()})`);
+    }
+
+    // 3) REPLAY MANUAL (Replay Studio)
+    const st = await studioSetup(o.studioUrl);
+    if (!st.ok) notes.push(`REPLAY MANUAL: ${st.error}`);
+    else if (st.notes?.length) notes.push(...st.notes.map((n) => `REPLAY MANUAL: ${n}`));
+
+    // 4) overlay por cima: cena ao vivo + replay + replay manual
+    if (live && (await listObsScenes()).includes(live)) await ensureOverlayIn(live, o.overlayUrl, notes);
+    else notes.push('⚠ escolha a "cena ao vivo" (a da câmera) pra eu pôr o overlay nela');
+    for (const sc of [rep.playScene, STUDIO_SCENE]) await ensureOverlayIn(sc, o.overlayUrl, notes).catch(() => {});
+
+    // 5) Replay Buffer
+    const rb = (await obs.call('GetReplayBufferStatus').catch(() => ({ outputActive: false }))) as { outputActive: boolean };
+    if (!rb.outputActive) {
+      const r = await startReplayBuffer();
+      notes.push(r.ok ? 'Replay Buffer ligado' : `⚠ ${r.error}`);
+    }
+    if (!notes.length) notes.push('já estava tudo montado');
+    return { ok: true, notes };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e), notes };
+  }
+}

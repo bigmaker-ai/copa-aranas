@@ -11,15 +11,22 @@ import { useControlSocket } from './useControlSocket.js';
 import { LineupTab } from './LineupTab.js';
 import { ConnectCard } from './ConnectCard.js';
 import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
+import { PrepTab } from './PrepTab.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
-type Tab = 'jogo' | 'escalacao' | 'ajustes';
+type Tab = 'preparar' | 'jogo' | 'escalacao' | 'ajustes';
+
+/** ?tab=preparar (o ícone "Copa Aranãs" abre direto na lista de preparação) */
+function initialTab(): Tab {
+  const t = new URLSearchParams(location.search).get('tab');
+  return t === 'preparar' || t === 'jogo' || t === 'escalacao' || t === 'ajustes' ? t : 'jogo';
+}
 
 export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const ctl = useControlSocket();
   const { state, connected, clients, sheets, api } = ctl;
-  const [tab, setTab] = useState<Tab>('jogo');
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   return (
     <div className="app">
@@ -43,6 +50,9 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
       </header>
 
       <nav className="tabs">
+        <button className={tab === 'preparar' ? 'active' : ''} onClick={() => setTab('preparar')}>
+          <span className="ico">✅</span> Preparar
+        </button>
         <button className={tab === 'jogo' ? 'active' : ''} onClick={() => setTab('jogo')}>
           <span className="ico">🎬</span> Jogo
         </button>
@@ -68,6 +78,8 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <LowerThirdCard state={state} api={api} />
         </div>
       )}
+
+      {tab === 'preparar' && <PrepTab onGoto={(t) => setTab(t as Tab)} />}
 
       {tab === 'escalacao' && <LineupTab state={state} connected={connected} />}
 

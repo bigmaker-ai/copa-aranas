@@ -54,6 +54,7 @@ import { loadSettings, updateSettings, type ReplaySettings } from './settings.js
 import type { PlayStep } from './obs.js';
 import { registerCalibRoutes } from './calib.js';
 import { registerNarrador } from './narrador.js';
+import { registerPreflight, serveApps } from './preflight.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -887,6 +888,18 @@ registerNarrador(app, {
   broadcast: (m) => hub.broadcast(m),
 });
 
+/* preparar o jogo (lista verde/vermelha + consertos) */
+registerPreflight(app, {
+  port: PORT,
+  get: () => store.get(),
+  counts: () => hub.counts(),
+  resetGame: () => {
+    store.score('home', { value: 0 });
+    store.score('away', { value: 0 });
+    broadcastState(store.clock({ action: 'period', period: 'PRE' }));
+  },
+});
+
 wss.on('connection', (socket) => {
   const client = hub.add(socket);
 
@@ -973,6 +986,9 @@ if (store.get().sponsorRotation.slots.length === 0) {
   console.log(`[server] ${slots.length} logos de patrocinador carregadas de overlay/public/sponsors`);
 }
 rotations.sync();
+
+// modo produção (ícone "Copa Aranãs"): este processo também entrega overlay e painel
+if (process.env.SERVE_APP === '1') serveApps();
 
 server.listen(PORT, () => {
   console.log(`[server] HTTP + WS em http://localhost:${PORT}  (ws: ws://localhost:${PORT}/ws)`);

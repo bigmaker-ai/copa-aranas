@@ -15,6 +15,7 @@ roda como Browser Source com canal alpha real do Chromium.
 > servidores, mostra o IP do PC e as portas no ar, e tem botões pros travamentos comuns.
 > Sem Python? Use o `INICIAR.bat`.
 
+- **👉 Dia do jogo (5 passos, comece aqui):** [DIA-DO-JOGO.md](DIA-DO-JOGO.md)
 - **Instalar num PC novo:** [INSTALL.md](INSTALL.md)
 - **App do operador (Android):** [MOBILE.md](MOBILE.md)
 - **App do operador (iPhone / Safari):** [IOS.md](IOS.md)

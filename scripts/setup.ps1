@@ -1,4 +1,4 @@
-# Setup automático do PC novo — ver INSTALL.md
+﻿# Setup automático do PC novo — ver INSTALL.md
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 
 $ErrorActionPreference = 'Continue'
@@ -96,6 +96,9 @@ if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue
   Write-Host "[ok] regra de firewall já existe"
 }
 
+# 5b. atalho "Copa Aranãs" na área de trabalho (ícone único)
+& (Join-Path $PSScriptRoot 'criar-atalho.ps1') -SeFaltar
+
 # 6. IP e próximos passos
 $ip = (Get-NetIPAddress -AddressFamily IPv4 |
   Where-Object { $_.IPAddress -match '^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.' } |
@@ -107,7 +110,7 @@ Write-Host ""
 Write-Host "Agora:" -ForegroundColor Cyan
 Write-Host "  1. Configure o OBS (INSTALL.md Parte B) — WebSocket, Replay Buffer, cenas, Browser Sources"
 Write-Host "  2. Preencha server\.env com a senha do OBS"
-Write-Host "  3. Dê 2 cliques em PAINEL.bat  (o painel de controle: liga/desliga/monitora tudo)"
+Write-Host "  3. Dê 2 cliques no ícone 'Copa Aranãs' da área de trabalho — liga tudo e abre a lista 'Preparar o jogo'"
 Write-Host "     — ou em INICIAR.bat, se preferir sem interface"
 Write-Host "  4. No painel de controle: botão ▶ INICIAR TUDO, espere as 3 portas ficarem verdes"
 Write-Host "  5. No painel do operador (aba Jogo) confira 'Replay (OBS)' verde"

@@ -52,3 +52,4 @@ server/calib/__pycache__/
 server/narrador-config.json
 server/state-teste.json
 narrador/__pycache__/
+monitor/painel-config.json

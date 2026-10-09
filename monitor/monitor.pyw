@@ -59,6 +59,27 @@ CAM_DOCK_URL = f"{API}/cam-dock"       # doca de câmera pro OBS
 # fallback: rodar o servidor sem esbuild (Smart App Control bloqueia o esbuild.exe)
 TS_HOOKS = os.path.join(ROOT, "scripts", "ts-hooks.mjs")
 
+# MODO PRODUÇÃO (ícone "Copa Aranãs"): um processo Node só entrega servidor + overlay + painel
+# já compilados (app-build/, gerado por "npm run build:app"). Sem Vite/esbuild no dia do jogo.
+APP_BUILD_OK = all(os.path.isfile(os.path.join(ROOT, "app-build", d, "index.html")) for d in ("overlay", "painel"))
+PREFS_FILE = os.path.join(MONITOR_DIR, "painel-config.json")   # fora do git
+
+
+def load_prefs() -> dict:
+    try:
+        with open(PREFS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_prefs(p: dict) -> None:
+    try:
+        with open(PREFS_FILE, "w", encoding="utf-8") as f:
+            json.dump(p, f, indent=1)
+    except OSError:
+        pass
+
 COL_BG = "#0f1712"
 COL_CARD = "#16211a"
 COL_TEXT = "#e8f5ec"
@@ -157,8 +178,12 @@ def lan_ips() -> list[str]:
 # --------------------------------------------------------------------------- #
 
 class Painel:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, auto: bool = False):
         self.root = root
+        self.prefs = load_prefs()
+        # modo antigo = "npm run dev" (desenvolvedor). Padrão: produção, se tiver o app-build/
+        self.modo_antigo = tk.BooleanVar(value=bool(self.prefs.get("modo_antigo")) or not APP_BUILD_OK)
+        self._auto_opened = False
         self.proc: subprocess.Popen | None = None
         self.node_proc: subprocess.Popen | None = None   # servidor em modo Node (fallback)
         self.logq: "queue.Queue[str]" = queue.Queue()
@@ -192,6 +217,10 @@ class Painel:
         self._build_log()
 
         self.log("Painel pronto. Clique em  ▶ INICIAR TUDO  para subir o sistema.")
+        if auto:
+            # ícone "Copa Aranãs": liga sozinho e abre o painel na lista "Preparar o jogo"
+            self.root.after(600, self.start)
+            self.root.after(2500, self._auto_open_panel)
         if not npm_cmd():
             self.log("!! Node.js não encontrado. Instale pelo INSTALL.md antes de iniciar.")
 
@@ -328,6 +357,16 @@ class Painel:
             side="left", expand=True, fill="x", padx=(0, 5))
         self._btn(row2, "abrir Overlay (pro OBS)", lambda: self._open(OVERLAY_URL)).pack(
             side="left", expand=True, fill="x", padx=(5, 0))
+
+        row3 = tk.Frame(card, bg=COL_CARD)
+        row3.pack(fill="x", pady=(8, 0))
+        tk.Checkbutton(
+            row3, text="usar o MODO ANTIGO (desenvolvedor: npm run dev)", variable=self.modo_antigo,
+            command=self._toggle_modo, bg=COL_CARD, fg=COL_MUTED, selectcolor=COL_BG,
+            activebackground=COL_CARD, font=("Segoe UI", 9), state=("normal" if APP_BUILD_OK else "disabled"),
+        ).pack(side="left")
+        tk.Label(row3, text=("" if APP_BUILD_OK else "  (sem app-build/: rode npm run build:app)"),
+                 bg=COL_CARD, fg=COL_MUTED, font=("Segoe UI", 8)).pack(side="left")
 
     def _build_obs_links(self):
         """Uma linha por fonte Navegador do OBS, com link (pelo IP da rede) + copiar/abrir."""
@@ -1077,6 +1116,11 @@ class Painel:
             self._taskkill_node(quiet=True)
             time.sleep(1.5)
 
+        if not self.modo_antigo.get():
+            self._npm_install_if_needed(npm)
+            self._start_prod()
+            return
+
         if not self._esbuild_ok():
             self.log("!! O Windows (Smart App Control) está bloqueando o esbuild.")
             self.log("   Subindo SÓ o servidor (:4000) pelo Node. Overlay e Painel precisam")
@@ -1113,24 +1157,34 @@ class Painel:
 
     def _npm_install_if_needed(self, npm):
         """PC novo ou depois de um git pull com pacote novo: instala as dependências do Node
-        sozinho (node_modules faltando ou package-lock.json mais novo que a última instalação).
+        sozinho. Decide pelo CONTEÚDO do package-lock.json (ignorando fim de linha), não pela
+        data — o git mexe na data/fim de linha e isso reinstalaria à toa.
         As bibliotecas Python (impedimento 3D, ouvinte do narrador) o servidor instala sozinho."""
+        import hashlib
         nm = os.path.join(ROOT, "node_modules")
-        marker = os.path.join(nm, ".package-lock.json")
         lock = os.path.join(ROOT, "package-lock.json")
         try:
-            need = not os.path.isdir(nm) or (
-                os.path.exists(lock) and (not os.path.exists(marker) or os.path.getmtime(lock) > os.path.getmtime(marker) + 1))
+            with open(lock, "rb") as f:
+                digest = hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()
         except OSError:
-            need = False
-        if not need:
+            digest = ""
+        if os.path.isdir(nm) and (not digest or self.prefs.get("npm_lock") in (digest, None)):
+            if digest and self.prefs.get("npm_lock") is None:
+                # 1ª vez com esta versão do painel e node_modules já existe: só anota
+                self.prefs["npm_lock"] = digest
+                save_prefs(self.prefs)
             return
         self.log("Instalando dependências (npm install) — só na primeira vez / depois de atualizar…")
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             r = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=ROOT, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", creationflags=flags, timeout=1800)
-            self.log("npm install ok" if r.returncode == 0 else "!! npm install falhou: " + (r.stderr or r.stdout)[-300:])
+            if r.returncode == 0:
+                self.prefs["npm_lock"] = digest
+                save_prefs(self.prefs)
+                self.log("npm install ok")
+            else:
+                self.log("!! npm install falhou: " + (r.stderr or r.stdout)[-300:])
         except Exception as e:  # noqa: BLE001
             self.log(f"!! npm install falhou: {e}")
 
@@ -1147,6 +1201,46 @@ class Painel:
             return r.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             return False
+
+    def _toggle_modo(self):
+        self.prefs["modo_antigo"] = bool(self.modo_antigo.get())
+        save_prefs(self.prefs)
+        self.log("Modo " + ("ANTIGO (npm run dev)" if self.modo_antigo.get() else "PRODUÇÃO (um processo só)")
+                 + " — vale no próximo  ▶ INICIAR / ↻ REINICIAR.")
+
+    def _start_prod(self):
+        """servidor + overlay + painel compilados num processo Node só (sem esbuild)"""
+        node = node_cmd()
+        if not node or not os.path.isfile(TS_HOOKS):
+            self.log("!! não achei o Node ou o scripts/ts-hooks.mjs.")
+            return
+        try:
+            flags = 0
+            if os.name == "nt":
+                flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            env = dict(os.environ, SERVE_APP="1")
+            self.node_proc = subprocess.Popen(
+                [node, "--experimental-transform-types", "--no-warnings", "--loader",
+                 "../scripts/ts-hooks.mjs", "src/index.ts"],
+                cwd=os.path.join(ROOT, "server"), env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=flags)
+        except OSError as exc:
+            self.log(f"!! falhou ao iniciar: {exc}")
+            return
+        threading.Thread(target=self._reader, args=(self.node_proc,), daemon=True).start()
+        self.log("Iniciando (modo produção: servidor + overlay + painel num processo só)…")
+
+    def _auto_open_panel(self, tries: int = 0):
+        """abre o painel do operador na aba Preparar assim que ele responder"""
+        if self._auto_opened:
+            return
+        if port_alive(5174):
+            self._auto_opened = True
+            self._open(PANEL_URL + "/?tab=preparar")
+            self.log("Painel do operador aberto na lista  ✅ Preparar o jogo.")
+        elif tries < 60:
+            self.root.after(1000, lambda: self._auto_open_panel(tries + 1))
 
     def _server_fallback_check(self):
         if port_alive(4000) or self._node_running():
@@ -1476,7 +1570,7 @@ def main():
         root.tk.call("tk", "scaling", 1.2)
     except tk.TclError:
         pass
-    Painel(root)
+    Painel(root, auto="--auto" in sys.argv)
     root.mainloop()
 
 

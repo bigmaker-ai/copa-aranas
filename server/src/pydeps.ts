@@ -43,6 +43,11 @@ function missing(mods: string[]): string[] {
   return out;
 }
 
+/** só confere (sem instalar): quais módulos faltam → nomes dos pacotes */
+export function missingPy(mods: string[]): string[] {
+  return missing(mods).map((m) => PKG[m] ?? m);
+}
+
 /** garante que os módulos existem; se faltar, instala pelo pip (uma vez) */
 export async function ensurePy(mods: string[]): Promise<{ ok: boolean; error?: string }> {
   let miss = missing(mods);
