@@ -130,7 +130,7 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
                     </div>
                     <label className="check">
                       <input type="checkbox" checked={perGame ?? c.flag ?? true} onChange={(e) => setPerGame(e.target.checked)} />
-                      uma subpasta por jogo (ex: …6-10-17 TDG x ARANÃS), criada ao escolher o jogo do dia
+                      {'uma subpasta por jogo (ex: …\\2026-10-17 TDG x ARANÃS), criada ao escolher o jogo do dia'}
                     </label>
                   </>
                 )}

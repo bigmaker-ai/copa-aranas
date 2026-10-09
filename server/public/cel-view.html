@@ -26,6 +26,32 @@
   const dbg = document.getElementById('dbg');
   let ws = null;
   let pc = null, pcFrom = null;
+
+  /* ── GRAVAÇÃO PRO REPLAY (só a tela do OBS, ?rec=1): grava o que chega do celular em pedaços
+     de 5 min e manda pro PC (1 s por vez, em ordem). O servidor corta o trecho de cada lance. ── */
+  const REC = /[?&]rec=1/.test(location.search);
+  let rec = null, rotTimer = null, chain = Promise.resolve();
+  const pickMime = () => ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  function stopRec() {
+    clearTimeout(rotTimer);
+    if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch {} }
+    rec = null;
+  }
+  function startRec(stream) {
+    stopRec();
+    if (!REC || !window.MediaRecorder || !stream.getVideoTracks().length) return;
+    const seg = Date.now();
+    const mime = pickMime();
+    const r = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: mime || undefined, videoBitsPerSecond: 4_000_000 });
+    r.ondataavailable = (e) => {
+      if (!e.data || !e.data.size) return;
+      const body = e.data;
+      chain = chain.then(() => fetch(`/api/celcam/${encodeURIComponent(cam)}/rec?seg=${seg}&start=${seg}`, { method: 'POST', headers: { 'content-type': 'video/webm' }, body }).catch(() => {}));
+    };
+    r.start(1000);
+    rec = r;
+    rotTimer = setTimeout(() => startRec(stream), 5 * 60 * 1000); // pedaço novo a cada 5 min
+  }
   const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 
   function newPc(from) {
@@ -34,13 +60,14 @@
     pc = new RTCPeerConnection({ iceServers: [] });
     pc.ontrack = (e) => {
       v.srcObject = e.streams[0];
+      startRec(e.streams[0]);
       // menos atraso: o navegador não segura quadros "por garantia"
       try { e.receiver.playoutDelayHint = 0; } catch {}
       v.play().catch(() => {});
     };
     pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: from, data: { cand: e.candidate } }); };
     pc.onconnectionstatechange = () => {
-      if (['failed', 'closed'].includes(pc.connectionState)) { v.srcObject = null; }
+      if (['failed', 'closed'].includes(pc.connectionState)) { v.srcObject = null; stopRec(); }
     };
     return pc;
   }

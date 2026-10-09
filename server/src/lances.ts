@@ -55,6 +55,8 @@ interface Deps {
   /** volta ao vivo (com selo/wipe) */
   live: () => Promise<unknown>;
   vinhetaFile: () => string | undefined;
+  /** lance salvo → corta também o ângulo de cada câmera de celular */
+  phoneClips?: (from: number, to: number, label: string) => Promise<number>;
 }
 
 export interface LancesApi {
@@ -96,10 +98,17 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     saveAt = want;
     saveTimer = setTimeout(doSave, want - Date.now());
   }
+  const phonesDone = new Set<string>();
   async function doSave() {
     saveTimer = null;
     const r = await d.saveBuffer();
     const endAt = Date.now();
+    // ângulo de cada câmera de celular: não depende do Replay Buffer do OBS
+    for (const l of data.lances.filter((x) => !phonesDone.has(x.id) && x.at <= endAt && endAt - x.at < 120_000)) {
+      phonesDone.add(l.id);
+      const [pre, post] = WINDOW[l.kind];
+      d.phoneClips?.(l.at - pre * 1000, l.at + post * 1000, `${l.minute} ${l.label}`).catch(() => {});
+    }
     if (r.ok && r.path) {
       const pend = data.lances.filter((l) => !l.clip && l.at <= endAt);
       for (const l of pend) l.clip = { path: r.path, endAt };

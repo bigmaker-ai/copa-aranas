@@ -110,45 +110,44 @@ export function EquipeCard() {
   return (
     <section className="card">
       <h2>📱 Celulares da equipe</h2>
-      <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
-        {eq && <Qr text={eq.url} />}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p className="hint" style={{ marginTop: 0 }}>
-            Cada operador <b>escaneia o QR</b> com a câmera do celular (Android ou iPhone, no mesmo Wi-Fi do PC). Lá ele tem:
-            <b> PÔR MINHA CÂMERA NO AR</b>, VOLTAR, a luz de no ar, MARCAR LANCE e o <b>intercom</b> (fone + segure pra falar).
-          </p>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Celular no <b>mesmo Wi-Fi</b> do PC (Android ou iPhone). Na 1ª vez aparece “conexão não é particular” →
+        <b> Avançado → Continuar</b> (é o PC da transmissão; precisa ser seguro pra câmera e o microfone).
+      </p>
+      {/* dois QR bem separados, cada um num quadro com título — pra ninguém escanear o errado */}
+      <div className="qr-pair">
+        <div className="qr-box cam">
+          <div className="qr-title">📸 CÂMERA DE CELULAR</div>
+          <div className="qr-sub">pra quem vai FILMAR com o celular</div>
+          {eq && <Qr text={eq.url.replace('/movel', '/cel')} size={170} />}
           <p className="hint">
-            1ª vez aparece “conexão não é particular” → <b>Avançado → Continuar</b> (é o PC da transmissão; precisa ser seguro pro microfone).
+            Escaneou → digita o nome → o sistema <b>cria a cena “[CA] Cel — Nome” no OBS</b> com a imagem do celular, sem fio.
+            <b> O mesmo QR serve pra quantas câmeras quiser</b>: cada celular vira uma câmera.
           </p>
-          {eq && <code style={{ fontSize: 12, wordBreak: 'break-all' }}>{eq.url}</code>}
+        </div>
+        <div className="qr-box crew">
+          <div className="qr-title">🎧 EQUIPE / INTERCOM</div>
+          <div className="qr-sub">pra quem opera câmera no ATEM ou só fala no intercom</div>
+          {eq && <Qr text={eq.url} size={170} />}
+          <p className="hint">PÔR MINHA CÂMERA NO AR (ATEM), VOLTAR, luz de no ar, MARCAR LANCE e intercom (fone + segure pra falar).</p>
           {eq && eq.peers.length > 0 && (
-            <p className="hint">🎧 no intercom: {eq.peers.map((p) => (p.talking ? `🎙${p.name}` : p.name)).join(', ')}</p>
+            <p className="hint">🎧 no intercom agora: {eq.peers.map((p) => (p.talking ? `🎙${p.name}` : p.name)).join(', ')}</p>
           )}
         </div>
       </div>
 
-      <span className="field">📸 câmeras de celular (sem app, direto pro OBS)</span>
-      <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
-        {eq && <Qr text={eq.url.replace('/movel', '/cel')} size={130} />}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p className="hint" style={{ marginTop: 0 }}>
-            O cinegrafista escaneia este QR → digita o nome → o sistema <b>cria a cena “[CA] Cel — Nome” no OBS</b> com a imagem do
-            celular dele, sem fio (Wi-Fi do roteador, ~0,2 s de atraso). No celular ele tem PÔR NO AR, VOLTAR, luz de no ar, zoom,
-            lanterna, intercom e marcar lance.
-          </p>
-          {cels.length === 0 && <p className="hint">Nenhum celular ainda.</p>}
-          {cels.map((c) => (
-            <div key={c.id} className="cel-row">
-              <span className={`dot ${c.online ? 'on' : 'off'}`} />
-              <b style={{ flex: 1 }}>{c.name}</b>
-              {c.onAir && <span className="pill" style={{ background: '#ff3b30', color: '#fff' }}>NO AR</span>}
-              <span className="hint" style={{ margin: 0 }}>{c.online ? 'transmitindo' : 'desconectado'}</span>
-              <button className="ghost" onClick={() => post(`/api/celcam/${c.id}/air`).then(load)}>no ar</button>
-              <button className="ghost" title="apaga a cena dele no OBS" onClick={() => post(`/api/celcam/${c.id}/delete`).then((r) => { if (!r.ok) setMsg(r.error); load(); })}>✕</button>
-            </div>
-          ))}
+      <span className="field">📸 câmeras de celular conectadas</span>
+      {cels.length === 0 && <p className="hint">Nenhum celular ainda.</p>}
+      {cels.map((c) => (
+        <div key={c.id} className="cel-row">
+          <span className={`dot ${c.online ? 'on' : 'off'}`} />
+          <b style={{ flex: 1 }}>{c.name}</b>
+          {c.onAir && <span className="pill" style={{ background: '#ff3b30', color: '#fff' }}>NO AR</span>}
+          <span className="hint" style={{ margin: 0 }}>{c.online ? 'transmitindo' : 'desconectado'}</span>
+          <button className="ghost" onClick={() => post(`/api/celcam/${c.id}/air`).then(load)}>no ar</button>
+          <button className="ghost" title="apaga a cena dele no OBS" onClick={() => post(`/api/celcam/${c.id}/delete`).then((r) => { if (!r.ok) setMsg(r.error); load(); })}>✕</button>
         </div>
-      </div>
+      ))}
 
       <span className="field">mesa de corte (ATEM)</span>
       <div className="row">

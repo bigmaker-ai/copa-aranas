@@ -274,6 +274,9 @@ app.get('/api/replay/takes', (_req, res) => {
 /** grava os últimos N segundos (Replay Buffer do OBS) → vira um take */
 app.post('/api/replay/save', async (_req, res) => {
   const r = await saveReplay();
+  // os celulares gravam no PC: o ângulo deles sai mesmo com o Replay Buffer do OBS desligado
+  const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  celcam.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
   if (r.ok && r.path) {
     const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     addTake({ path: r.path, label: `Lance ${hh}`, kind: 'buffer' }, '@program');
@@ -902,7 +905,14 @@ const equipe = registerEquipe(app, {
 app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/movel.html')));
 app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/intercom.js')));
 /* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
-const celcam = registerCelcam(app, { hub, port: PORT, liveScene: () => loadSettings().replay.liveScene });
+const celcam = registerCelcam(app, {
+  hub,
+  port: PORT,
+  liveScene: () => loadSettings().replay.liveScene,
+  addTake: (file, label, camId) => {
+    addTake({ path: file, label, kind: 'cam', camId });
+  },
+});
 
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
 const lances = registerLances(app, {
@@ -919,6 +929,7 @@ const lances = registerLances(app, {
   studioAir: () => studioAirSelo(true),
   live: () => goLive(),
   vinhetaFile,
+  phoneClips: (from, to, label) => celcam.cutPhones(from, to, label),
 });
 /** gatilhos dos momentos do jogo → lances (heardAt = quando o narrador falou, se veio dele) */
 function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number) {

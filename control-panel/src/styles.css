@@ -1227,3 +1227,13 @@ label.field {
 .posto-larix { flex-basis: 100%; display: flex; gap: 12px; align-items: center; margin-top: 4px; }
 .cel-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); }
 .cel-row button { padding: 6px 10px; }
+/* dois QR bem separados (câmera de celular × equipe) */
+.qr-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px; margin: 12px 0 16px; }
+.qr-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 16px; border-radius: 14px; border: 2px solid; }
+.qr-box.cam { border-color: #ff6b5b; background: rgba(255,107,91,.07); }
+.qr-box.crew { border-color: #3aa0ff; background: rgba(58,160,255,.07); }
+.qr-title { font-size: 18px; font-weight: 900; letter-spacing: 1px; }
+.qr-box.cam .qr-title { color: #ff9b8f; }
+.qr-box.crew .qr-title { color: #8cc8ff; }
+.qr-sub { font-size: 13px; opacity: .8; margin-top: -4px; }
+.qr-box img { padding: 6px; }
