@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import OBSWebSocket from 'obs-websocket-js';
-import { loadSettings, onSettingsChange, type CamConfig } from './settings.js';
+import { loadSettings, onSettingsChange, updateSettings, type CamConfig } from './settings.js';
 
 export type { CamConfig };
 
@@ -1015,8 +1015,16 @@ export function camIsRecording(id: string): boolean {
  * velocidade contínua e zoom suave. Aqui fica só a parte do OBS: montar a cena e cortar.
  */
 
-const STUDIO_SCENE = process.env.OBS_STUDIO_SCENE ?? 'REPLAY MANUAL';
-const STUDIO_SOURCE = process.env.OBS_STUDIO_SOURCE ?? 'Replay Manual (navegador)';
+// a cena/fonte do Studio que existir de fato no OBS (resolveStudio): o nome antigo "REPLAY MANUAL"
+// ou a nossa "[CA] REPLAY MANUAL" criada pelo "Montar tudo"
+let STUDIO_SCENE = process.env.OBS_STUDIO_SCENE ?? 'REPLAY MANUAL';
+let STUDIO_SOURCE = process.env.OBS_STUDIO_SOURCE ?? 'Replay Manual (navegador)';
+let studioResolvedAt = 0;
+async function resolveStudioCached(): Promise<void> {
+  if (Date.now() - studioResolvedAt < 30_000) return;
+  studioResolvedAt = Date.now();
+  await resolveStudio().catch(() => {});
+}
 
 export function studioNames() {
   return { scene: STUDIO_SCENE, source: STUDIO_SOURCE };
@@ -1045,6 +1053,8 @@ export async function studioSetup(outUrl: string): Promise<ObsResult & { notes?:
   const notes: string[] = [];
   try {
     await ensure();
+    await resolveStudio();
+    studioResolvedAt = Date.now();
     const vs = (await obs.call('GetVideoSettings')) as {
       baseWidth: number;
       baseHeight: number;
@@ -1104,6 +1114,7 @@ export async function studioSetup(outUrl: string): Promise<ObsResult & { notes?:
 export async function studioAir(): Promise<ObsResult> {
   try {
     await ensure();
+    await resolveStudioCached();
     const cur = await currentProgramScene();
     if (cur && cur !== STUDIO_SCENE) lastLiveScene = cur;
     // se tinha replay "automático" tocando, para a fila (senão ela corta por cima)
@@ -1117,41 +1128,76 @@ export async function studioAir(): Promise<ObsResult> {
 }
 
 export async function studioOnAir(): Promise<boolean> {
+  await resolveStudioCached();
   return (await currentProgramScene()) === STUDIO_SCENE;
 }
 
 /* ─────────────── PREPARAR O JOGO: conferir e montar o OBS sozinho ───────────────
- * O operador leigo só precisa LIGAR o WebSocket do OBS (Ferramentas → Configurações do
- * Servidor WebSocket). O resto (cenas de replay, fonte do overlay na cena ao vivo, vinheta,
- * REPLAY MANUAL, Replay Buffer) o botão "Montar tudo no OBS" faz. Nunca apaga nada.
+ * O operador leigo só precisa LIGAR o WebSocket do OBS. O resto o botão "Montar tudo no OBS"
+ * faz. Regras: USA o que já existe (cena configurada, ou uma nossa "[CA] ..."); só CRIA o que
+ * falta, sempre com a marca "[CA]" no nome (não confunde com cena criada na mão); NUNCA apaga.
+ * Sem `apply`, só PLANEJA (a tela mostra "vou criar…/vou usar…" antes do clique).
  */
 
-const OVERLAY_SOURCE = 'Overlay Copa Aranãs';
+export const MARK = '[CA] ';
+const CAPTURE_KINDS = /dshow_input|av_capture|v4l2|decklink|ndi|ffmpeg_source_live|game_capture|camera/i;
 
-async function sceneSources(scene: string): Promise<string[]> {
+async function sceneItemsFull(scene: string): Promise<Array<{ sourceName: string; inputKind?: string }>> {
   try {
     const r = (await obs.call('GetSceneItemList', { sceneName: scene })) as unknown as {
-      sceneItems: Array<{ sourceName: string }>;
+      sceneItems: Array<{ sourceName: string; inputKind?: string }>;
     };
-    return r.sceneItems.map((i) => i.sourceName);
+    return r.sceneItems;
   } catch {
     return [];
   }
 }
+async function sceneSources(scene: string): Promise<string[]> {
+  return (await sceneItemsFull(scene)).map((i) => i.sourceName);
+}
 
-/** fontes navegador que apontam pro overlay (:5173) */
-async function overlayInputs(): Promise<string[]> {
+/** fontes navegador cujo endereço bate com `re` */
+async function browserInputs(re: RegExp): Promise<string[]> {
   const out: string[] = [];
   for (const i of await listObsInputs()) {
     if (i.kind !== 'browser_source') continue;
     try {
       const s = (await obs.call('GetInputSettings', { inputName: i.name })) as { inputSettings: { url?: string } };
-      if (/:5173\b/.test(String(s.inputSettings?.url ?? ''))) out.push(i.name);
+      if (re.test(String(s.inputSettings?.url ?? ''))) out.push(i.name);
     } catch {
       /* ignora */
     }
   }
   return out;
+}
+const overlayInputs = () => browserInputs(/:5173\b/);
+
+/** acha a cena/fonte do Replay Studio que já existe (nome antigo, nosso marcado) */
+async function resolveStudio(scenes?: string[]): Promise<void> {
+  const sc = scenes ?? (await listObsScenes());
+  const cands = [process.env.OBS_STUDIO_SCENE, 'REPLAY MANUAL', `${MARK}REPLAY MANUAL`].filter(Boolean) as string[];
+  STUDIO_SCENE = cands.find((c) => sc.includes(c)) ?? `${MARK}REPLAY MANUAL`;
+  const outs = await browserInputs(/\/replay-out\b/);
+  // prefere a que JÁ ESTÁ dentro da cena do Studio (pode haver outras soltas/antigas)
+  const inScene = sc.includes(STUDIO_SCENE) ? await sceneSources(STUDIO_SCENE) : [];
+  STUDIO_SOURCE = outs.find((n) => inScene.includes(n)) ?? outs[0] ?? (process.env.OBS_STUDIO_SOURCE || `${MARK}Replay Manual (navegador)`);
+}
+
+/** cenas que são "nossas" (replay, vinheta, studio) — não servem como cena ao vivo */
+function ourScenes(): Set<string> {
+  const rep = loadSettings().replay;
+  return new Set([rep.playScene, rep.vinhetaScene, rep.camScene, STUDIO_SCENE].filter(Boolean));
+}
+
+/** sugere a cena ao vivo: a que tem a câmera (dispositivo de captura), fora as nossas */
+async function suggestLive(scenes: string[]): Promise<string> {
+  const ours = ourScenes();
+  for (const s of scenes) {
+    if (ours.has(s) || s.startsWith(MARK)) continue;
+    if ((await sceneItemsFull(s)).some((i) => CAPTURE_KINDS.test(i.inputKind ?? ''))) return s;
+  }
+  const cur = await currentProgramScene();
+  return cur && !ours.has(cur) && !cur.startsWith(MARK) ? cur : '';
 }
 
 export interface ObsPreflight {
@@ -1160,22 +1206,25 @@ export interface ObsPreflight {
   scenes: string[];
   liveScene: string;
   liveExists: boolean;
+  suggestedLive: string;
   overlaySources: string[];
   overlayInLive: boolean;
   replayBuffer: { active: boolean; error: string };
   replayScene: { scene: string; source: string; ok: boolean };
   studioScene: boolean;
   vinheta: { scene: string; ok: boolean };
+  /** o que o "Montar tudo" vai fazer (vazio = nada a fazer) */
+  plan: string[];
 }
 
-export async function obsPreflight(): Promise<ObsPreflight> {
+export async function obsPreflight(o?: { overlayUrl: string; studioUrl: string; vinhetaFile?: string }): Promise<ObsPreflight> {
   const rep = loadSettings().replay;
   const live = liveSceneCfg() || lastLiveScene;
   const out: ObsPreflight = {
-    connected: false, error: '', scenes: [], liveScene: live, liveExists: false, overlaySources: [],
+    connected: false, error: '', scenes: [], liveScene: live, liveExists: false, suggestedLive: '', overlaySources: [],
     overlayInLive: false, replayBuffer: { active: false, error: '' },
     replayScene: { scene: rep.playScene, source: rep.playSource, ok: false }, studioScene: false,
-    vinheta: { scene: rep.vinhetaScene, ok: false },
+    vinheta: { scene: rep.vinhetaScene, ok: false }, plan: [],
   };
   try {
     await ensure();
@@ -1185,7 +1234,9 @@ export async function obsPreflight(): Promise<ObsPreflight> {
   }
   out.connected = true;
   out.scenes = await listObsScenes();
+  await resolveStudio(out.scenes);
   out.liveExists = !!live && out.scenes.includes(live);
+  if (!out.liveExists) out.suggestedLive = await suggestLive(out.scenes);
   out.overlaySources = await overlayInputs();
   if (out.liveExists) {
     const inLive = await sceneSources(live);
@@ -1198,9 +1249,10 @@ export async function obsPreflight(): Promise<ObsPreflight> {
     out.replayBuffer.error = String((e as Error)?.message ?? e);
   }
   const inputs = (await listObsInputs()).map((i) => i.name);
-  out.replayScene.ok = out.scenes.includes(rep.playScene) && inputs.includes(rep.playSource);
+  out.replayScene.ok = !!rep.playScene && out.scenes.includes(rep.playScene) && inputs.includes(rep.playSource);
   out.studioScene = out.scenes.includes(STUDIO_SCENE);
-  out.vinheta.ok = out.scenes.includes(rep.vinhetaScene) && inputs.includes(rep.vinhetaSource);
+  out.vinheta.ok = !!rep.vinhetaScene && out.scenes.includes(rep.vinhetaScene) && inputs.includes(rep.vinhetaSource);
+  if (o) out.plan = (await obsSetupAll({ ...o, apply: false })).notes;
   return out;
 }
 
@@ -1247,92 +1299,140 @@ async function fillCanvas(scene: string, source: string) {
   });
 }
 
-/** coloca a fonte do overlay POR CIMA numa cena (cria a fonte se ainda não existe) */
-async function ensureOverlayIn(scene: string, overlayUrl: string, notes: string[]): Promise<void> {
-  const existing = await overlayInputs();
-  const name = existing[0] ?? OVERLAY_SOURCE;
-  if (!existing.length) {
-    const V = (await obs.call('GetVideoSettings')) as { baseWidth: number; baseHeight: number };
-    await obs.call('CreateInput', {
-      sceneName: scene,
-      inputName: name,
-      inputKind: 'browser_source',
-      inputSettings: { url: overlayUrl, width: V.baseWidth, height: V.baseHeight, shutdown: false, restart_when_active: false } as any,
-    });
-    notes.push(`fonte do overlay criada na cena "${scene}"`);
-  } else if (!(await sceneSources(scene)).some((s) => existing.includes(s))) {
-    await obs.call('CreateSceneItem', { sceneName: scene, sourceName: name });
-    notes.push(`overlay colocado na cena "${scene}"`);
-  } else return;
-  // sempre por cima de tudo
-  const item = (await obs.call('GetSceneItemId', { sceneName: scene, sourceName: name })) as { sceneItemId: number };
-  const items = (await obs.call('GetSceneItemList', { sceneName: scene })) as unknown as { sceneItems: unknown[] };
-  await obs
-    .call('SetSceneItemIndex', { sceneName: scene, sceneItemId: item.sceneItemId, sceneItemIndex: items.sceneItems.length - 1 })
-    .catch(() => {});
-}
-
 /**
- * "Montar tudo no OBS": cena REPLAY + vinheta (se achar o arquivo) + REPLAY MANUAL +
- * overlay por cima na cena ao vivo e nas de replay + Replay Buffer ligado. Não apaga nada.
+ * "Montar tudo no OBS". `apply: false` = só planeja (devolve "vou criar…/vou usar…").
  */
 export async function obsSetupAll(o: {
   overlayUrl: string;
   studioUrl: string;
   vinhetaFile?: string;
+  apply?: boolean;
 }): Promise<ObsResult & { notes: string[] }> {
+  const apply = o.apply !== false;
   const notes: string[] = [];
+  const say = (feito: string, plano: string) => notes.push(apply ? feito : plano);
   try {
     await ensure();
-    const rep = loadSettings().replay;
+    let rep = loadSettings().replay;
     const scenes = await listObsScenes();
     const inputs = (await listObsInputs()).map((i) => i.name);
+    await resolveStudio(scenes);
     const live = liveSceneCfg() || lastLiveScene;
+    const liveOk = !!live && scenes.includes(live);
+    const saveRep = (patch: Partial<typeof rep>) => {
+      rep = { ...rep, ...patch };
+      if (apply) updateSettings({ replay: rep });
+    };
+    const created = new Set<string>();
 
-    // 1) cena REPLAY + Fonte de Mídia vazia (o sistema põe o arquivo na hora)
-    if (!scenes.includes(rep.playScene)) {
-      await obs.call('CreateScene', { sceneName: rep.playScene });
-      notes.push(`cena "${rep.playScene}" criada`);
+    /* 1) cena do replay + Fonte de Mídia (o sistema põe o arquivo na hora) */
+    let playScene = rep.playScene;
+    let playSource = rep.playSource;
+    if (!playScene || !scenes.includes(playScene)) {
+      // cena configurada não existe → usa a nossa marcada se já tiver, senão cria
+      playScene = `${MARK}Replay`;
+      playSource = `${MARK}Replay - arquivo`; // o que o sistema cria leva a marca
+      if (!scenes.includes(playScene)) {
+        if (apply) await obs.call('CreateScene', { sceneName: playScene });
+        created.add(playScene);
+        say(`cena "${playScene}" criada`, `criar a cena "${playScene}"`);
+      } else say(`usando a cena "${playScene}"`, `usar a cena "${playScene}" (já existe)`);
+      saveRep({ playScene, playSource });
     }
-    if (!inputs.includes(rep.playSource)) {
-      await obs.call('CreateInput', {
-        sceneName: rep.playScene, inputName: rep.playSource, inputKind: 'ffmpeg_source',
-        inputSettings: { is_local_file: true, looping: false, restart_on_activate: true } as any,
-      });
-      await fillCanvas(rep.playScene, rep.playSource).catch(() => {});
-      notes.push(`fonte de mídia "${rep.playSource}" criada`);
+    // a fonte configurada não existe → usa/cria a nossa, com a marca
+    if (!playSource || !inputs.includes(playSource)) {
+      playSource = `${MARK}Replay - arquivo`;
+      saveRep({ playSource });
     }
-
-    // 2) vinheta do replay (opcional: só se tiver o arquivo)
-    if (o.vinhetaFile && !(scenes.includes(rep.vinhetaScene) && inputs.includes(rep.vinhetaSource))) {
-      if (!scenes.includes(rep.vinhetaScene)) await obs.call('CreateScene', { sceneName: rep.vinhetaScene });
-      if (!inputs.includes(rep.vinhetaSource)) {
+    if (!inputs.includes(playSource)) {
+      if (apply) {
         await obs.call('CreateInput', {
-          sceneName: rep.vinhetaScene, inputName: rep.vinhetaSource, inputKind: 'ffmpeg_source',
-          inputSettings: { local_file: o.vinhetaFile, is_local_file: true, looping: false, restart_on_activate: true } as any,
+          sceneName: playScene, inputName: playSource, inputKind: 'ffmpeg_source',
+          inputSettings: { is_local_file: true, looping: false, restart_on_activate: true } as any,
         });
-        await fillCanvas(rep.vinhetaScene, rep.vinhetaSource).catch(() => {});
+        await fillCanvas(playScene, playSource).catch(() => {});
       }
-      notes.push(`vinheta do replay pronta (${o.vinhetaFile.split(/[\\/]/).pop()})`);
+      saveRep({ playSource });
+      say(`fonte de mídia "${playSource}" criada`, `criar a fonte de mídia "${playSource}" na cena "${playScene}"`);
     }
 
-    // 3) REPLAY MANUAL (Replay Studio)
-    const st = await studioSetup(o.studioUrl);
-    if (!st.ok) notes.push(`REPLAY MANUAL: ${st.error}`);
-    else if (st.notes?.length) notes.push(...st.notes.map((n) => `REPLAY MANUAL: ${n}`));
+    /* 2) vinheta do replay (opcional: só se tiver o arquivo) */
+    if (o.vinhetaFile) {
+      let vScene = rep.vinhetaScene;
+      let vSource = rep.vinhetaSource;
+      if (!vScene || !scenes.includes(vScene)) {
+        vScene = `${MARK}Vinheta`;
+        vSource = `${MARK}Vinheta - arquivo`; // o que o sistema cria leva a marca
+        if (!scenes.includes(vScene)) {
+          if (apply) await obs.call('CreateScene', { sceneName: vScene });
+          say(`cena "${vScene}" criada`, `criar a cena "${vScene}"`);
+        }
+        saveRep({ vinhetaScene: vScene, vinhetaSource: vSource });
+      }
+      if (!vSource || !inputs.includes(vSource)) {
+        vSource = `${MARK}Vinheta - arquivo`;
+        saveRep({ vinhetaSource: vSource });
+      }
+      if (!inputs.includes(vSource)) {
+        if (apply) {
+          await obs.call('CreateInput', {
+            sceneName: vScene, inputName: vSource, inputKind: 'ffmpeg_source',
+            inputSettings: { local_file: o.vinhetaFile, is_local_file: true, looping: false, restart_on_activate: true } as any,
+          });
+          await fillCanvas(vScene, vSource).catch(() => {});
+        }
+        saveRep({ vinhetaSource: vSource });
+        say(`vinheta "${vSource}" criada (${o.vinhetaFile.split(/[\\/]/).pop()})`, `criar a vinheta "${vSource}" na cena "${vScene}"`);
+      }
+    }
 
-    // 4) overlay por cima: cena ao vivo + replay + replay manual
-    if (live && (await listObsScenes()).includes(live)) await ensureOverlayIn(live, o.overlayUrl, notes);
-    else notes.push('⚠ escolha a "cena ao vivo" (a da câmera) pra eu pôr o overlay nela');
-    for (const sc of [rep.playScene, STUDIO_SCENE]) await ensureOverlayIn(sc, o.overlayUrl, notes).catch(() => {});
+    /* 3) Replay Studio (REPLAY MANUAL) */
+    if (!scenes.includes(STUDIO_SCENE) || !(await sceneSources(STUDIO_SCENE)).includes(STUDIO_SOURCE)) {
+      if (apply) {
+        const st = await studioSetup(o.studioUrl);
+        if (!st.ok) notes.push(`⚠ ${STUDIO_SCENE}: ${st.error}`);
+        else notes.push(...(st.notes ?? []));
+      } else notes.push(scenes.includes(STUDIO_SCENE) ? `pôr a tela do Replay Studio na cena "${STUDIO_SCENE}"` : `criar a cena "${STUDIO_SCENE}" (Replay Studio)`);
+    }
 
-    // 5) Replay Buffer
+    /* 4) overlay (placar) por cima: cena ao vivo + replay + replay manual */
+    const ovs = await overlayInputs();
+    const ovName = ovs[0] ?? `${MARK}Overlay`;
+    const overlayScenes = [liveOk ? live : '', playScene, STUDIO_SCENE].filter(Boolean);
+    if (!liveOk) notes.push('⚠ escolha a "cena ao vivo" (a da câmera) pra eu pôr o placar nela');
+    for (const sc of overlayScenes) {
+      const exists = scenes.includes(sc) || created.has(sc) || sc === STUDIO_SCENE;
+      if (!exists) continue;
+      const has = (await sceneSources(sc)).some((s) => ovs.includes(s) || s === ovName);
+      if (has) continue;
+      if (apply) {
+        const V = (await obs.call('GetVideoSettings')) as { baseWidth: number; baseHeight: number };
+        const nowInputs = (await listObsInputs()).map((i) => i.name);
+        if (!ovs.length && !nowInputs.includes(ovName)) {
+          await obs.call('CreateInput', {
+            sceneName: sc, inputName: ovName, inputKind: 'browser_source',
+            inputSettings: { url: o.overlayUrl, width: V.baseWidth, height: V.baseHeight, shutdown: false, restart_when_active: false } as any,
+          });
+        } else {
+          await obs.call('CreateSceneItem', { sceneName: sc, sourceName: ovName });
+        }
+        // por cima de tudo
+        const item = (await obs.call('GetSceneItemId', { sceneName: sc, sourceName: ovName })) as { sceneItemId: number };
+        const items = await sceneItemsFull(sc);
+        await obs.call('SetSceneItemIndex', { sceneName: sc, sceneItemId: item.sceneItemId, sceneItemIndex: items.length - 1 }).catch(() => {});
+      }
+      say(`placar (overlay) colocado na cena "${sc}"`, `pôr o placar (overlay "${ovName}") por cima na cena "${sc}"`);
+    }
+
+    /* 5) Replay Buffer */
     const rb = (await obs.call('GetReplayBufferStatus').catch(() => ({ outputActive: false }))) as { outputActive: boolean };
     if (!rb.outputActive) {
-      const r = await startReplayBuffer();
-      notes.push(r.ok ? 'Replay Buffer ligado' : `⚠ ${r.error}`);
+      if (apply) {
+        const r = await startReplayBuffer();
+        notes.push(r.ok ? 'Replay Buffer ligado' : `⚠ ${r.error}`);
+      } else notes.push('ligar o Replay Buffer');
     }
-    if (!notes.length) notes.push('já estava tudo montado');
+    if (apply && !notes.length) notes.push('já estava tudo montado');
     return { ok: true, notes };
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message ?? e), notes };

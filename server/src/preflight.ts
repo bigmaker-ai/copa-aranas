@@ -55,7 +55,8 @@ export function registerPreflight(
 ): void {
   app.get('/api/preflight', async (_req, res) => {
     const st = deps.get();
-    const o = await obsPreflight();
+    const setupOpts = { overlayUrl: 'http://127.0.0.1:5173/?view=all', studioUrl: `http://127.0.0.1:${deps.port}/replay-out`, vinhetaFile: vinhetaFile() };
+    const o = await obsPreflight(setupOpts);
     const c = deps.counts();
     const s = loadSettings();
     const checks: Check[] = [];
@@ -71,17 +72,19 @@ export function registerPreflight(
     if (o.connected) {
       add(o.liveExists
         ? { id: 'live', group: 'obs', title: `Cena ao vivo: "${o.liveScene}"`, state: 'ok', detail: 'a cena da câmera — o overlay fica por cima dela', input: 'liveScene' }
-        : { id: 'live', group: 'obs', title: 'Escolher a cena ao vivo', state: 'fail', input: 'liveScene', detail: 'Qual cena do OBS tem a câmera do jogo? O placar vai por cima dela e o replay volta pra ela.' });
-      const montado = o.overlayInLive && o.replayScene.ok && o.studioScene;
-      add(montado
-        ? { id: 'setup', group: 'obs', title: 'Cenas e overlay montados no OBS', state: 'ok', detail: `overlay: ${o.overlaySources.join(', ')} · replay: ${o.replayScene.scene} · REPLAY MANUAL` , fix: 'obs-setup', fixLabel: 'conferir de novo' }
+        : {
+            id: 'live', group: 'obs', title: 'Escolher a cena ao vivo', state: 'fail', input: 'liveScene',
+            detail: o.suggestedLive
+              ? `Achei a câmera na cena "${o.suggestedLive}" — confira e clique em USAR ESSA. O placar vai por cima dela e o replay volta pra ela.`
+              : 'Qual cena do OBS tem a câmera do jogo? O placar vai por cima dela e o replay volta pra ela.',
+          });
+      // o plano do "Montar tudo" (vazio = nada a fazer); ⚠ = precisa de algo antes (cena ao vivo)
+      const todo = o.plan.filter((x) => !x.startsWith('⚠') && x !== 'ligar o Replay Buffer');
+      add(!todo.length
+        ? { id: 'setup', group: 'obs', title: 'Cenas e placar montados no OBS', state: 'ok', detail: `replay: "${o.replayScene.scene}" · Replay Studio: "${o.studioScene ? 'ok' : '—'}" · placar: ${o.overlaySources.join(', ') || '—'}`, fix: 'obs-setup', fixLabel: 'conferir de novo' }
         : {
             id: 'setup', group: 'obs', title: 'Montar as cenas no OBS', state: 'fail', fix: 'obs-setup', fixLabel: 'MONTAR TUDO NO OBS',
-            detail: [
-              !o.overlayInLive && 'falta o overlay (placar) na cena ao vivo',
-              !o.replayScene.ok && `falta a cena "${o.replayScene.scene}"`,
-              !o.studioScene && 'falta a cena REPLAY MANUAL',
-            ].filter(Boolean).join(' · ') + ' — eu crio tudo (não apago nada seu).',
+            detail: 'Vou: ' + todo.join(' · ') + '. Uso o que já existe e não apago nada; o que eu criar leva "[CA]" no nome.',
           });
       add(o.replayBuffer.active
         ? { id: 'rb', group: 'obs', title: 'Replay Buffer ligado', state: 'ok', detail: 'o botão GRAVAR REPLAY funciona' }
@@ -89,10 +92,6 @@ export function registerPreflight(
       add(c.overlay > 0
         ? { id: 'ov', group: 'obs', title: 'Overlay aparecendo no OBS', state: 'ok', detail: `${c.overlay} tela(s) do overlay conectada(s)` }
         : { id: 'ov', group: 'obs', title: 'Overlay ainda não apareceu no OBS', state: 'warn', detail: 'depois de montar as cenas, deixe a cena ao vivo aberta no OBS (se continuar, clique com o botão direito na fonte "Overlay" → Atualizar)' });
-      if (vinhetaFile())
-        add(o.vinheta.ok
-          ? { id: 'vin', group: 'obs', title: 'Vinheta do replay', state: 'ok', detail: o.vinheta.scene, optional: true }
-          : { id: 'vin', group: 'obs', title: 'Vinheta do replay', state: 'warn', detail: 'achei o arquivo da vinheta — "Montar tudo" cria a cena dela', fix: 'obs-setup', fixLabel: 'montar', optional: true });
     }
 
     /* ── JOGO ── */
@@ -124,7 +123,7 @@ export function registerPreflight(
       : { id: 'phone', group: 'extra', title: 'Celular do operador', state: 'warn', goto: 'ajustes', optional: true, detail: 'opcional: Ajustes → Conectar celular → escaneie o QR com o app' });
 
     const fails = checks.filter((x) => x.state === 'fail' && !x.optional).length;
-    res.json({ ok: true, ready: fails === 0, fails, checks, scenes: o.scenes, liveScene: o.liveScene });
+    res.json({ ok: true, ready: fails === 0, fails, checks, scenes: o.scenes, liveScene: o.liveExists ? o.liveScene : o.suggestedLive });
   });
 
   app.post('/api/preflight/fix/:id', async (req, res) => {
