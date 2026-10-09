@@ -309,7 +309,7 @@ export function isChance(raw: string): boolean {
 }
 
 const RE = {
-  goal: /\bgo{2,}l+\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
+  goal: /\bgo{2,}l+o*\b|\bgolo\b|\be gol\b|\bgol (do|da|de|dele|deles)\b|\bgolaco\b|\bbalanca (a|as) rede|\bpra dentro do gol\b|\bmandou pra rede\b/,
   goalNo: /\bquase\b|\bperde(u)?\b|\banulad|\bimpedid|nao (foi|vale|valeu|e) gol|seria (o )?gol|era (o )?gol|se (fosse|entra|entrasse)|\bna trave\b|\bpra fora\b|\bdefende(u)?\b|\bdefesa\b|\breplay\b|\bde novo o gol\b|\brevendo\b/,
   yellow: /cartao amarelo|\bamarelo (pra|para)\b|\bamarelou\b|\bleva o amarelo\b|\brecebe o amarelo\b/,
   red: /cartao vermelho|vermelho direto|\bexpuls|\bleva o vermelho\b|\brecebe o vermelho\b|segundo amarelo/,
@@ -317,6 +317,8 @@ const RE = {
   sub: /\bsubstitui|\balteracao\b|\bmexe(u)? no time\b|\b(sai|saiu|saio)\b.*\b(entra|entrou|entre)\b|\b(entra|entrou|entre)\b.*\bno lugar d|\b(entra|entrou)\b.*\b(sai|saiu|saindo)\b/,
   // "come(ça/çou)…" tolerante ao Whisper ("comeão", "comear"), mas não "comentar"/"comemorar"
   kickoff: /\b(come(?!nt|m)\w*|inici\w*|autoriz\w*|apita\w*)\b.{0,30}\b(jogo|partida)\b|\b[bv]ola rolando\b|\brola a bola\b|\b(ta|esta) valendo\b/,
+  // começo de tempo dito de vários jeitos (o QUAL depende da fase: pré-jogo → início, intervalo → 2º tempo)
+  start: /\bdamos (o )?inicio\b|\binicio (de|do|da|ao|a) (jogo|partida|segundo|etapa)\b|\bsaida de bola\b|\bda (a )?saida\b|\bbola em jogo\b|\bcomecou\b|\b(ta|esta) rolando\b|\bvai rolando\b|\bapit\w* (o )?(arbitro|juiz)\b|\b(arbitro|juiz) apit\w*\b|\bautoriz\w*\b|\brecomec\w*\b|\bvolta (o|a) (jogo|bola|partida)\b/,
   // o início ainda NÃO aconteceu ("vai começar", "daqui a pouco começa")
   notYet: /\b(vai|vamos|daqui|logo mais|ja ja|instantes|prestes|minutos para|antes d|aguard|espera|ainda nao|quando)\b/,
   second: /\b(comeca|comecou|recomeca|recomecou|inicia|iniciou)\w*\b.{0,25}\bsegundo tempo\b|\bbola rolando (para|pro) (o )?segundo tempo\b|\bsegundo tempo (ja )?(comeca|comecou|rolando)/,
@@ -335,7 +337,9 @@ const RE = {
  * Usa o estado (fase do jogo) pra descartar o que não faz sentido agora.
  */
 export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
-  const text = norm(raw);
+  const text = norm(raw)
+    .replace(/\ba pit(a|ou|ando)\b/g, 'apit$1')
+    .replace(/\b(abetro|arbito|arbtro|arta|albitro)\b/g, 'arbitro');
   if (!text) return [];
   const words = text.split(' ');
   const period = st.clock.period;
@@ -348,8 +352,11 @@ export function parseNarration(raw: string, st: OverlayState): MatchEvent[] {
   const sideOf = (): Side | null => teams[0]?.side ?? players[0]?.p.side ?? null;
 
   // ── fases do jogo ──
-  if ((period === 'HT' || /segundo tempo/.test(text)) && RE.second.test(text) && period !== '2H') out.push({ kind: 'second_half' });
-  else if (RE.kickoff.test(text) && !RE.notYet.test(text) && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
+  const starts = (RE.kickoff.test(text) || RE.start.test(text)) && !RE.notYet.test(text);
+  if ((period === 'HT' || /segundo tempo/.test(text)) && RE.second.test(text) && !RE.notYet.test(text) && period !== '2H') out.push({ kind: 'second_half' });
+  // no INTERVALO, "rola a bola / damos início / apita o árbitro" = começou o 2º tempo
+  else if (period === 'HT' && starts) out.push({ kind: 'second_half' });
+  else if (starts && (period === 'PRE' || period === 'FT') && !/segundo tempo/.test(text)) out.push({ kind: 'kickoff' });
   if (RE.half.test(text) && period === '1H') out.push({ kind: 'halftime' });
   if (RE.full.test(text) && (period === '2H' || period === 'ET2' || period === 'PEN')) out.push({ kind: 'fulltime' });
   // "apitou o fim", "encerrou", "terminou o tempo"… — só depois de 15 min de bola rolando (segurança)
