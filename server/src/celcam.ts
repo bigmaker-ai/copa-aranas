@@ -252,7 +252,11 @@ export function registerCelcam(
     const fr = f.length > 1 ? f[f.length - 1].n - f[0].n : 0;
     const fps = Number(s.fps) || 0, lost = Number(s.lostPct) || 0, jit = Number(s.jitter) || 0;
     const p = t.pub && Date.now() - t.pub.at < 5000 ? t.pub : null;
-    const lim = p?.limit === 'bandwidth' ? 'Wi-Fi fraco' : p?.limit === 'cpu' ? 'celular no limite' : '';
+    const lim =
+      p?.limit === 'bandwidth' ? 'Wi-Fi fraco'
+      : p?.limit === 'cpu' ? 'celular no limite'
+      : p?.camFps && p.camFps < 22 ? 'a câmera entrega poucos quadros (pouca luz?)'
+      : '';
     if (fps < 15 || lost > 3 || fr >= 2) return { level: 'bad', why: fr >= 2 ? 'a imagem está travando' : lost > 3 ? 'perdendo muito sinal' : 'imagem muito picotada' };
     if (fps < 24 || lost > 1 || jit > 60 || fr >= 1 || lim) return { level: 'weak', why: lim || (fr ? 'deu uma travadinha' : 'sinal oscilando') };
     return { level: 'ok', why: '' };

@@ -59,7 +59,7 @@ const post = async (p: string, body?: unknown) => {
   }
 };
 
-interface Tele { fps?: number; h?: number; mbps?: number; limit?: string; rtt?: number | null; freezes?: number; lostPct?: number; jitter?: number }
+interface Tele { camFps?: number; fps?: number; h?: number; mbps?: number; limit?: string; rtt?: number | null; freezes?: number; lostPct?: number; jitter?: number }
 interface CelCam {
   id: string;
   name: string;
@@ -77,6 +77,7 @@ function health(c: CelCam): { txt: string; bad: boolean } {
   if (!c.online) return { txt: 'desconectado', bad: true };
   if (!s) return { txt: 'o OBS ainda não recebe (navegador do OBS?)', bad: true };
   const parts = [`${s.h ?? '?'}p · ${s.fps ?? 0} fps`];
+  if (p?.camFps) parts.push(`câmera ${p.camFps} fps`);
   if (p?.mbps != null) parts.push(`${p.mbps} Mbps`);
   if (s.lostPct) parts.push(`perda ${s.lostPct}%`);
   if (s.jitter != null) parts.push(`oscila ${s.jitter} ms`);

@@ -220,10 +220,16 @@
   /* ── 2) câmera ── */
   async function openCamera() {
     const h = quality === '720' ? 720 : 1080;
-    const s = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facing }, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } },
-      audio: false,
-    });
+    const base = { facingMode: { ideal: facing }, width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h } };
+    // muitos celulares abrem a câmera em 15 quadros se não EXIGIR mais (e no escuro baixam sozinhos):
+    // pede no mínimo 24; se o aparelho não aceitar, cai pro pedido simples
+    let s;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ video: { ...base, frameRate: { min: 24, ideal: 30, max: 30 } }, audio: false });
+    } catch (e) {
+      if (e.name !== 'OverconstrainedError' && e.name !== 'ConstraintNotSatisfiedError') throw e;
+      s = await navigator.mediaDevices.getUserMedia({ video: { ...base, frameRate: { ideal: 30, max: 30 } }, audio: false });
+    }
     const old = stream;
     stream = s;
     $('prev').srcObject = s;
@@ -231,6 +237,8 @@
     // troca a imagem nas conexões abertas sem renegociar
     for (const pc of pcs.values()) pc.getSenders().filter((x) => x.track?.kind === 'video').forEach((x) => x.replaceTrack(track));
     old?.getTracks().forEach((t) => t.stop());
+    // trava a câmera em 30 quadros fixos quando o aparelho deixa (sem cair pra 15 na pouca luz)
+    try { await track.applyConstraints({ ...track.getConstraints(), frameRate: { min: 24, ideal: 30, max: 30 } }); } catch {}
     setupControls(track);
   }
   function setupControls(track) {
@@ -337,6 +345,13 @@
   // o que está saindo de verdade (resolução/fps/taxa/o que limita) — o operador vê se o Wi-Fi
   // está bom, e o PC recebe a mesma medida (painel mostra a saúde de cada câmera)
   let lastBytes = 0, lastT = 0, teleAt = 0;
+  let camFrames = 0, camFps = 0, camT = performance.now();
+  const prevEl = $('prev');
+  if (prevEl.requestVideoFrameCallback) {
+    const onFrame = () => { camFrames++; prevEl.requestVideoFrameCallback(onFrame); };
+    prevEl.requestVideoFrameCallback(onFrame);
+  }
+  setInterval(() => { const n = performance.now(); camFps = Math.round(camFrames / ((n - camT) / 1000)); camFrames = 0; camT = n; }, 1000);
   const LIMIT_MSG = {
     bandwidth: '📶 Wi-Fi fraco: chegue mais perto do roteador ou use 720p',
     cpu: '🔥 celular no limite: use 720p (ou deixe ele esfriar)',
@@ -356,11 +371,13 @@
     lastBytes = out.bytesSent; lastT = now;
     const fps = Math.round(out.framesPerSecond || 0);
     const limit = out.qualityLimitationReason && out.qualityLimitationReason !== 'none' ? out.qualityLimitationReason : '';
-    $('stats').textContent = `${out.frameHeight || '?'}p · ${fps} fps · ${mbps.toFixed(1)} Mbps${limit ? ' ⚠' : ''}`;
+    const camTxt = camFps ? ` (câmera ${camFps})` : '';
+    $('stats').textContent = `${out.frameHeight || '?'}p · ${fps} fps${camTxt} · ${mbps.toFixed(1)} Mbps${limit ? ' ⚠' : ''}`;
     if (limit && LIMIT_MSG[limit]) say($('msg2'), LIMIT_MSG[limit]);
+    else if (camFps && camFps < 22) say($('msg2'), '💡 a câmera está entregando poucos quadros: pouca luz? Aponte pra um lugar mais claro (ou use 720p)');
     if (me && now - teleAt > 2000) {
       teleAt = now;
-      api(`/api/celcam/${me.id}/tele`, { role: 'pub', fps, h: out.frameHeight, mbps: +mbps.toFixed(2), limit, rtt: rtt != null ? Math.round(rtt * 1000) : null, conns: pcs.size });
+      api(`/api/celcam/${me.id}/tele`, { role: 'pub', fps, camFps, camSet: stream?.getVideoTracks()[0]?.getSettings().frameRate ?? null, h: out.frameHeight, mbps: +mbps.toFixed(2), limit, rtt: rtt != null ? Math.round(rtt * 1000) : null, conns: pcs.size });
     }
   }, 1000);
 
