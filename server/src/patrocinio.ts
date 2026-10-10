@@ -713,6 +713,21 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     toggle: () => run(() => (active ? exit() : enter())),
     set: (on: boolean) => run(() => (on ? enter() : exit())),
     heard: heardText,
+    /** "MONTAR TUDO NO OBS": a tela de patrocínio (plano quando apply=false) */
+    setup: async (apply: boolean): Promise<string[]> => {
+      try {
+        scan.at = 0;
+        await scanObs();
+        const ok = scan.caScene && scan.caParts;
+        if (!apply) return ok ? [] : [`criar a tela de patrocínio "${PATRO_SCENE}"`];
+        if (ok) return [];
+        await run(() => ensureScene());
+        scan.at = 0;
+        return [`tela de patrocínio "${PATRO_SCENE}" montada`];
+      } catch (e) {
+        return [`⚠ patrocínio: ${String((e as Error)?.message ?? e)}`];
+      }
+    },
     /** nomes das marcas (dica pro Whisper escrever certo) */
     brands: () => [...new Set(cfg.arts.filter((a) => a.on).flatMap((a) => brandOf(a.file).split(/\s+/).filter((w) => !GENERIC.has(norm(w)) && w.length >= 3)))],
     /** o Claude entendeu parada / volta numa frase que as regras não pegaram */

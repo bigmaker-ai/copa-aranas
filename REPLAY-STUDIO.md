@@ -146,3 +146,15 @@ do replay/vinheta/patrocínio** (espera voltar pro ao vivo).
 - Não achou (apelido, jogador novo) → o **nome que o narrador falou** (+ número, se falou).
 - Antes de ir pro ar dá pra **corrigir o nome/número**, mandar **agora** ou **cancelar**.
   Gol anulado tira o autor da fila. Botões 🧪 testam as duas versões.
+
+
+## 📺 Intervalo e Começaremos em instantes
+
+Montadas pelo **MONTAR TUDO NO OBS** (aba Preparar), junto com replay, Replay Studio, placar e a tela de
+patrocínio: cenas **"[CA] Começaremos em instantes"** e **"[CA] Intervalo"**.
+- Propagandas: os vídeos da pasta escolhida (painel → Jogo → 📺 → ⚙) tocam um atrás do outro, em loop.
+  Com propaganda, por cima só uma faixa ("INTERVALO · RAN 0×0 AVP"); sem pasta, tela inteira com
+  confronto, placar/gols ou rodada/estádio/horário e as logos dos patrocinadores.
+- **Mic mutado sozinho**: entrou numa dessas cenas (pelo botão ou direto no OBS) → as capturas de áudio
+  (microfones, desktop, câmera) são mutadas — só fica o som das propagandas; saiu → volta só o que o
+  sistema mutou. Dá pra escolher exatamente quais fontes mutar.

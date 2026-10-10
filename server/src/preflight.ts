@@ -77,12 +77,15 @@ export function registerPreflight(
     port: number;
     /** novo jogo: placar 0 x 0 + relógio no pré-jogo */
     resetGame: () => void;
+    /** partes extras do "MONTAR TUDO" (patrocínio, intervalo…): apply=false devolve o plano */
+    extraSetup?: (apply: boolean) => Promise<string[]>;
   },
 ): void {
   app.get('/api/preflight', async (_req, res) => {
     const st = deps.get();
     const setupOpts = { overlayUrl: 'http://127.0.0.1:5173/?view=all', studioUrl: `http://127.0.0.1:${deps.port}/replay-out`, vinhetaFile: vinhetaFile() };
     const o = await obsPreflight(setupOpts);
+    if (o.connected && deps.extraSetup) o.plan = [...o.plan, ...(await deps.extraSetup(false).catch(() => []))];
     const c = deps.counts();
     const s = loadSettings();
     const checks: Check[] = [];
@@ -171,11 +174,17 @@ export function registerPreflight(
   app.post('/api/preflight/fix/:id', async (req, res) => {
     const id = req.params.id;
     if (id === 'obs-setup') {
-      return res.json(await obsSetupAll({
+      const r = await obsSetupAll({
         overlayUrl: 'http://127.0.0.1:5173/?view=all',
         studioUrl: `http://127.0.0.1:${deps.port}/replay-out`,
         vinhetaFile: vinhetaFile(),
-      }));
+      });
+      if (r.ok && deps.extraSetup) {
+        const more = await deps.extraSetup(true).catch((e) => [`⚠ ${String(e?.message ?? e)}`]);
+        r.notes = [...r.notes.filter((n) => n !== 'já estava tudo montado'), ...more];
+        if (!r.notes.length) r.notes = ['já estava tudo montado'];
+      }
+      return res.json(r);
     }
     if (id === 'replay-buffer') return res.json(await startReplayBuffer());
     if (id === 'python') return res.json(await ensurePy(['cv2', 'numpy', 'sounddevice', 'faster_whisper', 'imageio_ffmpeg']));

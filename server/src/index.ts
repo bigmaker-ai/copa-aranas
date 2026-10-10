@@ -70,6 +70,7 @@ import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
 import { registerBanco } from './banco.js';
+import { registerTelas } from './telas.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -963,6 +964,9 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
   else if (ev.kind === 'fulltime') lances.buildFor('jogo');
 }
 
+/* telas de pausa: intervalo e "começaremos em instantes" (propagandas + mic mutado sozinho) */
+const telas = registerTelas(app, { overlayBase: 'http://127.0.0.1:5173', liveScene: () => loadSettings().replay.liveScene });
+
 /* reservas no rodapé: 1 min depois do início (vigia o relógio — vale botão ou voz) */
 registerBanco(app, {
   get: () => store.get(),
@@ -1054,6 +1058,7 @@ registerPreflight(app, {
   get: () => store.get(),
   counts: () => hub.counts(),
   resetGame,
+  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply))],
 });
 
 function onWsConnection(socket: import('ws').WebSocket) {
