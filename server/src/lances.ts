@@ -61,6 +61,8 @@ interface Deps {
 
 export interface LancesApi {
   mark: (kind: LanceKind, label: string, at?: number) => Lance;
+  /** ● GRAVAR REPLAY à mão → lance (melhores momentos) */
+  fromReplay: (file: string, endAt?: number) => Lance;
   /** gol confirmado: marca + replay automático (se ligado) */
   goal: (label: string, at: number) => void;
   /** gol anulado: o último gol desse time vira "anulado" (e não vai mais pro replay automático) */
@@ -147,6 +149,26 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     save();
     scheduleSave(at);
     console.log(`[lances] ${l.minute} ${kind}: ${label}`);
+    return l;
+  }
+
+  /**
+   * ● GRAVAR REPLAY apertado à mão (conta até 5 depois do lance) → entra na lista e nos MELHORES
+   * MOMENTOS com o mesmo trecho do ▶ REPLAY (os últimos ~12 s). Se o lance já estava marcado
+   * (gol, celular, narrador), só usa este arquivo nele — não duplica.
+   */
+  function fromReplay(file: string, endAt = Date.now()): Lance {
+    const at = endAt - 5000;
+    const near = data.lances.find((l) => Math.abs(l.at - at) < 10_000);
+    if (near) {
+      if (!near.clip) { near.clip = { path: file, endAt }; save(); }
+      return near;
+    }
+    const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind: 'manual', label: '● Replay', ...minuteNow(), clip: { path: file, endAt } };
+    data.lances.push(l);
+    phonesDone.add(l.id); // os ângulos dos celulares/multiview já são cortados pelo GRAVAR REPLAY
+    save();
+    console.log(`[lances] ${l.minute} replay manual → melhores momentos`);
     return l;
   }
 
@@ -321,5 +343,5 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     res.json({ ok: true, seconds: data.tailSec ?? 12 });
   });
 
-  return { mark, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
+  return { mark, fromReplay, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
 }

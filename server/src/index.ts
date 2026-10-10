@@ -294,6 +294,7 @@ app.post('/api/replay/save', async (_req, res) => {
   if (r.ok && r.path) {
     const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     addTake({ path: r.path, label: `Lance ${hh}`, kind: 'buffer' }, '@program');
+    lances.fromReplay(r.path); // entra nos melhores momentos
   } else if (r.ok && !r.path) {
     return res.json({ ok: false, error: 'o OBS gravou mas não devolveu o arquivo — tente de novo' });
   }
