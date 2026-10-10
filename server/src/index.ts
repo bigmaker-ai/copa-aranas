@@ -732,6 +732,8 @@ async function studioAllowedDirs(): Promise<string[]> {
   const dirs = new Set(studioDirCache.dirs);
   for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
   dirs.add(HIGHLIGHTS_DIR); // melhores momentos
+  // gravação completa de cada celular (pedaços de 5 min)
+  for (const r of await celcam.recordingDirs().catch(() => [])) dirs.add(r.dir);
   return [...dirs];
 }
 
@@ -746,6 +748,7 @@ app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 
 app.get('/api/studio/clips', async (_req, res) => {
   const takes = replayState().takes;
   const byPath = new Map(takes.map((t) => [path.resolve(t.path).toLowerCase(), t]));
+  const celDirs = new Map((await celcam.recordingDirs().catch(() => [])).map((r) => [path.resolve(r.dir).toLowerCase(), r.label]));
   const seen = new Set<string>();
   const clips: Array<{
     id: string;
@@ -779,8 +782,8 @@ app.get('/api/studio/clips', async (_req, res) => {
       clips.push({
         id: studioId(full),
         name: f,
-        label: tk?.label ?? gravacao.labelOf(full) ?? f.replace(VIDEO_EXT, ''),
-        kind: tk ? tk.kind : /replay/i.test(f) ? 'buffer' : 'file',
+        label: tk?.label ?? gravacao.labelOf(full) ?? celDirs.get(path.resolve(dir).toLowerCase())?.(full, st.mtimeMs) ?? f.replace(VIDEO_EXT, ''),
+        kind: tk ? tk.kind : celDirs.has(path.resolve(dir).toLowerCase()) ? 'cam' : /replay/i.test(f) ? 'buffer' : 'file',
         createdAt: tk?.createdAt ?? st.mtimeMs,
         size: st.size,
         thumb: tk?.thumb,

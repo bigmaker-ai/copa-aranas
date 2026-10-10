@@ -68,7 +68,7 @@ export function registerCelcam(
     fs.mkdirSync(recRoot, { recursive: true });
     return recRoot;
   }
-  // gravação velha (mais de 8 h) sai sozinha
+  // gravação velha (mais de 2 dias) sai sozinha — dá pra rever o jogo no dia seguinte
   setTimeout(async () => {
     try {
       const root = await recDir();
@@ -77,7 +77,7 @@ export function registerCelcam(
         if (!fs.statSync(dir).isDirectory() || d === 'trechos') continue;
         for (const f of fs.readdirSync(dir)) {
           const full = path.join(dir, f);
-          if (Date.now() - fs.statSync(full).mtimeMs > 8 * 3600_000) fs.rmSync(full, { force: true });
+          if (Date.now() - fs.statSync(full).mtimeMs > 48 * 3600_000) fs.rmSync(full, { force: true });
         }
       }
     } catch {
@@ -315,5 +315,27 @@ export function registerCelcam(
   const recording = (id: string) => [...segs.values()].some((s) => s.cam === id && Date.now() - s.lastAt < 5000);
   app.get('/api/celcam/rec', (_req, res) => res.json({ ok: true, cams: cams.map((c) => ({ id: c.id, recording: recording(c.id) })) }));
 
-  return { onCel, cutPhones };
+  /** pastas com a gravação COMPLETA de cada celular (pro Replay Studio listar) + rótulo de cada pedaço */
+  async function recordingDirs(): Promise<Array<{ dir: string; label: (file: string, mtimeMs: number) => string }>> {
+    const root = await recDir();
+    const out: Array<{ dir: string; label: (file: string, mtimeMs: number) => string }> = [];
+    let subs: string[] = [];
+    try { subs = fs.readdirSync(root); } catch { return out; }
+    for (const d of subs) {
+      const dir = path.join(root, d);
+      if (d === 'trechos' || !fs.statSync(dir).isDirectory()) continue;
+      const name = cams.find((c) => c.id === d)?.name ?? d;
+      const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      out.push({
+        dir,
+        label: (file, mtimeMs) => {
+          const start = Number(path.basename(file).replace(/\D/g, ''));
+          return `📱 ${name} · ${start > 1e12 ? hhmm(start) : '?'}–${hhmm(mtimeMs)} (gravação completa)`;
+        },
+      });
+    }
+    return out;
+  }
+
+  return { onCel, cutPhones, recordingDirs };
 }

@@ -171,3 +171,10 @@ patrocínio: cenas **"[CA] Começaremos em instantes"** e **"[CA] Intervalo"**.
    em partes de 5 min (3–15). Cada parte pronta aparece no **Replay Studio** como "🎥 Jogo · parte N · 11'–15'"
    pra rever qualquer lance antigo. **📂 FECHAR A PARTE AGORA**: fecha e começa outra na hora (~1 s de
    corte) — o trecho até agora fica disponível já. Parou à mão no meio do jogo: não religa sozinho.
+
+3. **Gravação completa de cada celular** — cada câmera de celular grava o jogo todo (pedaços de 5 min);
+   aparecem no Replay Studio como "📱 Nome · 14:05–14:10 (gravação completa)". Ficam 2 dias no PC
+   (pasta da gravação → `celulares/<nome>`), depois saem sozinhas.
+- Câmeras da ATEM uma por uma: a ATEM Mini Pro só entrega pro PC o que está NO AR (isso já é a
+  "gravação do jogo inteiro"). Pra ter cada câmera separada: ATEM Mini Pro **ISO** (grava as 4 entradas
+  no SSD) ou o cartão de memória de cada câmera.
