@@ -172,3 +172,18 @@ melhor" no intervalo, "lembrando o gol", "jogo valendo a liderança", "procura o
 
 Mostra acertos, ALARMES FALSOS (o pior: mexe no jogo sem ter acontecido) e o que escapou.
 Sempre que um narrador falar algo que o sistema errar, acrescente a frase aqui antes de ajustar a regra.
+
+
+## O manual manda
+
+O que o operador já fez pelo painel, a voz não repete: +1 no placar (ou o botão de gol/cartão/
+substituição/momento) trava o mesmo acontecimento vindo do narrador por um tempo — "Gol do Ranca Toco!"
+logo depois de você somar o gol é ignorado (não soma de novo). Início/intervalo/fim já eram protegidos
+pela fase do placar.
+
+## 🪑 Reservas no rodapé
+
+Painel → aba Jogo → **🪑 Reservas no rodapé**. O sistema vigia o RELÓGIO: começou o 1º tempo (pelo botão
+ou pela voz) → 1 min depois (30 s a 3 min) entra embaixo a faixa com os reservas do mandante e, logo
+depois, a do visitante. Opção "também no 2º tempo". Nunca em cima de replay/patrocínio. Os reservas vêm
+da escalação montada na aba **Escalação** (sem escalação, o painel avisa). Botões "mostrar agora".

@@ -39,6 +39,8 @@ export type Cue =
   | { name: 'lowerThird:show'; title: string; subtitle?: string }
   | { name: 'lowerThird:hide' }
   | { name: 'goal'; team: Side; player?: string; assist?: string }
+  /** reservas de um time no rodapé (1 min depois do início) */
+  | { name: 'bench'; team: Side }
   /** autor do gol (entra uns minutos depois do gol, fora do replay) */
   | { name: 'scorer'; team: Side; player: string; number?: number; photo?: string; minute?: string; found: boolean }
   | { name: 'card'; team: Side; player?: string; card: 'yellow' | 'red'; number?: number; photo?: string }

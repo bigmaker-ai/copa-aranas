@@ -69,6 +69,7 @@ import { registerPatrocinio } from './patrocinio.js';
 import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
+import { registerBanco } from './banco.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -962,6 +963,14 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
   else if (ev.kind === 'fulltime') lances.buildFor('jogo');
 }
 
+/* reservas no rodapé: 1 min depois do início (vigia o relógio — vale botão ou voz) */
+registerBanco(app, {
+  get: () => store.get(),
+  cue: fireCue,
+  program: () => currentProgramScene(),
+  replayActive: () => !!(store.get() as any).replay?.active,
+});
+
 /* disputa de pênaltis: placar próprio embaixo da tela */
 const penalties = registerPenalties(app, {
   get: () => store.get(),
@@ -1085,6 +1094,9 @@ function onWsConnection(socket: import('ws').WebSocket) {
       }
       case 'score': {
         broadcastState(store.score(m.team, { delta: m.delta, value: m.value }));
+        // +1 no botão = gol já marcado à mão (o "gol" do narrador pra esse time não soma de novo)
+        if ((m.delta ?? 0) > 0) narrador.manual({ kind: 'goal', team: m.team });
+        else if ((m.delta ?? 0) < 0) narrador.manual({ kind: 'goal_cancel', team: m.team });
         break;
       }
       case 'clock': {

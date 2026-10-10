@@ -59,7 +59,7 @@ export function registerNarrador(
     /** cada frase ouvida (lances marcados sozinhos, patrocínio, Claude); handled = as regras entenderam */
     onHeard?: (text: string, handled: boolean) => void;
   },
-): { suggest: (ev: MatchEvent, text: string) => void } {
+): { suggest: (ev: MatchEvent, text: string) => void; manual: (ev: MatchEvent) => void } {
   let cfg = loadCfg();
   /** "vai sozinho pro ar"? (cobrança de pênalti vem ligada de fábrica: é pra ser rápido) */
   const autoOn = (kind: MatchEvent['kind']) => cfg.auto[kind] ?? kind === 'pen_kick';
@@ -455,16 +455,27 @@ export function registerNarrador(
   });
 
   /* ── momentos do jogo pelo botão do operador ── */
+  /* ── O MANUAL MANDA: o que o operador já fez pelo painel, a voz não repete ──
+     (ex.: somou o gol no botão e o narrador grita "gol" depois → não soma de novo) */
+  function manual(ev: MatchEvent) {
+    const key = evKey(ev);
+    recent.push({ key, at: Date.now(), auto: true }); // trava de repetição como se a voz já tivesse feito
+    for (const s of suggestions.filter((x) => evKey(x.event) === key || (ev.kind === 'goal' && x.event.kind === 'goal' && x.event.team === ev.team))) drop(s.id);
+    if (ev.kind === 'goal' && pending) { clearTimeout(pending.timer); pending = null; lastShoutGoal = Date.now(); }
+    noteGoal(ev);
+    push();
+  }
+
   app.post('/api/match/event', (req, res) => {
     const ev = req.body as MatchEvent;
     if (!ev || typeof ev.kind !== 'string') return res.json({ ok: false, error: 'evento inválido' });
     const r = applyMatchEvent(ev, deps);
-    if (r.ok) { noteGoal(ev); deps.onEvent?.(ev); }
+    if (r.ok) { manual(ev); deps.onEvent?.(ev); }
     res.json(r);
   });
 
   process.on('exit', () => proc?.kill());
-  return { suggest };
+  return { suggest, manual };
 }
 
 export type { OverlayState };

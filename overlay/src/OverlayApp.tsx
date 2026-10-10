@@ -14,6 +14,7 @@ import { SubStinger, SUB_DURATION } from './remotion/SubStinger.js';
 import { CardStinger, CARD_DURATION } from './remotion/CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
 import { ScorerCard, SCORER_DURATION } from './remotion/ScorerCard.js';
+import { BenchStrip, BENCH_DURATION } from './remotion/BenchStrip.js';
 import type { Cue } from '@aranas/shared';
 
 type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
@@ -21,6 +22,7 @@ const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
 const isCard = (c: Cue): c is CueOf<'card'> => c.name === 'card';
 const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
 const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
+const isBench = (c: Cue): c is CueOf<'bench'> => c.name === 'bench';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
@@ -171,6 +173,14 @@ export function OverlayApp() {
         })} />
 
       <PenaltyBoard state={state} />
+
+      <OneShotLayer cues={cueLog} state={state} match={isBench} component={BenchStrip} duration={BENCH_DURATION}
+        toProps={(c, st) => ({
+          // a camada monta vazia: tudo opcional
+          teamName: c.team ? st.teams[c.team].name : '', teamShort: c.team ? st.teams[c.team].shortName : '',
+          teamLogo: c.team ? st.teams[c.team].logoUrl : undefined, teamColor: c.team ? st.teams[c.team].color : undefined,
+          reserves: c.team ? (st.lineupStore?.[c.team]?.reserves ?? []) : [],
+        })} />
 
       <GoalLayer event={lastCue} state={state} />
       <ReplayLayer event={lastCue} state={state} />
