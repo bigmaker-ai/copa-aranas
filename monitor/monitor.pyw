@@ -1114,9 +1114,18 @@ class Painel:
             return
         stuck = [n for n, p in PORTS.items() if port_alive(p)]
         if stuck:
-            self.log(f"Portas ainda ocupadas ({', '.join(stuck)}) — limpando processos presos…")
+            self.log(f"Portas ainda ocupadas ({', '.join(stuck)}) — fechando o que sobrou da Copa…")
             self._taskkill_node(quiet=True)
             time.sleep(1.5)
+            for n, p in PORTS.items():
+                if port_alive(p):
+                    who = self._port_owner(p)
+                    nome = "Big Editor" if "big editor" in who.lower() else (who[:80] or "outro programa")
+                    self.log(f"!! a porta {p} ({n}) está sendo usada por: {nome}. Feche esse programa "
+                             f"antes do jogo — senão o {n.lower()} da Copa não abre.")
+        # OBS junto (se a opção estiver ligada)
+        if self.prefs.get("abrir_obs", True):
+            threading.Thread(target=self._ensure_obs, daemon=True).start()
 
         if not self.modo_antigo.get():
             self._npm_install_if_needed(npm)
@@ -1337,12 +1346,73 @@ class Painel:
         self.log("Feito. Clique em  ▶ INICIAR TUDO.")
 
     def _taskkill_node(self, quiet: bool = False):
+        """encerra SÓ os processos Node da Copa (os que rodam desta pasta / o servidor ts-hooks) —
+        nunca o Big Editor, o Adobe ou outro programa que use Node"""
         if os.name != "nt":
             return
-        out = subprocess.run(["taskkill", "/F", "/IM", "node.exe"], capture_output=True, text=True)
+        ps = ("$r = '" + ROOT.replace("'", "''") + "'; $n = 0; "
+              "Get-CimInstance Win32_Process -Filter \"name='node.exe'\" | "
+              "Where-Object { $_.CommandLine -and ($_.CommandLine -like \"*$r*\" -or $_.CommandLine -match 'ts-hooks') } | "
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        n = (out.stdout or "0").strip().splitlines()[-1:] or ["0"]
         if not quiet:
-            self.log("Processos Node encerrados." if out.returncode == 0
-                     else "Nenhum processo Node preso encontrado.")
+            self.log(f"Processos da Copa encerrados: {n[0]}." if n[0] != "0" else "Nenhum processo da Copa preso.")
+
+    def _port_owner(self, port: int) -> str:
+        """nome do programa que está usando a porta (pra avisar quando não é a Copa)"""
+        try:
+            ps = (f"$c = Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; "
+                  "if ($c) { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($c.OwningProcess)\"; $p.CommandLine }")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                 timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+            return (out.stdout or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    # ---- OBS: abre junto (ou troca o "OBS fantasma" — aberto sem janela e sem responder) ---- #
+    def _obs_exe(self) -> str | None:
+        for c in (r"%ProgramFiles%\obs-studio\bin\64bit\obs64.exe", r"%ProgramFiles(x86)%\obs-studio\bin\64bit\obs64.exe",
+                  r"%ProgramFiles%\Steam\steamapps\common\OBS Studio\bin\64bit\obs64.exe"):
+            f = os.path.expandvars(c)
+            if os.path.isfile(f):
+                return f
+        return None
+
+    def _obs_running(self) -> bool:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq obs64.exe", "/NH"], capture_output=True, text=True,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        return "obs64.exe" in (out.stdout or "").lower()
+
+    def _launch_obs(self):
+        exe = self._obs_exe()
+        if not exe:
+            self.log("!! não achei o OBS instalado — abra ele você mesmo.")
+            return
+        # --disable-shutdown-check: não pergunta do "modo de segurança" depois de fechar à força
+        subprocess.Popen([exe, "--disable-shutdown-check"], cwd=os.path.dirname(exe))
+        self.log("OBS aberto.")
+
+    def _ensure_obs(self):
+        """roda numa thread: OBS fechado → abre; aberto mas sem responder por 25 s (fantasma) → troca"""
+        host, port = obs_target()
+        if not self._obs_running():
+            self.log("Abrindo o OBS…")
+            self.root.after(0, self._launch_obs)
+            return
+        for _ in range(25):
+            if port_alive(port, host):
+                self.log("OBS já aberto e respondendo.")
+                return
+            time.sleep(1)
+        self.log("O OBS está aberto mas não responde (\"OBS fantasma\") — fechando e abrindo de novo…")
+        subprocess.run(["taskkill", "/F", "/IM", "obs64.exe"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        time.sleep(3)
+        if self._obs_running():
+            self.log("!! não consegui fechar o OBS (está como administrador?). Feche no Gerenciador de Tarefas.")
+            return
+        self.root.after(0, self._launch_obs)
 
     def clear_vite(self):
         self.stop(quiet=True)
