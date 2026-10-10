@@ -143,6 +143,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const keep = new Set(arts.map((a) => path.basename(a.out)));
     for (const f of fs.readdirSync(OUT_DIR)) if (!keep.has(f)) fs.rmSync(path.join(OUT_DIR, f), { force: true });
     work.busy = false;
+    run(() => prime()).catch(() => {}); // a cena do OBS já mostra a arte
   }
   function startLoad(folder: string) {
     loadFolder(folder).catch((e) => { work = { ...work, busy: false, error: String(e?.message ?? e) }; });
@@ -269,6 +270,37 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     await obs.call('SetInputSettings', { inputName: name, inputSettings: { file } });
   }
 
+  /** a cena que está no ar entra aninhada (o jogo + placar exatamente como estão) */
+  async function nestGame(want: string) {
+    const obs = await obsRaw();
+    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sourceType: string }>;
+    const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((x) => x.sceneName);
+    const ok = (n?: string) => !!n && n !== PATRO_SCENE && n !== INNER && scenes.includes(n);
+    const nest = (ok(want) && want) || items.find((it) => it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && ok(it.sourceName))?.sourceName || deps.liveScene();
+    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== nest) await obs.call('RemoveSceneItem', { sceneName: INNER, sceneItemId: it.sceneItemId });
+    ids.game = items.find((it) => it.sourceName === nest)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: nest })) as any).sceneItemId as number);
+    for (const [id, idx] of [[ids.bg, 0], [ids.game, 1], [ids.a, 2], [ids.b, 3]] as const) await obs.call('SetSceneItemIndex', { sceneName: INNER, sceneItemId: id, sceneItemIndex: idx });
+  }
+
+  /**
+   * Deixa a cena MONTADA fora do ar: a 1ª arte com o jogo encaixado no buraco. Sem isso a cena
+   * fica preta quando alguém olha ela no OBS (a arte só era colocada na hora de entrar no ar).
+   */
+  async function prime() {
+    if (cfg.mode === 'cena' || active || work.busy) return;
+    const list = enabled();
+    if (!list.length) return;
+    const obs = await obsRaw();
+    await ensureScene();
+    const prog = await currentProgramScene();
+    if (prog === PATRO_SCENE) return; // no ar: não mexe
+    const art = cfg.arts[curArt] && cfg.arts[curArt].on ? cfg.arts[curArt] : list[0].a;
+    await nestGame(prog || deps.liveScene());
+    await setFile(ART_A, art.out);
+    front = 'A';
+    await obs.callBatch([fade(0), ...zoomAt(art, gameRect(art), 1)] as any);
+  }
+
   async function enter(o: { hold?: boolean; art?: number } = {}) {
     if (cfg.mode === 'cena') return enterOld(!!o.hold);
     if (active) return o.art != null ? showArt(o.art) : { ok: true };
@@ -283,12 +315,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const already = prog === PATRO_SCENE;
     if (!already) from = prog;
     else if (lastProgram && lastProgram !== PATRO_SCENE) from = lastProgram;
-    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sourceType: string }>;
-    // a cena que estava no ar entra aninhada (o jogo + placar exatamente como estão)
-    const nest = from || items.find((it) => it.sourceType === 'OBS_SOURCE_TYPE_SCENE')?.sourceName || deps.liveScene();
-    for (const it of items) if (it.sourceType === 'OBS_SOURCE_TYPE_SCENE' && it.sourceName !== nest) await obs.call('RemoveSceneItem', { sceneName: INNER, sceneItemId: it.sceneItemId });
-    ids.game = items.find((it) => it.sourceName === nest)?.sceneItemId ?? (((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: nest })) as any).sceneItemId as number);
-    for (const [id, idx] of [[ids.bg, 0], [ids.game, 1], [ids.a, 2], [ids.b, 3]] as const) await obs.call('SetSceneItemIndex', { sceneName: INNER, sceneItemId: id, sceneItemIndex: idx });
+    await nestGame(from);
     await setFile(ART_A, cfg.arts[i].out);
     front = 'A';
     curArt = i;
@@ -387,7 +414,10 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     const a = curRect;
     if (art) await tween(cfg.animMs, (t) => zoomAt(art, a, 1 - t));
     else await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(a, FULL, t))]);
-    return goBack(true);
+    const r = await goBack(true);
+    // fora do ar a cena volta a ficar montada (quem olhar no OBS vê a arte, não uma tela preta)
+    setTimeout(() => run(() => prime()).catch(() => {}), 600);
+    return r;
   }
 
   /* ── a cena foi escolhida DIRETO NO OBS (clique na cena / atalho): roda a animação de entrada
@@ -614,6 +644,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   app.post('/api/patrocinio/setup', async (_req, res) => {
     try {
       await run(() => ensureScene());
+      await run(() => prime()).catch(() => {});
       scan.at = 0;
       await scanObs();
       res.json({ ok: true });
@@ -740,10 +771,11 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
         await scanObs();
         const ok = scan.caScene && scan.caParts;
         if (!apply) return ok ? [] : [`criar a tela de patrocínio "${PATRO_SCENE}"`];
-        if (ok) return [];
         await run(() => ensureScene());
+        await run(() => prime()).catch(() => {});
         scan.at = 0;
-        return [`tela de patrocínio "${PATRO_SCENE}" montada`];
+        if (!enabled().length) return [`⚠ tela de patrocínio "${PATRO_SCENE}" ${ok ? 'conferida' : 'montada'}, mas SEM ARTES — escolha a pasta das artes no cartão do patrocínio`];
+        return ok ? [`tela de patrocínio "${PATRO_SCENE}" conferida (${enabled().length} artes)`] : [`tela de patrocínio "${PATRO_SCENE}" montada (${enabled().length} artes)`];
       } catch (e) {
         return [`⚠ patrocínio: ${String((e as Error)?.message ?? e)}`];
       }
