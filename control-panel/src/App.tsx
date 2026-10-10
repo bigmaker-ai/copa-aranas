@@ -19,6 +19,7 @@ import { ArtilheiroCard } from './ArtilheiroCard.js';
 import { PenaltyCard } from './PenaltyCard.js';
 import { BancoCard } from './BancoCard.js';
 import { TelasCard } from './TelasCard.js';
+import { GravacaoCard } from './GravacaoCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -97,6 +98,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <CuesCard state={state} api={api} />
           <GoalCard state={state} api={api} />
           <ReplayCard state={state} api={api} />
+          <GravacaoCard />
           <LowerThirdCard state={state} api={api} />
         </div>
       )}

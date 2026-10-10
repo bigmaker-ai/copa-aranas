@@ -65,13 +65,16 @@ export interface LancesApi {
   goal: (label: string, at: number) => void;
   /** gol anulado: o último gol desse time vira "anulado" (e não vai mais pro replay automático) */
   annul: (teamName: string) => void;
+  /** ▶ REPLAY: os últimos N s do arquivo, pela tela do Studio (barras na entrada/saída) */
+  airTail: (path: string, seconds?: number) => Promise<{ ok: boolean; error?: string }>;
+  tailSec: () => number;
   /** intervalo / fim: monta os melhores momentos */
   buildFor: (which: '1T' | 'jogo') => void;
   reset: () => void;
 }
 
 export function registerLances(app: Express, d: Deps): LancesApi {
-  let data: { lances: Lance[]; autoGoal: boolean; hl: Record<string, HL> } = {
+  let data: { lances: Lance[]; autoGoal: boolean; hl: Record<string, HL>; tailSec?: number } = {
     lances: [], autoGoal: true, hl: { '1T': { status: 'idle', progress: 0 }, jogo: { status: 'idle', progress: 0 } },
   };
   try {
@@ -149,28 +152,28 @@ export function registerLances(app: Express, d: Deps): LancesApi {
 
   /* ── replay automático no ar ── */
   let airing = false;
-  async function airLance(l: Lance, opts: { slow: boolean }) {
-    if (airing) return { ok: false, error: 'já tem um replay automático no ar' };
+  /**
+   * Toca um TRECHO do arquivo pela tela do Replay Studio (com as barras na entrada e na saída):
+   * começa `fromEnd` s antes do fim do arquivo e mostra `seconds` s em 1x; com `slowRepeat`,
+   * mostra o MESMO trecho de novo em câmera lenta (½x). Depois volta pro ao vivo sozinho.
+   */
+  async function airWindow(path: string, fromEnd: number, seconds: number, slowRepeat: boolean) {
+    if (airing) return { ok: false, error: 'já tem um replay no ar' };
     airing = true;
     try {
-      await clipReady(l);
-      if (!l.clip) return { ok: false, error: 'o replay não foi salvo' };
-      const id = d.clipId(l.clip.path);
-      // tempo contado A PARTIR DO FIM do arquivo (t negativo): a tela resolve com a duração real
-      const pre = 9;
-      const fromEnd = (l.clip.endAt - l.at) / 1000 + pre;
+      const id = d.clipId(path);
       const base: StudioState = { clip: id, t: -fromEnd, paused: false, rate: 1, zoom: { s: 1, x: 0.5, y: 0.5 }, smooth: true, audio: 'normal' };
       d.studioShow({ ...base, paused: true });
       await new Promise((r) => setTimeout(r, 1200)); // a tela carrega o vídeo antes do corte
       d.studioShow(base);
       const r = await d.studioAir();
       if (!r.ok) return r;
-      if (opts.slow) {
-        // 6 s do lance em 1x, depois o gol em câmera lenta (½x) por 6 s de vídeo
-        await new Promise((res) => setTimeout(res, 6000));
-        d.studioShow({ ...base, t: -(fromEnd - 6), rate: 0.5 });
-        await new Promise((res) => setTimeout(res, 12_000));
-      } else await new Promise((res) => setTimeout(res, 12_000));
+      await new Promise((res) => setTimeout(res, seconds * 1000));
+      if (slowRepeat) {
+        // o mesmo lance de novo, em câmera lenta
+        d.studioShow({ ...base, t: -fromEnd, rate: 0.5 });
+        await new Promise((res) => setTimeout(res, seconds * 2000));
+      }
       await d.live();
       d.studioShow({ ...base, paused: true });
       return { ok: true };
@@ -178,6 +181,21 @@ export function registerLances(app: Express, d: Deps): LancesApi {
       airing = false;
     }
   }
+
+  async function airLance(l: Lance, opts: { slow: boolean }) {
+    await clipReady(l);
+    if (!l.clip) return { ok: false, error: 'o replay não foi salvo' };
+    // o lance: 8 s antes da marca até 3 s depois (gol: 1x e depois o mesmo trecho em câmera lenta)
+    const pre = 8, post = 3;
+    const fromEnd = (l.clip.endAt - l.at) / 1000 + pre;
+    return airWindow(l.clip.path, fromEnd, Math.min(pre + post, fromEnd), opts.slow);
+  }
+
+  /** o replay "normal": os últimos N segundos do último replay salvo */
+  function airTail(path: string, seconds = data.tailSec ?? 12) {
+    return airWindow(path, seconds, seconds, false);
+  }
+
 
   function goal(label: string, at: number) {
     const l = mark('goal', label, at);
@@ -295,5 +313,13 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     save();
   }
 
-  return { mark, goal, annul, buildFor, reset };
+  /** duração do ▶ REPLAY (os últimos N s do replay salvo) */
+  app.post('/api/replay/tail', (req, res) => {
+    const n = Number(req.body?.seconds);
+    if (Number.isFinite(n) && n >= 4 && n <= 60) data.tailSec = n;
+    save();
+    res.json({ ok: true, seconds: data.tailSec ?? 12 });
+  });
+
+  return { mark, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
 }

@@ -71,6 +71,7 @@ import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
 import { registerBanco } from './banco.js';
 import { registerTelas } from './telas.js';
+import { registerGravacao } from './gravacao.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -279,8 +280,12 @@ app.get('/api/replay/takes', (_req, res) => {
 });
 
 /** grava os últimos N segundos (Replay Buffer do OBS) → vira um take */
+/** GRAVAR em andamento — o ▶ REPLAY apertado logo depois espera ele terminar (senão tocaria o anterior) */
+let savingReplay: Promise<unknown> | null = null;
 app.post('/api/replay/save', async (_req, res) => {
-  const r = await saveReplay();
+  const p = saveReplay();
+  savingReplay = p.finally(() => { savingReplay = null; });
+  const r = await p;
   // os celulares gravam no PC: o ângulo deles sai mesmo com o Replay Buffer do OBS desligado
   const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   celcam.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
@@ -301,6 +306,14 @@ app.post('/api/replay/save', async (_req, res) => {
  */
 app.post('/api/replay/air', async (req, res) => {
   const body = (req.body ?? {}) as { ids?: unknown; speed?: unknown; target?: unknown };
+  // ▶ REPLAY (sem escolher clipe): só os últimos N s do último GRAVAR — não o arquivo inteiro de 60 s
+  if (!(Array.isArray(body.ids) && body.ids.length)) {
+    if (savingReplay) await savingReplay.catch(() => {});
+    await new Promise((r) => setTimeout(r, 300)); // o take entra na lista logo depois do arquivo
+    const buf = replayState().takes.find((tk) => tk.kind === 'buffer' && tk.path);
+    if (!buf) return res.json({ ok: false, error: 'nenhum replay gravado ainda — aperte ● GRAVAR REPLAY' });
+    return res.json(await lances.airTail(buf.path));
+  }
   const speedOverride = Number(body.speed) > 0 ? Number(body.speed) : undefined;
   const targetId = typeof body.target === 'string' ? body.target : undefined;
   const r = replayState();
@@ -762,7 +775,7 @@ app.get('/api/studio/clips', async (_req, res) => {
       clips.push({
         id: studioId(full),
         name: f,
-        label: tk?.label ?? f.replace(VIDEO_EXT, ''),
+        label: tk?.label ?? gravacao.labelOf(full) ?? f.replace(VIDEO_EXT, ''),
         kind: tk ? tk.kind : /replay/i.test(f) ? 'buffer' : 'file',
         createdAt: tk?.createdAt ?? st.mtimeMs,
         size: st.size,
@@ -963,6 +976,9 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
   } else if (ev.kind === 'halftime') lances.buildFor('1T');
   else if (ev.kind === 'fulltime') lances.buildFor('jogo');
 }
+
+/* gravação do jogo inteiro (backup) em partes — aparecem no Replay Studio */
+const gravacao = registerGravacao(app, { get: () => store.get() });
 
 /* telas de pausa: intervalo e "começaremos em instantes" (propagandas + mic mutado sozinho) */
 const telas = registerTelas(app, { overlayBase: 'http://127.0.0.1:5173', liveScene: () => loadSettings().replay.liveScene });

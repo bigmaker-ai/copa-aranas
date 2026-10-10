@@ -158,3 +158,16 @@ patrocínio: cenas **"[CA] Começaremos em instantes"** e **"[CA] Intervalo"**.
 - **Mic mutado sozinho**: entrou numa dessas cenas (pelo botão ou direto no OBS) → as capturas de áudio
   (microfones, desktop, câmera) são mutadas — só fica o som das propagandas; saiu → volta só o que o
   sistema mutou. Dá pra escolher exatamente quais fontes mutar.
+
+
+## Os dois replays
+
+1. **Replay do lance (o do dia a dia)** — depois do lance, conte até 5 e aperte **● GRAVAR REPLAY**;
+   **▶ REPLAY** mostra só os **últimos 12 s** (ajustável: 8–30 s, cartão "🎥 Replay e gravação do jogo"),
+   com as barras na entrada e na saída, e volta sozinho. Apertou ▶ logo depois do GRAVAR? Ele espera o
+   arquivo ficar pronto (não toca o anterior).
+   **Gol** (marcado no painel ou pela voz): o lance em **1x** e depois o **mesmo lance em câmera lenta**, sozinho.
+2. **Gravação do jogo inteiro (backup)** — começa sozinha quando a bola rola e para no fim de jogo,
+   em partes de 5 min (3–15). Cada parte pronta aparece no **Replay Studio** como "🎥 Jogo · parte N · 11'–15'"
+   pra rever qualquer lance antigo. **📂 FECHAR A PARTE AGORA**: fecha e começa outra na hora (~1 s de
+   corte) — o trecho até agora fica disponível já. Parou à mão no meio do jogo: não religa sozinho.
