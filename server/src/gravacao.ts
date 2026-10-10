@@ -36,7 +36,14 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
   let busy = false;
   let lastError = '';
   const parts: Part[] = [];
-  const labels = new Map<string, string>(); // caminho → rótulo pro Replay Studio
+  // caminho → rótulo pro Replay Studio (guardado em arquivo: a parte continua na aba JOGO INTEIRO depois de reiniciar)
+  const LABELS_FILE = path.resolve(process.cwd(), 'gravacao-partes.json');
+  const labels = new Map<string, string>();
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(LABELS_FILE, 'utf8')) as Record<string, string>)) labels.set(k, v);
+  } catch {
+    /* nenhuma ainda */
+  }
 
   const minNow = () => {
     const st = deps.get();
@@ -47,6 +54,12 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
     const p: Part = { n, path: file, fromMin: partFromMin, toMin: minNow(), at: Date.now() };
     parts.push(p);
     labels.set(path.resolve(file).toLowerCase(), `🎥 Jogo · parte ${p.n} · ${p.fromMin}'–${p.toMin}'`);
+    try {
+      // só as últimas 300 (uns 3 jogos de partes)
+      fs.writeFileSync(LABELS_FILE, JSON.stringify(Object.fromEntries([...labels].slice(-300)), null, 1));
+    } catch {
+      /* ignora */
+    }
     console.log(`[gravacao] parte ${p.n} pronta: ${path.basename(file)}`);
   }
   function openPart() {

@@ -227,6 +227,7 @@
   <aside>
     <div class="tabs">
       <button id="tabClips" class="on">CLIPES</button>
+      <button id="tabFull" title="gravação completa: partes do jogo, celulares e multiview">JOGO INTEIRO</button>
       <button id="tabCampo">CAMPO 3D</button>
     </div>
     <div id="calPanel"></div>
@@ -453,6 +454,7 @@
 
   /* ─────────────── lista de clipes ─────────────── */
   let lastSig = '';
+  let listTab = 'clips'; // 'clips' = lances/replays · 'full' = gravação do jogo inteiro
   async function refreshClips() {
     try {
       const r = await fetch('/api/studio/clips').then((x) => x.json());
@@ -462,13 +464,19 @@
   }
   function visibleClips() {
     const q = $('search').value.trim().toLowerCase();
-    return clips.filter((c) => (filter === 'all' || c.kind === filter) &&
+    return clips.filter((c) => !!c.full === (listTab === 'full') && (filter === 'all' || c.kind === filter) &&
       (!q || c.label.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)));
   }
   const BADGE = { buffer: 'REPLAY', cam: 'CÂMERA', file: 'ARQUIVO' };
   function renderList() {
     const list = $('list');
     const vis = visibleClips();
+    if (!vis.length && listTab === 'full') {
+      list.innerHTML = `<div id="empty">Nenhuma gravação do jogo inteiro ainda.<br>Ela começa sozinha quando a bola rola
+        (painel → 🎥 Replay e gravação do jogo). Cada parte pronta aparece aqui, junto com a gravação
+        completa de cada celular e do 🔲 multiview.</div>`;
+      return;
+    }
     if (!vis.length) {
       list.innerHTML = `<div id="empty">Nenhum vídeo ainda.<br>Aperte <b>⏺ GRAVAR REPLAY</b> (precisa do Replay Buffer ligado no OBS)
         ou grave uma câmera.<br><br>A lista mostra todos os vídeos da pasta de gravação do OBS.</div>`;
@@ -871,11 +879,14 @@
   }
   function setTab(t) {
     document.body.classList.toggle('tab-campo', t === 'campo');
-    $('tabClips').classList.toggle('on', t !== 'campo');
+    $('tabClips').classList.toggle('on', t === 'clips');
+    $('tabFull').classList.toggle('on', t === 'full');
     $('tabCampo').classList.toggle('on', t === 'campo');
+    if (t !== 'campo' && t !== listTab) { listTab = t; renderList(); }
     if (t === 'campo') renderCalib();
   }
   $('tabClips').onclick = () => setTab('clips');
+  $('tabFull').onclick = () => setTab('full');
   $('tabCampo').onclick = () => setTab('campo');
 
   const REGION_NAME = { area: 'Grande área', meio: 'Meio de campo' };

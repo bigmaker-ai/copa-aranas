@@ -761,6 +761,8 @@ app.get('/api/studio/clips', async (_req, res) => {
     size: number;
     thumb?: string;
     growing: boolean;
+    /** gravação do jogo inteiro (partes do backup, celulares, multiview) → aba JOGO INTEIRO */
+    full: boolean;
   }> = [];
   for (const dir of await studioAllowedDirs()) {
     let names: string[] = [];
@@ -781,10 +783,12 @@ app.get('/api/studio/clips', async (_req, res) => {
         continue;
       }
       const tk = byPath.get(key);
+      const partLabel = gravacao.labelOf(full);
       clips.push({
+        full: !tk && (!!partLabel || celDirs.has(path.resolve(dir).toLowerCase())),
         id: studioId(full),
         name: f,
-        label: tk?.label ?? gravacao.labelOf(full) ?? celDirs.get(path.resolve(dir).toLowerCase())?.(full, st.mtimeMs) ?? f.replace(VIDEO_EXT, ''),
+        label: tk?.label ?? partLabel ?? celDirs.get(path.resolve(dir).toLowerCase())?.(full, st.mtimeMs) ?? f.replace(VIDEO_EXT, ''),
         kind: tk ? tk.kind : celDirs.has(path.resolve(dir).toLowerCase()) ? 'cam' : /replay/i.test(f) ? 'buffer' : 'file',
         createdAt: tk?.createdAt ?? st.mtimeMs,
         size: st.size,
