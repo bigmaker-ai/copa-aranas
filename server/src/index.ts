@@ -72,6 +72,7 @@ import { registerPenalties } from './penalties.js';
 import { registerBanco } from './banco.js';
 import { registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
+import { registerMultiview } from './multiview.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -289,6 +290,7 @@ app.post('/api/replay/save', async (_req, res) => {
   // os celulares gravam no PC: o ângulo deles sai mesmo com o Replay Buffer do OBS desligado
   const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   celcam.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
+  multiview.cut(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
   if (r.ok && r.path) {
     const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     addTake({ path: r.path, label: `Lance ${hh}`, kind: 'buffer' }, '@program');
@@ -733,7 +735,7 @@ async function studioAllowedDirs(): Promise<string[]> {
   for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
   dirs.add(HIGHLIGHTS_DIR); // melhores momentos
   // gravação completa de cada celular (pedaços de 5 min)
-  for (const r of await celcam.recordingDirs().catch(() => [])) dirs.add(r.dir);
+  for (const r of await recordingDirs()) dirs.add(r.dir);
   return [...dirs];
 }
 
@@ -748,7 +750,7 @@ app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 
 app.get('/api/studio/clips', async (_req, res) => {
   const takes = replayState().takes;
   const byPath = new Map(takes.map((t) => [path.resolve(t.path).toLowerCase(), t]));
-  const celDirs = new Map((await celcam.recordingDirs().catch(() => [])).map((r) => [path.resolve(r.dir).toLowerCase(), r.label]));
+  const celDirs = new Map((await recordingDirs()).map((r) => [path.resolve(r.dir).toLowerCase(), r.label]));
   const seen = new Set<string>();
   const clips: Array<{
     id: string;
@@ -945,6 +947,21 @@ const celcam = registerCelcam(app, {
   },
 });
 
+/* MULTIVIEW da ATEM pela placa de captura (backup de lance polêmico, todas as câmeras juntas) */
+const multiview = registerMultiview(app, {
+  get: () => store.get(),
+  addTake: (file, label) => {
+    addTake({ path: file, label, kind: 'cam', camId: 'multiview' });
+  },
+  hdmiMultiview: () => atem.hdmiMultiview(),
+});
+/** gravações completas (celulares + multiview) que o Replay Studio lista */
+async function recordingDirs() {
+  const out = await celcam.recordingDirs().catch(() => []);
+  const mv = await multiview.recordingDir().catch(() => null);
+  return mv ? [...out, mv] : out;
+}
+
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
 const lances = registerLances(app, {
   get: () => store.get(),
@@ -960,7 +977,10 @@ const lances = registerLances(app, {
   studioAir: () => studioAirSelo(true),
   live: () => goLive(),
   vinhetaFile,
-  phoneClips: (from, to, label) => celcam.cutPhones(from, to, label),
+  phoneClips: async (from, to, label) => {
+    const [a, b] = await Promise.all([celcam.cutPhones(from, to, label), multiview.cut(from, to, label).catch(() => 0)]);
+    return a + b;
+  },
 });
 /** gatilhos dos momentos do jogo → lances (heardAt = quando o narrador falou, se veio dele) */
 function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number) {

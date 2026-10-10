@@ -25,15 +25,19 @@ const post = async (p: string, body?: unknown) => {
     return { ok: false, error: 'sem conexão com o servidor' };
   }
 };
+interface MV { ok: boolean; auto: boolean; device: string; recording: boolean; sec: number; parts: number; snapAt: number; lastError: string }
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function GravacaoCard() {
   const [d, setD] = useState<Data | null>(null);
   const [tail, setTail] = useState<number>(12);
   const [msg, setMsg] = useState('');
+  const [mv, setMv] = useState<MV | null>(null);
   const load = useCallback(async () => {
     try {
       setD((await (await fetch(`${httpBase()}/api/gravacao`)).json()) as Data);
+      setMv((await (await fetch(`${httpBase()}/api/multiview`)).json()) as MV);
       const l = await (await fetch(`${httpBase()}/api/lances`)).json();
       if (l?.tailSec) setTail(l.tailSec);
     } catch {
@@ -96,6 +100,35 @@ export function GravacaoCard() {
       </div>
       {d.parts.length > 0 && (
         <p className="hint" style={{ margin: 0 }}>prontas: {d.parts.slice(-6).map((p) => `parte ${p.n} (${p.fromMin}'–${p.toMin}')`).join(' · ')}</p>
+      )}
+      {mv && (
+        <>
+          <span className="field">🔲 multiview da ATEM (backup de lance polêmico)</span>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Cabo da saída <b>HDMI OUT da ATEM → {mv.device}</b> no PC. Grava todas as câmeras juntas (qualidade baixa); cada lance marcado vira
+            um take <b>🔲 Multiview</b> no Replay Studio — é só dar zoom na câmera que pegou o lance.
+          </p>
+          <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <span className="pill">
+              <span className={`dot ${mv.recording ? 'on' : 'off'}`} />
+              {mv.recording ? `🔴 gravando · ${mmss(mv.sec)}` : 'parado'}
+            </span>
+            <label className="check">
+              <input type="checkbox" checked={mv.auto} onChange={(e) => act('/api/multiview/cfg', { auto: e.target.checked })} /> começar sozinho quando a bola rolar
+            </label>
+            {mv.recording ? (
+              <button className="ghost" onClick={() => act('/api/multiview/stop')}>⏹ parar multiview</button>
+            ) : (
+              <button className="primary" onClick={() => act('/api/multiview/start', {}, '✔ gravando o multiview')}>⏺ GRAVAR MULTIVIEW</button>
+            )}
+            <button className="ghost" onClick={() => act('/api/multiview/hdmi', {}, '✔ saída HDMI da ATEM no multiview')}>HDMI da ATEM → multiview</button>
+          </div>
+          {mv.recording && mv.snapAt > 0 && (
+            <img src={`${httpBase()}/api/multiview/snap?t=${mv.snapAt}`} alt="multiview agora" style={{ width: 320, borderRadius: 6, border: '1px solid #333' }} />
+          )}
+          {mv.recording && <p className="hint" style={{ margin: 0 }}>Se a foto mostrar "NO SIGNAL", o cabo HDMI da ATEM não está chegando na placa.</p>}
+          {mv.lastError && <p className="hint" style={{ color: '#ff9b8f' }}>{mv.lastError}</p>}
+        </>
       )}
       {(msg || d.lastError) && <p className="hint" style={{ color: msg.startsWith('✔') ? '#8dff86' : '#ff9b8f' }}>{msg || d.lastError}</p>}
     </section>

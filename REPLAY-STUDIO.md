@@ -178,3 +178,16 @@ patrocínio: cenas **"[CA] Começaremos em instantes"** e **"[CA] Intervalo"**.
 - Câmeras da ATEM uma por uma: a ATEM Mini Pro só entrega pro PC o que está NO AR (isso já é a
   "gravação do jogo inteiro"). Pra ter cada câmera separada: ATEM Mini Pro **ISO** (grava as 4 entradas
   no SSD) ou o cartão de memória de cada câmera.
+
+## 🔲 Multiview da ATEM (backup de lance polêmico)
+
+A ATEM Mini Pro (sem ISO) não grava cada câmera. A saída **HDMI OUT** dela mostra o multiview
+(todas as câmeras juntas); um cabo HDMI OUT → **Cam Link 4K** traz isso pro PC e o servidor grava
+com o ffmpeg (x264 leve, sem passar pelo OBS), em partes de 5 min, na pasta `multiview` da gravação.
+
+- liga sozinho quando a bola rola e para no fim de jogo (cartão 🎥 → "multiview da ATEM")
+- cada lance (⚑ marcar lance, ● gravar replay, gol) vira um take **🔲 Multiview — 23' …** no Studio;
+  é só dar zoom na câmera que pegou o lance
+- a gravação completa aparece como "🔲 Multiview · 14:05–14:10 (gravação completa)"
+- o painel mostra uma foto do que a placa recebe: "NO SIGNAL" = o cabo da ATEM não está chegando
+- o botão "HDMI da ATEM → multiview" coloca a saída HDMI no multiview (o sistema também confere ao gravar)

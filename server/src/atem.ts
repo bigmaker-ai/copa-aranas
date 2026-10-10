@@ -214,5 +214,16 @@ export function registerAtem(app: Express, push: (s: AtemStatus) => void) {
       return { ok: false, error: String((e as Error)?.message ?? e) };
     }
   }
-  return { status, program };
+  /** saída HDMI da ATEM no MULTIVIEW (9001) — é o que a placa de captura grava de backup */
+  async function hdmiMultiview(): Promise<{ ok: boolean; changed?: boolean; error?: string }> {
+    if (atem.status !== AtemConnectionStatus.CONNECTED) return { ok: false, error: 'ATEM não está conectado' };
+    try {
+      if (atem.state?.video.auxilliaries[0] === 9001) return { ok: true, changed: false };
+      await atem.setAuxSource(9001, 0);
+      return { ok: true, changed: true };
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) };
+    }
+  }
+  return { status, program, hdmiMultiview };
 }
