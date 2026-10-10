@@ -22,6 +22,8 @@ export function registerMelhores(
   deps: {
     /** arquivo pronto dos melhores momentos ('1T' = 1º tempo, 'jogo' = jogo inteiro) */
     file: (which: '1T' | 'jogo') => string | undefined;
+    /** o montado por último — fica carregado na cena (dá pra só transicionar no OBS) */
+    latest: () => { which: '1T' | 'jogo'; file: string } | null;
     cue: (name: 'hl:enter' | 'hl:exit') => void;
     /** liga/desliga o selo de canto (o do replay) com este texto */
     badge: (on: boolean, label: string) => void;
@@ -81,6 +83,44 @@ export function registerMelhores(
 
   let onAir = false;
   let busy = false;
+  let selfAt = 0; // troca de cena feita POR NÓS
+  let lastProgram = '';
+  let loaded = ''; // arquivo carregado na cena agora
+
+  /** deixa o último vídeo pronto carregado (parado no começo) — o operador pode só transicionar no OBS */
+  async function prime() {
+    if (onAir || busy) return;
+    const l = deps.latest();
+    if (!l || l.file === loaded) return;
+    const obs = await obsRaw();
+    const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
+    if (!scenes.includes(MELHORES)) return; // o MONTAR TUDO cria
+    await obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: l.file, is_local_file: true } as any });
+    await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
+    loaded = l.file;
+    which = l.which;
+    console.log(`[melhores] pronto na cena "${MELHORES}" — é só transicionar no OBS`);
+  }
+  setInterval(() => prime().catch(() => {}), 3000);
+
+  /** o operador transicionou pra cena DIRETO NO OBS: vinheta, vídeo do começo, volta sozinho no fim */
+  async function manualAir() {
+    if (onAir || busy || !loaded) return;
+    busy = true;
+    try {
+      const obs = await obsRaw();
+      backTo = lastProgram && lastProgram !== MELHORES ? lastProgram : deps.liveScene();
+      await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
+      deps.cue('hl:enter');
+      deps.badge(true, LABEL);
+      await sleep(COVER_MS);
+      await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' }).catch(() => {});
+      onAir = true;
+      console.log('[melhores] no ar (transição feita no OBS)');
+    } finally {
+      busy = false;
+    }
+  }
   let backTo = '';
   let which: '1T' | 'jogo' = 'jogo';
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -94,7 +134,10 @@ export function registerMelhores(
       const obs = await obsRaw();
       const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
       if (!scenes.includes(MELHORES)) await setup(true);
-      await obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: file, is_local_file: true } as any });
+      if (loaded !== file) {
+        await obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: file, is_local_file: true } as any });
+        loaded = file;
+      }
       await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
       const cur = await currentProgramScene();
       backTo = cur && cur !== MELHORES ? cur : deps.liveScene();
@@ -103,6 +146,7 @@ export function registerMelhores(
       deps.cue('hl:enter');
       await sleep(COVER_MS);
       deps.badge(true, LABEL);
+      selfAt = Date.now();
       await obs.call('SetCurrentProgramScene', { sceneName: MELHORES });
       await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' }).catch(() => {});
       onAir = true;
@@ -123,11 +167,10 @@ export function registerMelhores(
       const obs = await obsRaw();
       deps.cue('hl:exit');
       await sleep(COVER_MS);
+      selfAt = Date.now();
       await obs.call('SetCurrentProgramScene', { sceneName: backTo || deps.liveScene() });
       deps.badge(false, 'REPLAY');
       await obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
-      // solta o arquivo (senão o "refazer" não consegue sobrescrever o vídeo)
-      await obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: '' } as any }).catch(() => {});
       console.log('[melhores] fim — de volta ao vivo');
       return { ok: true };
     } catch (e) {
@@ -146,11 +189,15 @@ export function registerMelhores(
         if (ev?.inputName === VIDEO && onAir) back().catch(() => {});
       });
       obs.on('CurrentProgramSceneChanged', (ev: any) => {
-        if (onAir && !busy && ev?.sceneName !== MELHORES) {
+        const name = String(ev?.sceneName ?? '');
+        const self = Date.now() - selfAt < 2500;
+        if (name === MELHORES && !onAir && !busy && !self) manualAir().catch(() => {});
+        if (onAir && !busy && name !== MELHORES) {
           onAir = false;
           deps.badge(false, 'REPLAY');
-          obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: '' } as any }).catch(() => {});
+          obs.call('TriggerMediaInputAction', { inputName: VIDEO, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
         }
+        if (name !== MELHORES) lastProgram = name;
       });
       obs.on('ConnectionClosed', () => { watching = false; });
     } catch {
@@ -158,7 +205,7 @@ export function registerMelhores(
     }
   }, 3000);
 
-  app.get('/api/melhores', (_req, res) => res.json({ ok: true, onAir, which, scene: MELHORES }));
+  app.get('/api/melhores', (_req, res) => res.json({ ok: true, onAir, which, scene: MELHORES, loaded: loaded ? (which === '1T' ? '1º tempo' : 'jogo inteiro') : '' }));
   app.post(['/api/melhores/air', '/api/highlights/air'], async (req, res) => res.json(await air(req.body?.which === '1T' ? '1T' : 'jogo')));
   app.post('/api/melhores/back', async (_req, res) => res.json(await back()));
 

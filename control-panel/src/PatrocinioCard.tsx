@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PatroTimeSelect } from './QuickTimes.js';
 import { httpBase } from './serverAddr.js';
 
 /**
@@ -125,6 +126,7 @@ export function PatrocinioCard() {
             ? `O jogo encolhe pra dentro da arte, fica ${d.seconds}s e volta sozinho. ${onCount} arte(s) no rodízio — cada clique mostra a próxima.`
             : 'Nenhuma arte ainda: abra "ajustar" e escolha a pasta das artes.'}
       </p>
+      {d.mode === 'auto' && onCount > 0 && <div className="row"><PatroTimeSelect value={d.seconds} onSaved={load} /></div>}
       {/* o que já existe no OBS */}
       <div className={`patro-obs ${d.obs.connected && (d.mode === 'cena' ? d.obs.others.includes(d.oldScene) : d.obs.caScene && d.obs.caParts) ? 'ok' : ''}`}>
         {!d.obs.connected

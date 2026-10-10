@@ -1018,6 +1018,7 @@ const gravacao = registerGravacao(app, { get: () => store.get() });
 /* MELHORES MOMENTOS no ar: cena própria, vinheta na entrada e na saída, selo de canto */
 const melhores = registerMelhores(app, {
   file: (w) => lances.hlFile(w),
+  latest: () => lances.hlLatest(),
   cue: (name) => hub.broadcast({ type: 'cue', cue: { name }, id: `c${++cueSeq}`, ts: Date.now() }),
   badge: (on, label) => {
     if (on) return broadcastState(store.patch({ replay: { active: true, label } } as any));

@@ -61,6 +61,8 @@ interface Deps {
 
 export interface LancesApi {
   mark: (kind: LanceKind, label: string, at?: number) => Lance;
+  /** o vídeo dos melhores momentos montado por último (o que fica carregado na cena do OBS) */
+  hlLatest: () => { which: '1T' | 'jogo'; file: string; seconds: number } | null;
   /** vídeo pronto dos melhores momentos */
   hlFile: (which: '1T' | 'jogo') => string | undefined;
   /** ● GRAVAR REPLAY à mão → lance (melhores momentos) */
@@ -237,6 +239,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
 
   /* ── melhores momentos ── */
   async function build(which: '1T' | 'jogo') {
+    const prevFile = data.hl[which]?.file;
     const hl = (data.hl[which] = { status: 'building', progress: 0 } as HL);
     save();
     const list = data.lances.filter((l) => l.clip && fs.existsSync(l.clip.path) && (which === 'jogo' || l.half === '1H'));
@@ -250,13 +253,17 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     }
     const m = d.get().match;
     const tag = m ? `${m.homeName}-x-${m.awayName}`.replace(/[^\w-]+/g, '_') : new Date().toISOString().slice(0, 10);
-    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}`, d.vinhetaFile(), (p) => {
+    // nome novo a cada montagem: o OBS pode estar segurando o vídeo anterior (cena dos melhores momentos)
+    const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, d.vinhetaFile(), (p) => {
       hl.progress = p;
     });
     data.hl[which] = r.ok
       ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now() }
       : { status: 'error', progress: 0, error: r.error };
     save();
+    // o anterior sai (se o OBS ainda estiver com ele aberto, fica pra próxima limpeza)
+    if (r.ok && prevFile && prevFile !== r.file) setTimeout(() => { try { fs.rmSync(prevFile, { force: true }); } catch { /* em uso */ } }, 8000);
   }
   function buildFor(which: '1T' | 'jogo') {
     if (data.hl[which]?.status === 'building') return;
@@ -320,5 +327,10 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     res.json({ ok: true, seconds: data.tailSec ?? 12 });
   });
 
-  return { mark, fromReplay, hlFile: (w: '1T' | 'jogo') => data.hl[w]?.file, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
+  const hlLatest = () => {
+    const ready = (['1T', 'jogo'] as const).map((w) => ({ w, h: data.hl[w] })).filter((x) => x.h?.status === 'ready' && x.h.file && fs.existsSync(x.h.file));
+    ready.sort((a, b) => (b.h.builtAt ?? 0) - (a.h.builtAt ?? 0));
+    return ready[0] ? { which: ready[0].w, file: ready[0].h.file!, seconds: ready[0].h.seconds ?? 0 } : null;
+  };
+  return { mark, fromReplay, hlLatest, hlFile: (w: '1T' | 'jogo') => data.hl[w]?.file, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
 }

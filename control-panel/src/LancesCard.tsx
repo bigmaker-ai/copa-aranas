@@ -45,10 +45,13 @@ export function LancesCard() {
   const [d, setD] = useState<Data | null>(null);
   const [msg, setMsg] = useState('');
   const [mmOnAir, setMmOnAir] = useState(false);
+  const [mmLoaded, setMmLoaded] = useState('');
   const load = useCallback(async () => {
     try {
       setD(await (await fetch(`${httpBase()}/api/lances`)).json());
-      setMmOnAir(!!(await (await fetch(`${httpBase()}/api/melhores`)).json())?.onAir);
+      const mm = await (await fetch(`${httpBase()}/api/melhores`)).json();
+      setMmOnAir(!!mm?.onAir);
+      setMmLoaded(String(mm?.loaded ?? ''));
     } catch {
       /* servidor fora */
     }
@@ -94,7 +97,10 @@ export function LancesCard() {
         <button className="ghost" onClick={() => act('/api/melhores/back')}>⏹ VOLTAR AO VIVO</button>
       </div>
     ) : (
-      <p className="hint" style={{ margin: 0 }}>▶ NO AR: cena "[CA] Melhores Momentos" com a vinheta na entrada e na saída e o selo no canto; acaba o vídeo, volta sozinho.</p>
+      <p className="hint" style={{ margin: 0 }}>
+        {mmLoaded ? <>✅ <b>{mmLoaded}</b> já está carregado na cena <b>"[CA] Melhores Momentos"</b> — dá pra só transicionar pra ela no OBS. </> : null}
+        ▶ NO AR (ou a transição no OBS): vinheta na entrada e na saída, selo no canto; acaba o vídeo, volta sozinho.
+      </p>
     );
   return (
     <section className="card">
