@@ -71,13 +71,21 @@
     <div class="lbl">Quem é você?</div>
     <input type="text" id="name" placeholder="seu nome (ex: Pedro)" maxlength="30">
     <select id="posto"></select>
+    <div id="atemRow" class="hidden">
+      <div class="lbl" style="margin-top:12px">Sua câmera está ligada em qual entrada da ATEM?</div>
+      <select id="atemIn"></select>
+    </div>
     <button id="btnSave" class="air" style="font-size:18px;padding:18px">ENTRAR</button>
-    <p class="hint">O posto é a sua câmera. "Só intercom" se você não opera câmera.</p>
+    <p class="hint">Câmera ligada na ATEM: escolha a entrada dela (dá pra trocar depois). "Só intercom" se você não opera câmera.</p>
   </div>
 
   <div id="main" class="hidden">
     <div class="card" id="camCard">
       <div id="tally" class="tally">FORA DO AR</div>
+      <div id="myInRow" class="hidden" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <span class="hint" style="margin:0;white-space:nowrap">minha câmera:</span>
+        <select id="myIn" style="flex:1"></select>
+      </div>
       <button id="btnAir" class="air">🔴 PÔR MINHA CÂMERA NO AR</button>
       <button id="btnBack" class="back">⤺ VOLTAR PRA CÂMERA PRINCIPAL</button>
       <div class="msg" id="camMsg"></div>
@@ -141,11 +149,31 @@
       $('httpsLink').href = cfg.url;
     }
     const sel = $('posto');
-    sel.innerHTML = cfg.postos.map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('') + '<option value="">Só intercom (sem câmera)</option>';
+    sel.innerHTML = '<option value="atem">📷 Opero uma câmera ligada na ATEM</option>'
+      + cfg.postos.filter((p) => p.kind !== 'nenhum').map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('')
+      + '<option value="">Só intercom (sem câmera)</option>';
     if (me) sel.value = me.posto ?? '';
+    fillInputs();
+    sel.onchange = () => $('atemRow').classList.toggle('hidden', sel.value !== 'atem');
+    sel.onchange();
     render();
   }
-  const posto = () => cfg?.postos.find((p) => p.id === me?.posto);
+  /* entradas da ATEM (nome que está na ATEM: "Camera 2"…) */
+  function fillInputs() {
+    const list = atem?.inputs?.length ? atem.inputs : [1, 2, 3, 4].map((id) => ({ id, name: `HDMI ${id}` }));
+    const opts = list.map((i) => `<option value="${i.id}">${i.name} (entrada ${i.id})${atem?.program === i.id ? ' · no ar agora' : ''}</option>`).join('');
+    for (const id of ['atemIn', 'myIn']) {
+      const el = $(id);
+      const keep = el.value || String(me?.atemInput ?? 2);
+      el.innerHTML = opts;
+      el.value = keep;
+    }
+  }
+  // "câmera na ATEM" escolhida no próprio celular (entrada guardada aqui) ou um posto do painel
+  const posto = () => {
+    if (me?.posto === 'atem') return { id: 'atem', name: `Câmera na ATEM · entrada ${me.atemInput}`, kind: 'atem', atemInput: Number(me.atemInput) || 2 };
+    return cfg?.postos.find((p) => p.id === me?.posto);
+  };
 
   function render() {
     const show = !!me;
@@ -155,6 +183,8 @@
     const p = posto();
     $('who').innerHTML = `<b>${me.name}</b><br>${p ? p.name : 'só intercom'}`;
     $('camCard').classList.toggle('hidden', !p || p.kind === 'nenhum');
+    $('myInRow').classList.toggle('hidden', !(p && p.id === 'atem'));
+    if (p && p.id === 'atem') $('myIn').value = String(p.atemInput);
     const lx = p && p.kind === 'sem-fio' && cfg.larix?.[p.id];
     $('larixCard').classList.toggle('hidden', !lx);
     if (lx) { $('larixLink').href = lx.link; $('srtTxt').textContent = `Ou configure na mão no Larix: ${lx.srt} (modo caller, latência 300 ms)`; }
@@ -180,13 +210,22 @@
   $('btnSave').onclick = () => {
     const name = $('name').value.trim();
     if (!name) return $('name').focus();
-    me = { name, posto: $('posto').value || '' };
+    me = { name, posto: $('posto').value || '', atemInput: Number($('atemIn').value) || 2 };
     localStorage.setItem(KEY, JSON.stringify(me));
     render();
     if (ic.joined) ic.reconnected();
   };
   $('btnWho').onclick = () => { me = null; render(); $('setup').classList.remove('hidden'); $('main').classList.add('hidden'); };
-  $('btnAir').onclick = async () => { const r = await api('/api/equipe/air', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok); };
+  $('myIn').onchange = (e) => {
+    me = { ...me, atemInput: Number(e.target.value) || 2 };
+    localStorage.setItem(KEY, JSON.stringify(me));
+    render();
+  };
+  $('btnAir').onclick = async () => {
+    const p = posto();
+    const r = await api('/api/equipe/air', p?.id === 'atem' ? { input: p.atemInput } : { posto: me.posto });
+    say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok);
+  };
   $('btnBack').onclick = async () => { const r = await api('/api/equipe/back', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ voltou' : r.error, r.ok); };
   $('btnLance').onclick = async () => {
     const r = await api('/api/lances/mark', { label: `⚑ ${me.name}` });
@@ -239,7 +278,7 @@
     };
   }
 
-  api('/api/atem').then((r) => { if (r.ok) { atem = r; paintTally(); } });
+  api('/api/atem').then((r) => { if (r.ok) { atem = r; fillInputs(); paintTally(); } });
   connect();
   loadCfg();
   window.__ic = ic; // diagnóstico

@@ -164,6 +164,9 @@ export function registerEquipe(
 
   /** "PÔR MINHA CÂMERA NO AR" */
   app.post('/api/equipe/air', async (req, res) => {
+    // câmera na ATEM com a entrada escolhida no próprio celular
+    const input = Number(req.body?.input);
+    if (input >= 1 && input <= 20) return res.json(await deps.atemProgram(input));
     const p = cfg.postos.find((x) => x.id === req.body?.posto);
     if (!p) return res.json({ ok: false, error: 'posto não encontrado' });
     if (p.kind === 'atem') return res.json(await deps.atemProgram(p.atemInput ?? 1));
