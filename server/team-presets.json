@@ -25,5 +25,14 @@
   "secondaryColor": "#ffffff",
   "logoUrl": "/logos/tdg.png",
   "logoScale": 1
+ },
+ "ranca-toco": {
+  "name": "RANCA TOCO",
+  "shortName": "RAN",
+  "city": "",
+  "color": "#ac9053",
+  "secondaryColor": "#ffffff",
+  "logoUrl": "/logos/ranca-toco.png",
+  "logoScale": 1
  }
 }

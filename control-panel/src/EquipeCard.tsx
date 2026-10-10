@@ -124,6 +124,16 @@ export function EquipeCard() {
     } else setMsg(r.error ?? 'não salvou');
     load();
   };
+  const [scan, setScan] = useState<string[] | null>(null);
+  const scanAtem = async () => {
+    setBusy(true);
+    setMsg('procurando o ATEM na rede…');
+    const r = await post('/api/atem/scan');
+    setBusy(false);
+    setScan(r.found ?? []);
+    if (r.found?.length === 1) setIp(r.found[0]);
+    setMsg(r.found?.length ? `achei: ${r.found.join(', ')} — clique em CONECTAR` : 'não achei nenhum ATEM: confira o cabo de rede do ATEM no MESMO roteador do PC');
+  };
   const connectAtem = async () => {
     setBusy(true);
     const r = await post('/api/atem/config', { ip });
@@ -190,8 +200,12 @@ export function EquipeCard() {
       <div className="row">
         <input type="text" placeholder={at?.found?.[0] ? `achei: ${at.found[0]} (deixe vazio pra usar)` : 'IP do ATEM (ex: 192.168.0.240)'} value={ip}
           onChange={(e) => setIp(e.target.value)} style={{ flex: 1 }} />
+        <button className="ghost" disabled={busy} onClick={scanAtem}>🔍 PROCURAR ATEM</button>
         <button className="primary" disabled={busy} onClick={connectAtem}>CONECTAR</button>
       </div>
+      {scan && scan.length > 1 && (
+        <div className="row">{scan.map((a) => <button key={a} className="ghost" onClick={() => setIp(a)}>usar {a}</button>)}</div>
+      )}
       <p className="hint">O ATEM precisa estar no roteador por cabo de rede. O IP aparece no ATEM Software Control (Configurações → Rede).</p>
 
       <span className="field">postos (as câmeras)</span>

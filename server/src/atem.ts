@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import dgram from 'node:dgram';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
@@ -38,6 +40,38 @@ export function findAtemIps(): string[] {
     if (m && /^7c-2e-0d/i.test(m[2])) out.push(m[1]);
   }
   return [...new Set(out)];
+}
+
+/**
+ * PROCURA DE VERDADE: "chama" todos os endereços da rede local na porta do ATEM (UDP 9910, o
+ * mesmo "olá" que o ATEM Software Control manda) e anota quem responde. Acha o ATEM mesmo que o
+ * PC nunca tenha falado com ele (a tabela ARP sozinha não acha um ATEM recém-ligado). Também
+ * tenta o IP de fábrica (192.168.10.240). Leva ~2 s.
+ */
+export function scanAtem(): Promise<string[]> {
+  return new Promise((resolve) => {
+    const hello = Buffer.from([0x10, 0x14, 0x53, 0xab, 0, 0, 0, 0, 0, 0x3a, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0]);
+    const nets = Object.values(os.networkInterfaces()).flat()
+      .filter((n): n is os.NetworkInterfaceInfo => !!n && n.family === 'IPv4' && !n.internal && /^(10|172|192)\./.test(n.address));
+    const targets = new Set<string>(['192.168.10.240']);
+    for (const n of nets) {
+      const base = n.address.split('.').slice(0, 3).join('.');
+      for (let i = 1; i < 255; i++) if (`${base}.${i}` !== n.address) targets.add(`${base}.${i}`);
+    }
+    const found = new Set<string>();
+    const sock = dgram.createSocket('udp4');
+    sock.on('message', (_msg, rinfo) => found.add(rinfo.address));
+    sock.on('error', () => {});
+    sock.bind(0, () => {
+      for (const t of targets) sock.send(hello, 9910, t, () => {});
+    });
+    setTimeout(() => {
+      try { sock.close(); } catch { /* já fechou */ }
+      // depois da chamada, a tabela ARP também passa a ter o ATEM (prefixo Blackmagic)
+      for (const ip of findAtemIps()) found.add(ip);
+      resolve([...found]);
+    }, 2000);
+  });
 }
 
 export function registerAtem(app: Express, push: (s: AtemStatus) => void) {
@@ -110,11 +144,12 @@ export function registerAtem(app: Express, push: (s: AtemStatus) => void) {
   }
   if (ip) connectTo(ip).catch(() => {});
   else {
-    const found = findAtemIps();
-    if (found[0]) {
-      console.log('[atem] achei um ATEM na rede:', found[0]);
-      connectTo(found[0]).catch(() => {});
-    }
+    scanAtem().then((found) => {
+      if (found[0] && !ip) {
+        console.log('[atem] achei um ATEM na rede:', found[0]);
+        connectTo(found[0]).catch(() => {});
+      }
+    });
   }
 
   const need = (res: any) => {
@@ -126,9 +161,11 @@ export function registerAtem(app: Express, push: (s: AtemStatus) => void) {
   };
 
   app.get('/api/atem', (_req, res) => res.json({ ok: true, ...status(), found: findAtemIps() }));
+  /** botão 🔍 PROCURAR ATEM */
+  app.post('/api/atem/scan', async (_req, res) => res.json({ ok: true, found: await scanAtem() }));
   app.post('/api/atem/config', async (req, res) => {
     let addr = String(req.body?.ip ?? '').trim();
-    if (!addr) addr = findAtemIps()[0] ?? '';
+    if (!addr) addr = findAtemIps()[0] ?? (await scanAtem())[0] ?? '';
     if (!addr) return res.json({ ok: false, error: 'não achei nenhum ATEM na rede — digite o IP (aparece no ATEM Software Control)' });
     await connectTo(addr);
     // dá um tempinho pro aperto de mão
