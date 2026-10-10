@@ -495,12 +495,16 @@ async function goLive() {
   broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
   // só manda o cue de saída se realmente tinha um replay no ar (evita wipe fantasma
   // se o operador aperta "AO VIVO" depois que já voltou sozinho)
-  if (wasActive && currentReplayKind !== 'cam') {
+  // (a volta já pode ter mandado as barras pelo aviso 'live' do OBS: uma vez só)
+  if (wasActive && currentReplayKind !== 'cam' && Date.now() - lastExitAt > 1500) {
+    lastExitAt = Date.now();
     hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
   }
   currentReplayKind = null;
   return r;
 }
+/** última vez que as barras de saída do replay foram mandadas (evita disparar duas vezes) */
+let lastExitAt = 0;
 app.post('/api/replay/live', async (_req, res) => {
   res.json(await goLive());
 });
@@ -875,7 +879,8 @@ obsEvents.on('live', () => {
   // o replay terminou sozinho -> desliga o selo de canto
   broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
   // sem wipe na volta quando era só clipe de câmera (cinegrafista) — só no replay do programa
-  if (currentReplayKind !== 'cam') {
+  if (currentReplayKind !== 'cam' && Date.now() - lastExitAt > 1500) {
+    lastExitAt = Date.now();
     hub.broadcast({ type: 'cue', cue: { name: 'replay:exit' }, id: `c${++cueSeq}`, ts: Date.now() });
   }
   currentReplayKind = null;
