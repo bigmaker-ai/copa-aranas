@@ -214,7 +214,24 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   }
 
   const setTf = (sceneItemId: number, r: Rect) => ({ requestType: 'SetSceneItemTransform', requestData: { sceneName: INNER, sceneItemId, sceneItemTransform: tf(r) } });
-  const artsAt = (dx: number) => [setTf(ids.a, { ...FULL, x: dx }), setTf(ids.b, { ...FULL, x: dx })];
+  /**
+   * ZOOM DA ARTE: em e=0 a arte está gigante, com o BURACO (onde fica o jogo) cobrindo a tela
+   * inteira — só se vê o jogo; em e=1 está no tamanho certo. A arte e o jogo crescem/encolhem
+   * juntos (o jogo sempre preenche o buraco), centrados no buraco.
+   */
+  function zoomAt(art: Art, target: Rect, e: number): any[] {
+    const hole = art.win ?? target;
+    const hc = { x: hole.x + hole.w / 2, y: hole.y + hole.h / 2 };
+    const s0 = Math.max(1 / hole.w, 1 / hole.h); // buraco ≥ a tela
+    const sc = s0 ** (1 - e); // zoom em escala logarítmica (velocidade constante pro olho)
+    const cx = 0.5 + (hc.x - 0.5) * e;
+    const cy = 0.5 + (hc.y - 0.5) * e;
+    const ox = cx - hc.x * sc;
+    const oy = cy - hc.y * sc;
+    const artR: Rect = { x: ox, y: oy, w: sc, h: sc };
+    const gameR: Rect = { x: target.x * sc + ox, y: target.y * sc + oy, w: target.w * sc, h: target.h * sc };
+    return [setTf(ids.game, gameR), setTf(ids.a, artR), setTf(ids.b, artR)];
+  }
   const fade = (opacity: number) => ({ requestType: 'SetSourceFilterSettings', requestData: { sourceName: ART_B, filterName: FADE, filterSettings: { opacity } } });
 
   async function tween(ms: number, frame: (t: number) => any[]) {
@@ -275,13 +292,13 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     await setFile(ART_A, cfg.arts[i].out);
     front = 'A';
     curArt = i;
-    await obs.callBatch([fade(0), setTf(ids.game, FULL), ...artsAt(1)] as any);
+    const target = gameRect(cfg.arts[i]);
+    await obs.callBatch([fade(0), ...zoomAt(cfg.arts[i], target, 0)] as any);
     await sleep(150); // a imagem carrega
     if (!already) await cutTo(PATRO_SCENE);
     active = true;
     hold = !!o.hold || already;
-    const target = gameRect(cfg.arts[i]);
-    await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(FULL, target, t)), ...artsAt(1 - t)]);
+    await tween(cfg.animMs, (t) => zoomAt(cfg.arts[i], target, t));
     curRect = target;
     clearTimers();
     if (enabled().length > 1 && cfg.slideSeconds > 0) rotTimer = setInterval(() => run(() => rotate()).catch(() => {}), cfg.slideSeconds * 1000);
@@ -365,8 +382,11 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
       return { ok: true };
     }
     if (prog !== PATRO_SCENE) return { ok: true }; // o operador já trocou de cena
+    // saída: o contrário — a arte cresce até o buraco cobrir a tela, aí corta pro jogo
+    const art = cfg.arts[curArt];
     const a = curRect;
-    await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(a, FULL, t)), ...artsAt(t)]);
+    if (art) await tween(cfg.animMs, (t) => zoomAt(art, a, 1 - t));
+    else await tween(cfg.animMs, (t) => [setTf(ids.game, lerp(a, FULL, t))]);
     return goBack(true);
   }
 
