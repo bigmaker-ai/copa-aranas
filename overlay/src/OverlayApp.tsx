@@ -16,6 +16,9 @@ import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
 import { ScorerCard, SCORER_DURATION } from './remotion/ScorerCard.js';
 import { BenchStrip, BENCH_DURATION } from './remotion/BenchStrip.js';
 import type { Cue } from '@aranas/shared';
+import { sponsorFor } from './sponsorPick.js';
+import { StoppageSponsor, useStoppageSponsor } from './StoppageSponsor.js';
+import { HighlightsSting, HIGHLIGHTS_STING_DURATION } from './remotion/HighlightsSting.js';
 
 type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
 const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
@@ -23,6 +26,7 @@ const isCard = (c: Cue): c is CueOf<'card'> => c.name === 'card';
 const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
 const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
 const isBench = (c: Cue): c is CueOf<'bench'> => c.name === 'bench';
+const isHl = (c: Cue): c is CueOf<'hl:enter'> | CueOf<'hl:exit'> => c.name === 'hl:enter' || c.name === 'hl:exit';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
@@ -74,6 +78,8 @@ export function OverlayApp() {
 
   const { teams, clock } = state;
   const vis = state.visibility;
+  // acréscimos: o número só muda no placar depois da barrinha do patrocinador (5 s)
+  const stop = useStoppageSponsor(state);
 
   return (
     <LayerBoundary resetKey={state.rev}>
@@ -104,7 +110,7 @@ export function OverlayApp() {
           awayLogoScale: teams.away.logoScale ?? 1,
           time: formatClock(displayMs(clock, now)),
           period: PERIOD_SHORT[clock.period],
-          stoppage: clock.stoppageMin,
+          stoppage: stop.shown,
           showClock: !!vis.clock,
           centerMode: vis.centerMode ?? 'score',
           centerSponsorUrl: state.activeSponsor?.url ?? state.centerSponsorUrl,
@@ -114,6 +120,8 @@ export function OverlayApp() {
           scale: state.scoreboardScale ?? 0.55,
         }}
       />
+
+      <StoppageSponsor bar={vis.scoreboard && !state.replay?.active ? stop.bar : null} state={state} />
 
       <PlayerLayer
         component={Lineup}
@@ -149,6 +157,8 @@ export function OverlayApp() {
           homeColor: st.teams.home.color, awayColor: st.teams.away.color,
           homeScore: st.score.home, awayScore: st.score.away,
           homeGoals: goalLines(st, 'home'), awayGoals: goalLines(st, 'away'),
+          // no fim vira a barra com uma logo sorteada (só sorteia pro cue de verdade)
+          sponsor: c.kind ? sponsorFor(c, st) : undefined,
         })} />
       <OneShotLayer cues={cueLog} state={state} match={isSub} component={SubStinger} duration={SUB_DURATION}
         toProps={(c, st) => ({
@@ -181,6 +191,10 @@ export function OverlayApp() {
           teamLogo: c.team ? st.teams[c.team].logoUrl : undefined, teamColor: c.team ? st.teams[c.team].color : undefined,
           reserves: c.team ? (st.lineupStore?.[c.team]?.reserves ?? []) : [],
         })} />
+
+      {/* vinheta MELHORES MOMENTOS (entrada e saída — o corte de cena acontece com a tela coberta) */}
+      <OneShotLayer cues={cueLog} state={state} match={isHl} component={HighlightsSting} duration={HIGHLIGHTS_STING_DURATION}
+        toProps={(_c, st) => ({ competition: st.competition })} />
 
       <GoalLayer event={lastCue} state={state} />
       <ReplayLayer event={lastCue} state={state} />

@@ -44,9 +44,11 @@ async function post(path: string, body?: unknown) {
 export function LancesCard() {
   const [d, setD] = useState<Data | null>(null);
   const [msg, setMsg] = useState('');
+  const [mmOnAir, setMmOnAir] = useState(false);
   const load = useCallback(async () => {
     try {
       setD(await (await fetch(`${httpBase()}/api/lances`)).json());
+      setMmOnAir(!!(await (await fetch(`${httpBase()}/api/melhores`)).json())?.onAir);
     } catch {
       /* servidor fora */
     }
@@ -79,12 +81,21 @@ export function LancesCard() {
         <button className="ghost" disabled={h.status === 'building'} onClick={() => act('/api/highlights/build', { which })}>
           {h.status === 'ready' ? 'refazer' : 'gerar agora'}
         </button>
-        <button className="primary" disabled={h.status !== 'ready'} onClick={() => act('/api/highlights/air', { which })}>▶ NO AR</button>
+        <button className="primary" disabled={h.status !== 'ready' || mmOnAir} onClick={() => act('/api/melhores/air', { which })}>▶ NO AR</button>
       </div>
     );
   };
 
   const lances = [...(d?.lances ?? [])].reverse();
+  const MMBar = () =>
+    mmOnAir ? (
+      <div className="row" style={{ alignItems: 'center', gap: 10 }}>
+        <span className="pill"><span className="dot on" /> 🔴 melhores momentos no ar — volta sozinho no fim</span>
+        <button className="ghost" onClick={() => act('/api/melhores/back')}>⏹ VOLTAR AO VIVO</button>
+      </div>
+    ) : (
+      <p className="hint" style={{ margin: 0 }}>▶ NO AR: cena "[CA] Melhores Momentos" com a vinheta na entrada e na saída e o selo no canto; acaba o vídeo, volta sozinho.</p>
+    );
   return (
     <section className="card">
       <h2>🎞 Lances e melhores momentos</h2>
@@ -104,6 +115,7 @@ export function LancesCard() {
       <span className="field">melhores momentos</span>
       <HLRow which="1T" title="1º tempo" />
       <HLRow which="jogo" title="Jogo inteiro" />
+      <MMBar />
 
       <span className="field">lances ({lances.length})</span>
       {!lances.length && <p className="hint">Nenhum lance ainda.</p>}

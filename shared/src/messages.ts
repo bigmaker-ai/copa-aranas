@@ -58,7 +58,9 @@ export type Cue =
   | { name: 'replayWipe' }
   | { name: 'replay:enter' } // entra no replay: wipe + liga o selo de canto
   | { name: 'replay:seam' } // troca de take dentro do mesmo replay: só o wipe
-  | { name: 'replay:exit' }; // volta ao vivo: wipe + desliga o selo
+  | { name: 'replay:exit' } // volta ao vivo: wipe + desliga o selo
+  | { name: 'hl:enter' } // melhores momentos entrando: vinheta "MELHORES MOMENTOS" (cobre o corte)
+  | { name: 'hl:exit' }; // melhores momentos saindo: a mesma vinheta
 
 export type CueName = Cue['name'];
 

@@ -628,6 +628,8 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
               transition: 'opacity 260ms ease, transform 260ms ease',
             }}
           >
+            {/* marcador: a barrinha dos acréscimos (StoppageSponsor) se posiciona embaixo daqui */}
+            <div data-sb="timer" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
             <div
               style={{
                 position: 'absolute',

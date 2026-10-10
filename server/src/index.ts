@@ -73,6 +73,7 @@ import { registerBanco } from './banco.js';
 import { registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
 import { registerMultiview } from './multiview.js';
+import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
 
@@ -1014,6 +1015,20 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
 const gravacao = registerGravacao(app, { get: () => store.get() });
 
 /* telas de pausa: intervalo e "começaremos em instantes" (propagandas + mic mutado sozinho) */
+/* MELHORES MOMENTOS no ar: cena própria, vinheta na entrada e na saída, selo de canto */
+const melhores = registerMelhores(app, {
+  file: (w) => lances.hlFile(w),
+  cue: (name) => hub.broadcast({ type: 'cue', cue: { name }, id: `c${++cueSeq}`, ts: Date.now() }),
+  badge: (on, label) => {
+    if (on) return broadcastState(store.patch({ replay: { active: true, label } } as any));
+    // desliga com o mesmo texto (o selo anima a saída) e só depois volta pra "REPLAY"
+    broadcastState(store.patch({ replay: { active: false, nowPlaying: null } } as any));
+    setTimeout(() => {
+      if (!store.get().replay?.active) broadcastState(store.patch({ replay: { label: 'REPLAY' } } as any));
+    }, 1200);
+  },
+  liveScene: () => loadSettings().replay.liveScene,
+});
 const telas = registerTelas(app, { overlayBase: 'http://127.0.0.1:5173', liveScene: () => loadSettings().replay.liveScene });
 
 /* reservas no rodapé: 1 min depois do início (vigia o relógio — vale botão ou voz) */
@@ -1107,7 +1122,7 @@ registerPreflight(app, {
   get: () => store.get(),
   counts: () => hub.counts(),
   resetGame,
-  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply))],
+  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply))],
 });
 
 function onWsConnection(socket: import('ws').WebSocket) {

@@ -61,6 +61,8 @@ interface Deps {
 
 export interface LancesApi {
   mark: (kind: LanceKind, label: string, at?: number) => Lance;
+  /** vídeo pronto dos melhores momentos */
+  hlFile: (which: '1T' | 'jogo') => string | undefined;
   /** ● GRAVAR REPLAY à mão → lance (melhores momentos) */
   fromReplay: (file: string, endAt?: number) => Lance;
   /** gol confirmado: marca + replay automático (se ligado) */
@@ -264,29 +266,6 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     });
   }
 
-  async function airHighlights(which: string) {
-    const hl = data.hl[which];
-    if (!hl?.file || !fs.existsSync(hl.file)) return { ok: false, error: 'vídeo ainda não está pronto' };
-    if (airing) return { ok: false, error: 'já tem um replay automático no ar' };
-    airing = true;
-    try {
-      const base: StudioState = { clip: d.clipId(hl.file), t: 0, paused: true, rate: 1, zoom: { s: 1, x: 0.5, y: 0.5 }, smooth: true, audio: 'on' };
-      d.studioShow(base);
-      await new Promise((r) => setTimeout(r, 1500));
-      d.studioShow({ ...base, paused: false });
-      const r = await d.studioAir();
-      if (!r.ok) return r;
-      // volta ao vivo sozinho no fim (o operador pode voltar antes pelo AO VIVO)
-      setTimeout(() => {
-        d.live();
-        d.studioShow(base);
-      }, ((hl.seconds ?? 60) + 0.5) * 1000);
-      return { ok: true };
-    } finally {
-      airing = false;
-    }
-  }
-
   function reset() {
     data.lances = [];
     data.hl = { '1T': { status: 'idle', progress: 0 }, jogo: { status: 'idle', progress: 0 } };
@@ -323,9 +302,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     buildFor(which);
     res.json({ ok: true });
   });
-  app.post('/api/highlights/air', async (req, res) => {
-    res.json(await airHighlights(req.body?.which === '1T' ? '1T' : 'jogo'));
-  });
+  // ▶ NO AR dos melhores momentos: melhores.ts (cena própria + vinheta)
 
   function annul(teamName: string) {
     const l = [...data.lances].reverse().find((x) => x.kind === 'goal' && x.label.includes(teamName));
@@ -343,5 +320,5 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     res.json({ ok: true, seconds: data.tailSec ?? 12 });
   });
 
-  return { mark, fromReplay, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
+  return { mark, fromReplay, hlFile: (w: '1T' | 'jogo') => data.hl[w]?.file, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
 }

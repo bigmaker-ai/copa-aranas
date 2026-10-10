@@ -1,8 +1,12 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { Crest, Panel } from './broadcast.js';
+import { Crest, Panel, asset } from './broadcast.js';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from './theme.js';
 
-export const PERIOD_DURATION = 240; // 8 s
+/** tela (até 8 s) + vira a barra do patrocinador (5 s) + sai */
+const MORPH = 20;
+const BAR_HOLD = 150; // 5 s
+const BAR_OUT = 16;
+export const PERIOD_DURATION = 240 + MORPH + BAR_HOLD + BAR_OUT;
 
 export interface PeriodCardProps {
   kind?: 'kickoff' | 'halftime' | 'second_half' | 'fulltime';
@@ -18,6 +22,8 @@ export interface PeriodCardProps {
   /** gols de cada time ("VILARINO 23'") — embaixo, no intervalo e no fim */
   homeGoals?: string[];
   awayGoals?: string[];
+  /** logo sorteada: no fim a tela se transforma numa barra com ela (5 s) */
+  sponsor?: { url: string; tone: 'light' | 'dark' };
 }
 
 const TITLE = {
@@ -40,7 +46,7 @@ const H = 300;
    No começo do jogo e do 2º tempo o placar entra junto (no canto), então esta tela é curta. */
 export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { fps } = useVideoConfig();
   const kind = p.kind ?? 'halftime';
   const sp = (d: number, dur = 18, cfg = { damping: 16, mass: 0.8 }) =>
     spring({ frame: frame - d, fps, durationInFrames: dur, config: cfg });
@@ -52,15 +58,26 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   const teams = sp(16);
   const score = sp(26, 20, { damping: 11, mass: 0.9 });
   // começo de jogo/2º tempo: tela curta (o placar já entra no canto); intervalo/fim: 8 s
-  const end = kind === 'kickoff' || kind === 'second_half' ? 135 : durationInFrames;
-  const exit = seg(end - 18, end - 1, 0, 1);
+  const end = kind === 'kickoff' || kind === 'second_half' ? 135 : 240;
+  const sponsor = p.sponsor?.url ? p.sponsor : undefined;
+  // com patrocinador: em vez de sair, a tela encolhe e vira a barra com a logo; ela sai depois
+  const morph = sponsor ? seg(end - MORPH, end, 0, 1) : 0;
+  const mEase = morph < 0.5 ? 2 * morph * morph : 1 - (-2 * morph + 2) ** 2 / 2;
+  const content = sponsor ? 1 - seg(end - MORPH, end - MORPH / 2, 0, 1) : 1;
+  const barIn = sponsor ? sp(end - 4, 16, { damping: 14, mass: 0.7 }) : 0;
+  const barEnd = end + BAR_HOLD;
+  const exit = sponsor ? seg(barEnd, barEnd + BAR_OUT - 1, 0, 1) : seg(end - 18, end - 1, 0, 1);
   const final = kind === 'fulltime';
   // intervalo / fim: lista dos gols embaixo de cada time (a tela cresce pra caber)
   const showGoals = kind === 'halftime' || kind === 'fulltime';
   const hg = showGoals ? (p.homeGoals ?? []) : [];
   const ag = showGoals ? (p.awayGoals ?? []) : [];
   const rows = Math.min(5, Math.max(hg.length, ag.length));
-  const PH = H + (rows ? 26 + rows * 40 : 0);
+  const FULL_H = H + (rows ? 26 + rows * 40 : 0);
+  const BW = 640;
+  const BH = 116;
+  const PW = Math.round(W + (BW - W) * mEase);
+  const PH = Math.round(FULL_H + (BH - FULL_H) * mEase);
   const goalsIn = sp(40, 18);
 
   const Team: React.FC<{ side: 'home' | 'away' }> = ({ side }) => {
@@ -86,12 +103,31 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   return (
     <AbsoluteFill>
       <div style={{
-        position: 'absolute', left: (1920 - W) / 2, bottom: 90,
+        position: 'absolute', left: (1920 - PW) / 2, bottom: 90,
         transform: `translateY(${exit * 40}px) scale(${0.92 + 0.08 * open})`, opacity: Math.min(1, open * 1.5) * (1 - exit),
         // recorte negativo em cima: o título fica pra fora do painel
         clipPath: `inset(-90px ${(1 - open) * 50}% -30px ${(1 - open) * 50}%)`,
       }}>
-        <Panel w={W} h={PH} cut={34}>
+        <Panel w={PW} h={PH} cut={Math.round(34 - 10 * mEase)}>
+          {sponsor && morph > 0 && (
+            <div style={{
+              position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 26,
+              opacity: barIn, transform: `scale(${0.85 + 0.15 * barIn})`,
+            }}>
+              <div style={{ fontFamily: FONT_CONDENSED, fontSize: 22, fontWeight: 700, letterSpacing: 5, color: copa.green, lineHeight: 1.1, textAlign: 'right' }}>
+                OFERE-<br />CIMENTO
+              </div>
+              <div style={{
+                height: 82, width: 380, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 20px',
+                boxSizing: 'border-box',
+                background: sponsor.tone === 'light' ? '#f4f7f4' : '#0c1512',
+                border: `2px solid ${sponsor.tone === 'light' ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
+              }}>
+                <img src={asset(sponsor.url)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+              </div>
+            </div>
+          )}
+          <div style={{ position: 'absolute', inset: 0, opacity: content, display: content > 0.01 ? 'block' : 'none' }}>
           {/* título */}
           <div style={{
             position: 'absolute', left: '50%', top: -34, transform: `translateX(-50%) translateY(${(1 - tag) * 30}px)`,
@@ -141,6 +177,14 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
             position: 'absolute', top: 0, bottom: 0, width: 260, left: `${seg(10, 34, -0.25, 1.15) * 100}%`,
             background: 'linear-gradient(90deg, transparent, rgba(89,255,77,0.14), transparent)', transform: 'skewX(-18deg)',
           }} />
+          </div>
+          {/* varredura quando vira barra */}
+          {sponsor && morph > 0 && (
+            <div style={{
+              position: 'absolute', top: 0, bottom: 0, width: 160, left: `${seg(end, end + 22, -0.3, 1.2) * 100}%`,
+              background: 'linear-gradient(90deg, transparent, rgba(89,255,77,0.2), transparent)', transform: 'skewX(-18deg)',
+            }} />
+          )}
         </Panel>
       </div>
     </AbsoluteFill>
