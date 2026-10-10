@@ -204,7 +204,9 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   }
 
   /** troca de cena sempre em CORTE (a animação é nossa; o corte é invisível porque a 1ª imagem é igual) */
+  let selfAt = 0; // a última troca de cena feita POR NÓS (o vigia não confunde com o operador)
   async function cutTo(sceneName: string) {
+    selfAt = Date.now();
     const obs = await obsRaw();
     const t = (await obs.call('GetSceneTransitionList')) as any;
     const cur = t.currentSceneTransitionName as string;
@@ -388,7 +390,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     if (!target && has(deps.liveScene())) target = deps.liveScene();
     if (!target) return obsBackLive();
     if (force) await cutTo(target);
-    else await obs.call('SetCurrentProgramScene', { sceneName: target });
+    else { selfAt = Date.now(); await obs.call('SetCurrentProgramScene', { sceneName: target }); }
     return { ok: true };
   }
 
@@ -420,6 +422,26 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     return r;
   }
 
+  let bouncing = false;
+  async function manualExit(target: string) {
+    if (!active) return;
+    bouncing = true;
+    try {
+      clearTimers();
+      active = false;
+      endsAt = 0;
+      lastEnd = Date.now();
+      const art = cfg.arts[curArt];
+      const a = curRect;
+      await cutTo(PATRO_SCENE);
+      if (art) await tween(cfg.animMs, (t) => zoomAt(art, a, 1 - t));
+      await cutTo(target);
+    } finally {
+      bouncing = false;
+    }
+    setTimeout(() => run(() => prime()).catch(() => {}), 600);
+  }
+
   /* ── a cena foi escolhida DIRETO NO OBS (clique na cena / atalho): roda a animação de entrada
      do mesmo jeito; se saiu dela pelo OBS, o sistema esquece que estava no ar ── */
   let lastProgram = '';
@@ -431,9 +453,15 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
       watching = true;
       obs.on('CurrentProgramSceneChanged', (ev: any) => {
         const name = String(ev?.sceneName ?? '');
-        if (name === PATRO_SCENE && !active && cfg.mode === 'auto' && enabled().length) {
+        const self = Date.now() - selfAt < 2500 || bouncing;
+        if (name === PATRO_SCENE && !active && cfg.mode === 'auto' && enabled().length && !self) {
           run(() => (active ? Promise.resolve({ ok: true }) : enter({ hold: true }))).catch(() => {});
+        } else if (name !== PATRO_SCENE && active && cfg.mode === 'auto' && !self && (name === from || name === lastProgram || name === deps.liveScene())) {
+          // o operador voltou pra câmera DIRETO NO OBS: volta um instante pro patrocínio e faz a
+          // mesma animação de saída (a arte cresce até o buraco cobrir a tela) antes de ir pra câmera
+          run(() => manualExit(name)).catch(() => {});
         } else if (name !== PATRO_SCENE && active && cfg.mode === 'auto') {
+          // foi pra outra coisa (replay, intervalo…): não briga com ela
           active = false;
           clearTimers();
           endsAt = 0;
