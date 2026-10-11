@@ -224,6 +224,7 @@
   $('btnAir').onclick = async () => {
     const p = posto();
     const r = await api('/api/equipe/air', p?.id === 'atem' ? { input: p.atemInput } : { posto: me.posto });
+    if (r.blocked) showLock(r.error);
     say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok);
   };
   $('btnBack').onclick = async () => { const r = await api('/api/equipe/back', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ voltou' : r.error, r.ok); };
@@ -283,6 +284,24 @@
   loadCfg();
   window.__ic = ic; // diagnóstico
 })();
+</script>
+<!-- alerta grande: replay no ar, a câmera não entra -->
+<div id="lockAlert" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(120,0,0,.94);color:#fff;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;font-family:system-ui,sans-serif">
+  <div style="font-size:64px;line-height:1">⛔</div>
+  <div style="font-size:34px;font-weight:900;margin:14px 0 8px;letter-spacing:1px">REPLAY NO AR</div>
+  <div id="lockText" style="font-size:20px;max-width:420px;line-height:1.35">Sua câmera não entra agora. Espere voltar ao vivo e aperte de novo.</div>
+  <button onclick="document.getElementById('lockAlert').style.display='none'" style="margin-top:26px;font-size:22px;padding:16px 40px;border-radius:14px;border:0;background:#fff;color:#900;font-weight:900">ENTENDI</button>
+</div>
+<script>
+  function showLock(msg) {
+    const a = document.getElementById('lockAlert');
+    document.getElementById('lockText').textContent = String(msg || '').replace(/^⛔\s*REPLAY NO AR\s*—\s*/, '') || 'Sua câmera não entra agora.';
+    a.style.display = 'flex';
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+    clearTimeout(window.__lockT);
+    window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
+  }
 </script>
 </body>
 </html>

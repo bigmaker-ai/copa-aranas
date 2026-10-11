@@ -74,6 +74,8 @@ export function larixLink(ip: string, p: Posto): string {
 export function registerEquipe(
   app: Express,
   deps: {
+    /** replay / melhores momentos no ar → nenhuma câmera entra por cima (devolve o motivo) */
+    airLock?: () => Promise<string | null>;
     hub: WsHub;
     port: number;
     httpsPort: number;
@@ -164,6 +166,9 @@ export function registerEquipe(
 
   /** "PÔR MINHA CÂMERA NO AR" */
   app.post('/api/equipe/air', async (req, res) => {
+    // HIERARQUIA: replay no ar ganha do cinegrafista — o botão não corta o replay
+    const lock = await deps.airLock?.().catch(() => null);
+    if (lock) return res.json({ ok: false, blocked: true, error: lock });
     // câmera na ATEM com a entrada escolhida no próprio celular
     const input = Number(req.body?.input);
     if (input >= 1 && input <= 20) return res.json(await deps.atemProgram(input));

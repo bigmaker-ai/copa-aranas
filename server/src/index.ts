@@ -934,7 +934,15 @@ function fireCue(cue: Cue): void {
 /* MESA DE CORTE (ATEM) + CELULARES DA EQUIPE (página /movel: corte, luz de no ar, intercom) */
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 4443);
 const atem = registerAtem(app, (status) => hub.broadcast({ type: 'atem', status }));
+/** replay, vinheta ou melhores momentos no ar: as câmeras da equipe esperam (não cortam por cima) */
+async function airLock(): Promise<string | null> {
+  if (store.get().replay?.active) return '⛔ REPLAY NO AR — sua câmera não entra agora. Espere voltar ao vivo e aperte de novo.';
+  const prog = await currentProgramScene().catch(() => '');
+  if (/replay|vinheta|melhores momentos/i.test(prog)) return '⛔ REPLAY NO AR — sua câmera não entra agora. Espere voltar ao vivo e aperte de novo.';
+  return null;
+}
 const equipe = registerEquipe(app, {
+  airLock,
   hub,
   port: PORT,
   httpsPort: HTTPS_PORT,
@@ -945,6 +953,7 @@ app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'publi
 app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/intercom.js')));
 /* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
 const celcam = registerCelcam(app, {
+  airLock,
   hub,
   port: PORT,
   liveScene: () => loadSettings().replay.liveScene,

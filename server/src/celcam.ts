@@ -49,6 +49,8 @@ export function registerCelcam(
     liveScene: () => string;
     /** trecho cortado vira take na lista do Replay Studio */
     addTake: (file: string, label: string, camId: string) => void;
+    /** replay / melhores momentos no ar → nenhuma câmera entra por cima (devolve o motivo) */
+    airLock?: () => Promise<string | null>;
   },
 ) {
   let cams: CelCam[] = [];
@@ -207,6 +209,8 @@ export function registerCelcam(
     if (!c) return res.json({ ok: false, error: 'câmera não cadastrada' });
     const h = healthOf(c.id);
     if (h.level === 'lost') return res.json({ ok: false, error: `não dá pra pôr no ar: ${h.why}` });
+    const lock = await deps.airLock?.().catch(() => null);
+    if (lock) return res.json({ ok: false, blocked: true, error: lock });
     res.json(await obsCutTo(c.scene));
   });
   app.post('/api/celcam/:id/back', async (_req, res) => res.json(await obsBackLive()));

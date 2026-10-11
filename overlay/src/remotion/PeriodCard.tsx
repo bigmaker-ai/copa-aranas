@@ -74,8 +74,9 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   const ag = showGoals ? (p.awayGoals ?? []) : [];
   const rows = Math.min(5, Math.max(hg.length, ag.length));
   const FULL_H = H + (rows ? 26 + rows * 40 : 0);
-  const BW = 640;
-  const BH = 116;
+  // a barra do patrocinador tem o MESMO tamanho da tela do placar (só o conteúdo troca)
+  const BW = W;
+  const BH = H;
   const PW = Math.round(W + (BW - W) * mEase);
   const PH = Math.round(FULL_H + (BH - FULL_H) * mEase);
   const goalsIn = sp(40, 18);
@@ -111,14 +112,19 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
         <Panel w={PW} h={PH} cut={Math.round(34 - 10 * mEase)}>
           {sponsor && morph > 0 && (
             <div style={{
-              position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 26,
-              opacity: barIn, transform: `scale(${0.85 + 0.15 * barIn})`,
+              position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              opacity: barIn, transform: `scale(${0.9 + 0.1 * barIn})`,
             }}>
-              <div style={{ fontFamily: FONT_CONDENSED, fontSize: 22, fontWeight: 700, letterSpacing: 5, color: copa.green, lineHeight: 1.1, textAlign: 'right' }}>
-                OFERE-<br />CIMENTO
-              </div>
+              {/* aba verde em cima, igual ao título da tela */}
               <div style={{
-                height: 82, width: 380, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 20px',
+                position: 'absolute', left: '50%', top: -34, transform: 'translateX(-50%)',
+                background: copa.green, color: '#041004', padding: '6px 44px 4px',
+                fontFamily: FONT_DISPLAY, fontSize: 44, letterSpacing: 4, whiteSpace: 'nowrap',
+                clipPath: 'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
+                boxShadow: `0 0 30px ${copa.green}`,
+              }}>OFERECIMENTO</div>
+              <div style={{
+                height: 200, width: 860, borderRadius: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px 40px', marginTop: 14,
                 boxSizing: 'border-box',
                 background: sponsor.tone === 'light' ? '#f4f7f4' : '#0c1512',
                 border: `2px solid ${sponsor.tone === 'light' ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
