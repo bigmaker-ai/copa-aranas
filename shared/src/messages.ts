@@ -203,7 +203,7 @@ export type InboundMessage =
   | { type: 'ic:join'; name: string; posto?: string }
   | { type: 'ic:leave' }
   | { type: 'ic:signal'; to: string; data: unknown }
-  | { type: 'ic:talk'; on: boolean }
+  | { type: 'ic:talk'; on: boolean; to?: string } // to = falando só com essa pessoa
   /* ── câmera de celular → OBS (WebRTC de vídeo; o servidor só repassa a negociação) ── */
   | { type: 'cel:pub'; cam: string } // o celular avisa: "eu sou a câmera X"
   | { type: 'cel:sub'; cam: string } // a tela dentro do OBS: "quero a imagem da câmera X"
@@ -245,6 +245,8 @@ export interface IntercomPeer {
   name: string;
   posto?: string;
   talking: boolean;
+  /** falando só com essa pessoa (id) — sem = com todo mundo */
+  to?: string;
 }
 
 /** mesa de corte (ATEM): o que está no ar, pra luz de "no ar" dos celulares */

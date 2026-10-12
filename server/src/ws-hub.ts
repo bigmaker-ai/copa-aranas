@@ -8,7 +8,7 @@ interface Client {
   /** assinou o espelho do Replay Studio (página /replay-out ou outro Studio) */
   studio?: boolean;
   /** intercom: id/nome/posto de quem entrou (celulares da equipe) */
-  ic?: { id: string; name: string; posto?: string; talking: boolean };
+  ic?: { id: string; name: string; posto?: string; talking: boolean; to?: string };
   /** câmera de celular: o celular que manda (pub) ou a tela do OBS que recebe (sub) */
   cel?: { cam: string; role: 'pub' | 'sub'; key: string };
 }

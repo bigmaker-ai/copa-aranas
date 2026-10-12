@@ -81,6 +81,10 @@
   .cfg select { width: 100%; margin-bottom: 10px; }
   .meter { height: 10px; border-radius: 6px; background: #1b2a22; overflow: hidden; margin: -4px 0 12px; }
   .meter i { display: block; height: 100%; width: 0; background: #33e02a; transition: width .08s; }
+  .privs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .priv { width: auto; flex: 1 1 calc(50% - 8px); padding: 12px 8px; font-size: 14px; touch-action: none; }
+  .priv.talking { background: #f5c518; color: #2a2000; border-color: #f5c518; }
+  .peer.private { background: #f5c518; color: #2a2000; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -148,8 +152,9 @@
         </div>
         <button id="btnJoin">ENTRAR NO INTERCOM</button>
         <div id="icOn" class="hidden">
-          <button id="ptt" class="ptt">🎙 SEGURE P/ FALAR</button>
+          <button id="ptt" class="ptt">🎙 SEGURE P/ FALAR (TODOS)</button>
           <div class="peers" id="peers"></div>
+          <div class="privs" id="privs"></div>
         </div>
         <div class="msg" id="icMsg"></div>
       </div>
@@ -410,16 +415,34 @@
     send,
     name: () => `${me?.name ?? 'Câmera'} 📸`,
     onMsg: (t) => say($('icMsg'), t),
-    onPeers: (list, myId) => { $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join(''); },
+    onTalk: () => paint(),
+    onPeers: (list, myId) => {
+      $('peers').innerHTML = list.map((p) => { const me2 = p.talking && p.to === myId; return `<span class="peer${p.talking ? (me2 ? ' private' : ' talking') : ''}">${p.talking ? '🎙 ' : ''}${p.name}${me2 ? ' (só pra você)' : p.talking && p.to ? ' (particular)' : ''}</span>`; }).join('');
+      const others = list.filter((p) => p.id !== myId);
+      const key = others.map((p) => p.id + p.name).join('|');
+      if (key === privKey) return;
+      privKey = key;
+      $('privs').innerHTML = others.map((p) => `<button class="priv" data-to="${p.id}">🎙 só ${p.name}</button>`).join('');
+      document.querySelectorAll('#privs [data-to]').forEach((b) => hold(b, b.dataset.to));
+    },
   });
+  let privKey = '';
+  function hold(el, to) {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture?.(e.pointerId); } catch { /* */ } ic.talk(true, to); paint(); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => el.addEventListener(ev, () => { if (ic.talking) { ic.talk(false); paint(); } }));
+  }
   $('btnJoin').onclick = async () => {
     try { await ic.join(); } catch (e) { return say($('icMsg'), 'microfone não liberado: ' + (e.message || e)); }
     $('btnJoin').classList.add('hidden'); $('icOn').classList.remove('hidden');
   };
   const ptt = $('ptt');
-  const paint = () => { ptt.classList.toggle('talking', ic.talking); ptt.textContent = ic.talking ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR'; };
-  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); ic.talk(true); paint(); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (ic.talking) { ic.talk(false); paint(); } }));
+  function paint() {
+    const all = ic.talking && !ic.talkTo;
+    ptt.classList.toggle('talking', all);
+    ptt.textContent = all ? '🎙 FALANDO COM TODOS…' : '🎙 SEGURE P/ FALAR (TODOS)';
+    document.querySelectorAll('#privs [data-to]').forEach((b) => b.classList.toggle('talking', ic.talking && ic.talkTo === b.dataset.to));
+  }
+  hold(ptt, null);
 
   /* ── ⚙ do intercom: microfone e saída ── */
   let meterT = null;

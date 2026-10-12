@@ -6,18 +6,25 @@
  *   const ic = Intercom({ send, name, posto, onPeers, onMsg });
  *   ic.handle(msg)        // mensagens ic:* que chegarem no WebSocket
  *   await ic.join()       // pede o microfone e entra
- *   ic.talk(true/false)   // segure pra falar
+ *   ic.talk(true/false)   // segure pra falar (com todo mundo)
+ *   ic.talk(true, id)     // falar SÓ com essa pessoa (cada conexão tem a sua cópia do microfone)
  *   ic.leave(); ic.setVolume(0–1); ic.reconnected()
  *   await ic.devices()    // { mics, outs } (nomes aparecem depois de liberar o microfone)
  *   await ic.setMic(id)   // troca o microfone (na hora, mesmo conectado)
  *   await ic.setOutput(id)// onde ouvir (fone, alto-falante, Bluetooth…) — se o celular deixar
  *   ic.level()            // 0–1: volume do microfone agora (pro medidor)
+ *
+ * SEGUNDO PLANO: entrou no intercom → o celular trata como "mídia tocando" (notificação "Intercom
+ * ligado" no Android): dá pra usar outros apps e continuar ouvindo. Saiu do app segurando o botão
+ * → o microfone fecha (com "microfone aberto" ligado, continua aberto). Voltou pro app → confere
+ * as conexões e refaz as que caíram.
  */
 (() => {
   window.Intercom = function Intercom(o) {
     let myId = null;
     let mic = null;
     let talking = false;
+    let talkTo = null; // id de quem ouve quando é conversa particular (null = todo mundo)
     let volume = 1;
     const KEY_MIC = 'aranas.ic.mic', KEY_OUT = 'aranas.ic.out';
     const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
@@ -31,7 +38,10 @@
 
     function makePc(id) {
       const pc = new RTCPeerConnection({ iceServers: [] });
-      mic.getTracks().forEach((t) => pc.addTrack(t, mic));
+      // cada pessoa recebe uma CÓPIA do microfone: dá pra abrir só pra ela (conversa particular)
+      const track = mic.getAudioTracks()[0].clone();
+      track.enabled = talking && (!talkTo || talkTo === id);
+      pc.addTrack(track, new MediaStream([track]));
       const audio = new Audio();
       audio.autoplay = true;
       audio.playsInline = true;
@@ -43,7 +53,7 @@
         audio.play().catch(() => o.onMsg?.('toque na tela para ativar o som'));
       };
       pc.onicecandidate = (e) => { if (e.candidate) o.send({ type: 'ic:signal', to: id, data: { cand: e.candidate } }); };
-      const x = { pc, audio };
+      const x = { pc, audio, track };
       pcs.set(id, x);
       return x;
     }
@@ -71,7 +81,7 @@
       o.onPeers?.(list, myId);
       if (!mic || !myId) return;
       const ids = new Set(list.map((p) => p.id));
-      for (const [id, x] of pcs) if (!ids.has(id)) { x.pc.close(); x.audio.remove(); pcs.delete(id); }
+      for (const [id, x] of pcs) if (!ids.has(id)) { x.pc.close(); x.audio.remove(); x.track?.stop(); pcs.delete(id); }
       // quem chegou depois (id maior) liga pros que já estavam
       for (const p of list) if (p.id !== myId && !pcs.has(p.id) && num(myId) > num(p.id)) call(p.id);
     }
@@ -99,7 +109,69 @@
         meter = { ctx, an, buf: new Uint8Array(an.fftSize), track: t };
       } catch { meter = null; }
     }
-    function closeAll() { for (const [, x] of pcs) { x.pc.close(); x.audio.remove(); } pcs.clear(); }
+    /* ── segundo plano ── */
+    let keep = null; // <audio> tocando um som inaudível em loop: segura o áudio do celular ligado
+    function silentWav(sec = 10, rate = 8000) {
+      const n = sec * rate;
+      const b = new ArrayBuffer(44 + n * 2);
+      const v = new DataView(b);
+      const w = (o2, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o2 + i, t.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      w(36, 'data'); v.setUint32(40, n * 2, true);
+      // ±1 de 32768: ninguém ouve, mas não é "silêncio digital" (o celular não desliga o áudio)
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, (i & 1) ? 1 : -1, true);
+      return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    }
+    function background(on) {
+      if (on) {
+        if (!keep) {
+          keep = new Audio(silentWav());
+          keep.loop = true;
+          keep.volume = 0.01;
+          keep.setAttribute('playsinline', '');
+        }
+        keep.play().catch(() => {});
+        if ('mediaSession' in navigator) {
+          try {
+            navigator.mediaSession.metadata = new MediaMetadata({ title: '🎧 Intercom ligado', artist: `Copa Aranãs · equipe${o.name ? ' · ' + o.name() : ''}`, album: 'volte no app e segure pra falar' });
+            navigator.mediaSession.playbackState = 'playing';
+            // "pausar" na notificação não derruba o intercom: continua tocando
+            for (const a of ['pause', 'stop']) navigator.mediaSession.setActionHandler(a, () => { keep?.play().catch(() => {}); navigator.mediaSession.playbackState = 'playing'; });
+            navigator.mediaSession.setActionHandler('play', () => keep?.play().catch(() => {}));
+          } catch { /* navegador sem controle de mídia */ }
+        }
+      } else {
+        keep?.pause();
+        if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch { /* */ } }
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!mic) return;
+      if (document.hidden) {
+        // saiu do app: "segure pra falar" solta (o microfone aberto, se ligado, continua)
+        if (talking && (talkTo || !o.openMic?.())) {
+          talkTo = null;
+          talking = !!o.openMic?.();
+          applyTalk();
+          o.send({ type: 'ic:talk', on: talking });
+          o.onTalk?.(talking);
+        }
+        keep?.play().catch(() => {});
+      } else {
+        // voltou: toca de novo o que o celular pausou e refaz as conexões que caíram
+        pcs.forEach((x) => x.audio.paused && x.audio.play().catch(() => {}));
+        keep?.play().catch(() => {});
+        let broken = false;
+        for (const [id, x] of pcs) if (['failed', 'closed', 'disconnected'].includes(x.pc.connectionState)) { x.pc.close(); x.audio.remove(); x.track?.stop(); pcs.delete(id); broken = true; }
+        if (broken) o.send({ type: 'ic:join', name: o.name(), posto: o.posto?.() });
+      }
+    });
+
+    function closeAll() { for (const [, x] of pcs) { x.pc.close(); x.audio.remove(); x.track?.stop(); } pcs.clear(); }
+    /** liga/desliga a cópia do microfone de cada conexão conforme quem deve ouvir */
+    function applyTalk() { for (const [id, x] of pcs) if (x.track) x.track.enabled = talking && (!talkTo || talkTo === id); }
     document.addEventListener('click', () => pcs.forEach((x) => x.audio.paused && x.audio.play().catch(() => {})));
 
     return {
@@ -112,6 +184,7 @@
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('este navegador não libera o microfone aqui — abra pelo link seguro (https)');
         mic = await openMic();
         watchLevel();
+        background(true);
         this.talk(false);
         o.send({ type: 'ic:join', name: o.name(), posto: o.posto?.() });
       },
@@ -122,11 +195,13 @@
         mic = null;
         try { meter?.track.stop(); meter?.ctx.close(); } catch { /* */ }
         meter = null;
+        background(false);
       },
-      talk(on) {
-        talking = on;
-        mic?.getAudioTracks().forEach((t) => (t.enabled = on));
-        o.send({ type: 'ic:talk', on });
+      talk(on, to = null) {
+        talking = !!on;
+        talkTo = on && to ? to : null;
+        applyTalk();
+        o.send({ type: 'ic:talk', on: talking, ...(talkTo ? { to: talkTo } : {}) });
       },
       setVolume(v) { volume = v; pcs.forEach((x) => (x.audio.volume = v)); },
       async devices() {
@@ -141,10 +216,14 @@
         store(KEY_MIC, micId);
         if (!mic) return;
         const fresh = await openMic();
-        const nt = fresh.getAudioTracks()[0];
-        nt.enabled = talking;
-        // troca a trilha em todas as conexões (sem derrubar ninguém)
-        for (const [, x] of pcs) for (const sd of x.pc.getSenders()) if (sd.track?.kind === 'audio') await sd.replaceTrack(nt).catch(() => {});
+        // troca a cópia do microfone em todas as conexões (sem derrubar ninguém)
+        for (const [id, x] of pcs) {
+          const nt = fresh.getAudioTracks()[0].clone();
+          nt.enabled = talking && (!talkTo || talkTo === id);
+          for (const sd of x.pc.getSenders()) if (sd.track?.kind === 'audio' || sd.track === null) await sd.replaceTrack(nt).catch(() => {});
+          x.track?.stop();
+          x.track = nt;
+        }
         mic.getTracks().forEach((t) => t.stop());
         mic = fresh;
         try { meter?.track.stop(); } catch { /* */ }
@@ -185,6 +264,7 @@
       reconnected() { myId = null; closeAll(); if (mic) o.send({ type: 'ic:join', name: o.name(), posto: o.posto?.() }); },
       get joined() { return !!mic; },
       get talking() { return talking; },
+      get talkTo() { return talkTo; },
       pcs,
       peers: () => peers,
       id: () => myId,

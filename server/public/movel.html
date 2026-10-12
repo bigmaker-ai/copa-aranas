@@ -71,6 +71,18 @@
   .cfg .lbl { margin-top: 4px; }
   .meter { height: 10px; border-radius: 6px; background: #1b2a22; overflow: hidden; margin: -4px 0 12px; }
   .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .08s; }
+  .privs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .priv { width: auto; flex: 1 1 calc(50% - 8px); padding: 14px 8px; font-size: 15px; background: #18291f; border: 2px solid #2e4538; touch-action: none; }
+  .priv.talking { background: #f5c518; color: #2a2000; border-color: #f5c518; }
+  .priv.hearing { border-color: var(--green); box-shadow: 0 0 0 2px var(--green) inset; }
+  .peer.private { background: #f5c518; color: #2a2000; font-weight: 800; }
+  /* barra fixa embaixo: falar de qualquer aba */
+  #pttBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(8,14,11,.96); border-top: 1px solid var(--line);
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 8px; overflow-x: auto; }
+  #pttBar button { flex: 0 0 auto; width: auto; padding: 16px 14px; font-size: 15px; touch-action: none; white-space: nowrap; }
+  #pttBar .all { flex: 1 0 auto; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
+  #pttBar .all.talking { background: var(--green); color: #052; }
+  body.hasBar { padding-bottom: 90px; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -167,6 +179,8 @@
         <label class="hint" style="display:block;margin-top:10px">volume dos outros</label>
         <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
         <div class="peers" id="peers"></div>
+        <div class="lbl" style="margin-top:14px">falar só com (segure)</div>
+        <div class="privs" id="privs"><span class="hint">ninguém mais no intercom ainda</span></div>
         <button id="btnLeave" class="back" style="font-size:14px;padding:10px">sair do intercom</button>
       </div>
       <div class="msg" id="icMsg"></div>
@@ -193,6 +207,7 @@
 
     <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
   </div>
+  <div id="pttBar" class="hidden"></div>
 
 <script src="/intercom.js"></script>
 <script>
@@ -379,29 +394,73 @@
     name: () => me?.name ?? 'Operador',
     posto: () => me?.posto,
     onMsg: (t) => say($('icMsg'), t),
-    onPeers: (list, myId) => {
-      $('peers').innerHTML = list.map((p) => `<span class="peer${p.talking ? ' talking' : ''}${p.id === myId ? ' me' : ''}">${p.talking ? '🎙 ' : ''}${p.name}</span>`).join('');
-    },
+    openMic: () => $('openMic').checked,
+    onTalk: () => paintTalk(),
+    onPeers: (list, myId) => { peersNow = list; meId = myId; paintPeers(); },
   });
+  let peersNow = [];
+  let meId = null;
+  function paintPeers() {
+    const others = peersNow.filter((p) => p.id !== meId);
+    $('peers').innerHTML = peersNow.map((p) => {
+      const priv = p.talking && p.to;
+      const forMe = priv && p.to === meId;
+      return `<span class="peer${p.talking ? (forMe ? ' private' : ' talking') : ''}${p.id === meId ? ' me' : ''}">${p.talking ? '🎙 ' : ''}${p.name}${forMe ? ' (só pra você)' : priv ? ' (particular)' : ''}</span>`;
+    }).join('');
+    // botões de falar com cada um (no cartão e na barra de baixo)
+    const key = others.map((p) => p.id + p.name).join('|');
+    if (key !== paintPeers.key) {
+      paintPeers.key = key;
+      $('privs').innerHTML = others.length ? others.map((p) => `<button class="priv" data-to="${p.id}">🎙 ${p.name}</button>`).join('') : '<span class="hint">ninguém mais no intercom ainda</span>';
+      $('pttBar').innerHTML = `<button class="all" data-to="">🎙 TODOS</button>` + others.map((p) => `<button class="priv" data-to="${p.id}">${p.name}</button>`).join('');
+      document.querySelectorAll('#privs [data-to], #pttBar [data-to]').forEach((b) => holdToTalk(b, b.dataset.to || null));
+    }
+    // quem está falando comigo fica marcado
+    document.querySelectorAll('[data-to]').forEach((b) => {
+      const p = peersNow.find((x) => x.id === b.dataset.to);
+      b.classList.toggle('hearing', !!(p && p.talking && (!p.to || p.to === meId)));
+    });
+    paintTalk();
+  }
   function paintTalk() {
-    $('ptt').classList.toggle('talking', ic.talking);
-    $('ptt').textContent = ic.talking ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR';
+    const all = ic.talking && !ic.talkTo;
+    $('ptt').classList.toggle('talking', all);
+    $('ptt').textContent = all ? '🎙 FALANDO COM TODOS…' : '🎙 SEGURE PARA FALAR (TODOS)';
+    document.querySelectorAll('[data-to]').forEach((b) => {
+      const to = b.dataset.to || null;
+      b.classList.toggle('talking', ic.talking && (to ? ic.talkTo === to : !ic.talkTo));
+    });
+    $('pttBar').classList.toggle('hidden', !ic.joined);
+    document.body.classList.toggle('hasBar', ic.joined);
+  }
+  /** segure pra falar: com todos (to = null) ou só com uma pessoa */
+  function holdToTalk(el, to) {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture?.(e.pointerId); } catch { /* */ } ic.talk(true, to); paintTalk(); if (navigator.vibrate) navigator.vibrate(30); });
+    const up = () => {
+      if (!ic.talking) return;
+      // soltou: com "microfone aberto" volta a falar com todos; senão fecha
+      if ($('openMic').checked) ic.talk(true); else ic.talk(false);
+      paintTalk();
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => el.addEventListener(ev, up));
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   $('btnJoin').onclick = async () => {
     try { await ic.join(); } catch (e) { return say($('icMsg'), 'microfone não liberado: ' + (e.message || e)); }
     paintTalk();
+    paintPeers.key = '';
+    paintPeers();
     $('btnJoin').classList.add('hidden');
     $('icOn').classList.remove('hidden');
     try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
   };
   $('btnLeave').onclick = () => {
     ic.leave();
+    paintTalk();
     $('btnJoin').classList.remove('hidden');
     $('icOn').classList.add('hidden');
   };
-  const ptt = $('ptt');
-  ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!$('openMic').checked) { ic.talk(true); paintTalk(); } });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (!$('openMic').checked && ic.talking) { ic.talk(false); paintTalk(); } }));
+  holdToTalk($('ptt'), null);
   $('openMic').onchange = (e) => { ic.talk(e.target.checked); paintTalk(); };
   $('vol').oninput = (e) => ic.setVolume(+e.target.value);
 

@@ -101,6 +101,7 @@ export function registerEquipe(
       pushPeers();
     } else if (m.type === 'ic:talk' && client.ic) {
       client.ic.talking = !!m.on;
+      client.ic.to = m.on && typeof m.to === 'string' ? m.to : undefined;
       pushPeers();
     } else if (m.type === 'ic:signal' && client.ic) {
       const to = deps.hub.list().find((c) => c.ic?.id === m.to);

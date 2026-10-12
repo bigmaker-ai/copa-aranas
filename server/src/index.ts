@@ -1196,6 +1196,16 @@ registerPreflight(app, {
 
 function onWsConnection(socket: import('ws').WebSocket) {
   const client = hub.add(socket);
+  // batimento: o navegador responde o ping sozinho (mesmo com o celular em outro app); quem não
+  // responde 2 vezes seguidas caiu sem avisar → fecha, e o celular reconecta sozinho
+  let alive = true;
+  socket.on('pong', () => { alive = true; });
+  const beat = setInterval(() => {
+    if (!alive) { clearInterval(beat); try { socket.terminate(); } catch { /* */ } return; }
+    alive = false;
+    try { socket.ping(); } catch { /* */ }
+  }, 20_000);
+  socket.on('close', () => clearInterval(beat));
 
   socket.on('message', async (raw) => {
     let msg: unknown;
