@@ -74,6 +74,13 @@
     .cam .view { flex: none; height: 56vw; }
     .cam .side { width: auto; border-left: 0; border-top: 1px solid var(--line); flex: 1; }
   }
+  .head { display: flex; align-items: center; margin-bottom: 8px; }
+  .head .lbl { margin: 0; flex: 1; }
+  .gear { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 22px; flex: 0 0 auto; }
+  .cfg { background: #0f1a15; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 4px 0 12px; }
+  .cfg select { width: 100%; margin-bottom: 10px; }
+  .meter { height: 10px; border-radius: 6px; background: #1b2a22; overflow: hidden; margin: -4px 0 12px; }
+  .meter i { display: block; height: 100%; width: 0; background: #33e02a; transition: width .08s; }
 </style>
 </head>
 <body>
@@ -126,7 +133,19 @@
       </select>
 
       <div class="card">
-        <div class="lbl">🎧 Intercom</div>
+        <div class="head">
+          <div class="lbl">🎧 Intercom</div>
+          <button id="icGear" class="gear" title="microfone e onde ouvir">⚙</button>
+        </div>
+        <div id="icCfg" class="cfg hidden">
+          <div class="lbl">🎙 microfone (o que os outros ouvem)</div>
+          <select id="icMic"></select>
+          <div class="meter"><i id="icMeter"></i></div>
+          <div class="lbl">🔈 ouvir a voz dos outros em</div>
+          <select id="icOut"></select>
+          <button id="icTest" style="padding:10px;font-size:14px">▶ testar o som (bipe)</button>
+          <div class="msg" id="icCfgHint" style="color:var(--muted)"></div>
+        </div>
         <button id="btnJoin">ENTRAR NO INTERCOM</button>
         <div id="icOn" class="hidden">
           <button id="ptt" class="ptt">🎙 SEGURE P/ FALAR</button>
@@ -401,6 +420,27 @@
   const paint = () => { ptt.classList.toggle('talking', ic.talking); ptt.textContent = ic.talking ? '🎙 FALANDO…' : '🎙 SEGURE PARA FALAR'; };
   ptt.addEventListener('pointerdown', (e) => { e.preventDefault(); ic.talk(true); paint(); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (ic.talking) { ic.talk(false); paint(); } }));
+
+  /* ── ⚙ do intercom: microfone e saída ── */
+  let meterT = null;
+  async function fillIcDevices() {
+    const d = await ic.devices();
+    const opt = (list, cur) => ['<option value="">padrão do celular</option>', ...list.filter((x) => x.id !== 'default' && x.id !== 'communications').map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${x.label}</option>`)].join('');
+    $('icMic').innerHTML = opt(d.mics, d.mic);
+    $('icOut').innerHTML = opt(d.outs, d.out);
+    $('icOut').disabled = !d.canOut;
+    $('icCfgHint').textContent = !d.canOut ? 'Neste celular quem escolhe a saída é o sistema: conecte o fone e o som vai pra ele.' : '';
+  }
+  $('icGear').onclick = async () => {
+    const open = $('icCfg').classList.toggle('hidden') === false;
+    clearInterval(meterT);
+    if (!open) return;
+    await fillIcDevices();
+    meterT = setInterval(() => { $('icMeter').style.width = `${Math.round(ic.level() * 100)}%`; }, 80);
+  };
+  $('icMic').onchange = async (e) => { try { await ic.setMic(e.target.value); say($('icMsg'), '✔ microfone trocado', true); } catch (er) { say($('icMsg'), 'não consegui usar esse microfone'); } };
+  $('icOut').onchange = async (e) => { const ok = await ic.setOutput(e.target.value); say($('icMsg'), ok ? '✔ saída trocada' : 'este celular não deixa escolher a saída', ok); };
+  $('icTest').onclick = () => ic.testOutput();
 
   /* ── conexão ── */
   function connect() {

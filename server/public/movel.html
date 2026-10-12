@@ -63,6 +63,14 @@
   .repState.wait { color: var(--amber); }
   .repState.ok { color: var(--green); }
   .repHist { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .head { display: flex; align-items: center; margin-bottom: 8px; }
+  .head .lbl { margin: 0; flex: 1; }
+  .gear { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 22px; flex: 0 0 auto; background: #1b2a22; }
+  .gear.on { border-color: var(--green); background: #22342a; }
+  .cfg { background: #0f1a15; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 4px 0 12px; text-align: left; }
+  .cfg .lbl { margin-top: 4px; }
+  .meter { height: 10px; border-radius: 6px; background: #1b2a22; overflow: hidden; margin: -4px 0 12px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .08s; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -100,7 +108,17 @@
     <!-- ABA REPLAY: pros comentaristas -->
     <div id="paneRep" class="hidden">
       <div class="card" style="text-align:center">
-        <div class="lbl">Viu o lance? Conte até 5 e aperte</div>
+        <div class="head">
+          <div class="lbl" style="text-align:left">Viu o lance? Conte até 5 e aperte</div>
+          <button id="repGear" class="gear" title="configurar o replay">⚙</button>
+        </div>
+        <div id="repCfg" class="cfg hidden">
+          <div class="lbl">duração do replay (o que vai pro ar)</div>
+          <select id="repTail"></select>
+          <div class="lbl">depois de apertar, vai pro ar sozinho</div>
+          <select id="repAir"></select>
+          <div class="hint">Vale pra todo mundo (o painel do diretor mostra o mesmo).</div>
+        </div>
         <button id="btnRep" class="repBtn">⏺ REPLAY<small id="repSub">salva o lance</small></button>
         <div id="repState" class="repState"></div>
         <div id="repActs" class="row hidden" style="margin-top:6px">
@@ -129,7 +147,19 @@
     </div>
 
     <div class="card">
-      <div class="lbl">🎧 Intercom</div>
+      <div class="head">
+        <div class="lbl">🎧 Intercom</div>
+        <button id="icGear" class="gear" title="microfone e onde ouvir">⚙</button>
+      </div>
+      <div id="icCfg" class="cfg hidden">
+        <div class="lbl">🎙 microfone (o que os outros ouvem)</div>
+        <select id="icMic"></select>
+        <div class="meter"><i id="icMeter"></i></div>
+        <div class="lbl">🔈 ouvir a voz dos outros em</div>
+        <select id="icOut"></select>
+        <button id="icTest" style="padding:10px;font-size:14px">▶ testar o som (bipe)</button>
+        <div class="hint" id="icCfgHint" style="margin-top:8px"></div>
+      </div>
       <button id="btnJoin">ENTRAR NO INTERCOM</button>
       <div id="icOn" class="hidden">
         <button id="ptt" class="ptt">🎙 SEGURE PARA FALAR</button>
@@ -295,6 +325,8 @@
       $('repState').className = 'repState' + (p ? ' wait' : '');
       $('repState').textContent = p ? `✔ salvo · vai pro ar em ${p.inSec} s` : r.saving ? 'salvando…' : '';
       $('repSub').textContent = `salva os últimos ${r.tailSec} s`;
+      fillSel($('repTail'), [6, 8, 10, 12, 15, 20, 25, 30], r.tailSec, (v) => `${v} segundos`);
+      fillSel($('repAir'), [0, 5, 10, 15, 20, 25, 30, 45, 60], r.airSec, (v) => (v ? `${v} s depois` : 'não — só salva (o diretor põe)'));
       $('repHint').textContent = r.airSec > 0
         ? `Depois de apertar, o replay entra no ar sozinho em ${r.airSec} s (com a vinheta). Dá pra mandar na hora ou cancelar.`
         : 'O replay fica salvo — o diretor põe no ar pelo painel.';
@@ -304,6 +336,20 @@
     }
     if (tab === 'rep') repTimer = setTimeout(pollRep, 1000);
   }
+  let repCfgOpen = false;
+  $('repGear').onclick = () => {
+    repCfgOpen = !repCfgOpen;
+    $('repCfg').classList.toggle('hidden', !repCfgOpen);
+    $('repGear').classList.toggle('on', repCfgOpen);
+  };
+  const fillSel = (el, values, cur, fmt) => {
+    if (document.activeElement === el) return; // não mexe enquanto a pessoa escolhe
+    const vals = values.includes(cur) ? values : [...values, cur].sort((a, b) => a - b);
+    el.innerHTML = vals.map((v) => `<option value="${v}"${v === cur ? ' selected' : ''}>${fmt(v)}</option>`).join('');
+  };
+  $('repTail').onchange = async (e) => { const r = await api('/api/replay/tail', { seconds: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ duração salva' : r.error, r.ok); pollRep(); };
+  $('repAir').onchange = async (e) => { const r = await api('/api/replay/phone/cfg', { airSec: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ salvo' : r.error, r.ok); pollRep(); };
+
   $('btnRep').onclick = async () => {
     if ($('btnRep').classList.contains('busy')) return;
     $('btnRep').classList.add('busy');
@@ -358,6 +404,39 @@
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => ptt.addEventListener(ev, () => { if (!$('openMic').checked && ic.talking) { ic.talk(false); paintTalk(); } }));
   $('openMic').onchange = (e) => { ic.talk(e.target.checked); paintTalk(); };
   $('vol').oninput = (e) => ic.setVolume(+e.target.value);
+
+  /* ── ⚙ do intercom: microfone e saída ── */
+  let meterT = null;
+  async function fillIcDevices() {
+    const d = await ic.devices();
+    const opt = (list, cur, def) => [`<option value="">${def}</option>`, ...list.map((x) => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${x.label}</option>`)].join('');
+    $('icMic').innerHTML = opt(d.mics.filter((x) => x.id !== 'default' && x.id !== 'communications'), d.mic, 'padrão do celular');
+    const outs = d.outs.filter((x) => x.id !== 'default' && x.id !== 'communications');
+    $('icOut').innerHTML = opt(outs, d.out, 'padrão do celular');
+    $('icOut').disabled = !d.canOut;
+    const noNames = d.mics.length && d.mics.every((x) => /^Microfone \d+$/.test(x.label));
+    $('icCfgHint').innerHTML = [
+      noNames ? 'Entre no intercom pra aparecerem os nomes dos microfones.' : '',
+      !d.canOut ? 'Neste celular quem escolhe a saída é o próprio sistema: conecte o fone (com fio ou Bluetooth) e o som vai pra ele.' : !outs.length ? 'O celular só mostra a saída padrão — conectando um fone ele aparece aqui.' : '',
+    ].filter(Boolean).join('<br>');
+  }
+  $('icGear').onclick = async () => {
+    const open = $('icCfg').classList.toggle('hidden') === false;
+    $('icGear').classList.toggle('on', open);
+    clearInterval(meterT);
+    if (!open) return;
+    await fillIcDevices();
+    meterT = setInterval(() => { $('icMeter').style.width = `${Math.round(ic.level() * 100)}%`; }, 80);
+  };
+  $('icMic').onchange = async (e) => {
+    try { await ic.setMic(e.target.value); say($('icMsg'), '✔ microfone trocado', true); } catch (er) { say($('icMsg'), 'não consegui usar esse microfone: ' + (er.message || er)); }
+  };
+  $('icOut').onchange = async (e) => {
+    const ok = await ic.setOutput(e.target.value);
+    say($('icMsg'), ok ? '✔ saída trocada' : 'este celular não deixa escolher a saída', ok);
+  };
+  $('icTest').onclick = () => ic.testOutput();
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (!$('icCfg').classList.contains('hidden')) fillIcDevices(); });
 
   /* ── conexão (o mesmo WebSocket do sistema) ── */
   function connect() {
