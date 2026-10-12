@@ -191,3 +191,19 @@ com o ffmpeg (x264 leve, sem passar pelo OBS), em partes de 5 min, na pasta `mul
 - a gravação completa aparece como "🔲 Multiview · 14:05–14:10 (gravação completa)"
 - o painel mostra uma foto do que a placa recebe: "NO SIGNAL" = o cabo da ATEM não está chegando
 - o botão "HDMI da ATEM → multiview" coloca a saída HDMI no multiview (o sistema também confere ao gravar)
+
+## 🎥 Replay limpo e um vídeo por câmera (out/2026)
+
+- **Câmera limpa**: a Câmera Virtual do OBS mostra só a fonte da câmera (sem placar) — configurada no
+  Preparar → "Câmera limpa pros replays" (CONFIGURAR, com o OBS fechado; ou no OBS: ⚙ da Câmera
+  Virtual → Tipo de saída: Fonte). O servidor grava essa imagem o jogo inteiro (`gravador.ts`).
+- **Replays saem dela**: ● GRAVAR REPLAY, o celular dos comentaristas e os lances/gols recortam da
+  gravação limpa. Sem a câmera limpa gravando, volta pro Replay Buffer do OBS (com placar).
+- **Um vídeo por câmera** no Replay Studio (aba JOGO INTEIRO): câmera limpa, multiview e cada
+  celular. Por baixo são pedaços de 1 min; o servidor junta tudo num vídeo só com índice
+  (`fmp4.ts`) — abre na hora e pula pra qualquer ponto, mesmo gravando.
+- **Celular dos comentaristas** (app da equipe → aba ⏺ Replay): conta até 5 depois do lance e
+  aperta; o replay entra no ar sozinho X s depois (painel → Replay: "📱 replay do celular vai pro ar").
+- **Áudio**: o MONTAR TUDO muta o som dos vídeos de replay; fica só o áudio ao vivo (Mic/Aux + o
+  áudio da câmera da ATEM, levado pras cenas de replay fora da tela).
+- **Hierarquia**: com replay no ar, o botão do cinegrafista não corta (aparece "⛔ REPLAY NO AR").
