@@ -823,6 +823,11 @@ app.get('/api/studio/clips', async (_req, res) => {
   for (const g of await cameras.studioGroups().catch(() => [])) {
     clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing });
   }
+  for (const g of await celcam.phoneGroups().catch(() => [])) {
+    const n = g.growing ? Math.max(1, Math.floor(g.frags / 30) * 30) : g.frags;
+    const [, cam, start] = g.key.split('~');
+    clips.push({ full: true, id: `c~${cam}~${start}~${n}`, name: g.label, label: g.label, kind: 'cam', createdAt: g.startedAt, size: 0, growing: g.growing });
+  }
   clips.sort((a, b) => b.createdAt - a.createdAt);
   res.json({ ok: true, clips: clips.slice(0, 300) });
 });
@@ -843,6 +848,7 @@ async function resolveStudioClip(id: string): Promise<string | null> {
 /** entrega o vídeo (com Range → dá pra pular pra qualquer ponto) — só das pastas liberadas */
 app.get('/studio-media/:id', async (req, res) => {
   if (await cameras.serveStudio(String(req.params.id), req, res)) return;
+  if (await celcam.serveStudio(String(req.params.id), req, res)) return;
   const p = await resolveStudioClip(String(req.params.id));
   if (!p) return res.status(404).end();
   res.sendFile(p, { dotfiles: 'allow', acceptRanges: true, cacheControl: false });
@@ -996,9 +1002,9 @@ const cameras = registerCameras(app, {
   hdmiMultiview: () => atem.hdmiMultiview(),
 });
 app.post('/api/multiview/hdmi', async (_req, res) => res.json(await atem.hdmiMultiview()));
-/** gravações completas dos celulares que o Replay Studio lista (as câmeras limpa/multiview vêm de cameras.ts) */
-async function recordingDirs() {
-  return celcam.recordingDirs().catch(() => []);
+/** pastas de gravação completa listadas soltas no Studio — nenhuma: câmeras e celulares viram UM vídeo cada (vídeo virtual) */
+async function recordingDirs(): Promise<Array<{ dir: string; label: (file: string, mtimeMs: number) => string }>> {
+  return [];
 }
 
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */

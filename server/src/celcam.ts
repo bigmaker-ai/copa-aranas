@@ -7,6 +7,7 @@ import express from 'express';
 import { spawn } from 'node:child_process';
 import { currentProgramScene, getRecordDir, obsBackLive, obsCutTo, obsRemovePhoneCam, obsSetupPhoneCam } from './obs.js';
 import { ffmpeg } from './highlights.js';
+import { groupIndex, groupSeconds, serveGroup } from './fmp4.js';
 
 /**
  * CÂMERA DE CELULAR (sem app): o operador escaneia o QR → página /cel no navegador → diz o
@@ -341,5 +342,81 @@ export function registerCelcam(
     return out;
   }
 
-  return { onCel, cutPhones, recordingDirs };
+  /* ── UM VÍDEO POR CELULAR: cada pedaço (webm) que termina vira MP4 fragmentado (cópia, sem
+     perder qualidade) em <celular>/mp4/; no Replay Studio os pedaços aparecem juntos (fmp4.ts) ── */
+  let converting = false;
+  const mp4Of = (webm: string) => path.join(path.dirname(webm), 'mp4', path.basename(webm).replace(/\.webm$/i, '.mp4'));
+  async function convertPending() {
+    if (converting) return;
+    converting = true;
+    try {
+      const root = await recDir();
+      for (const d of fs.readdirSync(root)) {
+        const dir = path.join(root, d);
+        if (d === 'trechos' || !fs.statSync(dir).isDirectory()) continue;
+        for (const f of fs.readdirSync(dir).filter((x) => /^\d+\.webm$/.test(x)).sort()) {
+          const webm = path.join(dir, f);
+          const out = mp4Of(webm);
+          if (fs.existsSync(out) || fs.existsSync(out + '.falhou')) continue;
+          // pedaço ainda chegando (o celular manda a cada 1 s): espera ele parar
+          if (Date.now() - fs.statSync(webm).mtimeMs < 20_000) continue;
+          fs.mkdirSync(path.dirname(out), { recursive: true });
+          const frag = ['-movflags', '+frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4'];
+          const tmp = out + '.tmp';
+          let ok = await run(['-i', webm, '-map', '0:v:0', '-c:v', 'copy', ...frag, tmp]);
+          // VP8/VP9 não vai pra MP4 sem converter: converte leve
+          if (!ok) ok = await run(['-i', webm, '-map', '0:v:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-g', '30', '-pix_fmt', 'yuv420p', ...frag, tmp]);
+          if (ok && fs.existsSync(tmp)) fs.renameSync(tmp, out);
+          else { try { fs.rmSync(tmp, { force: true }); fs.writeFileSync(out + '.falhou', ''); } catch { /* */ } }
+        }
+      }
+    } catch {
+      /* ignora */
+    } finally {
+      converting = false;
+    }
+  }
+  setInterval(() => void convertPending(), 15_000);
+
+  /** gravações completas: um vídeo por celular por sessão (pedaços seguidos, sem buraco > 2 min) */
+  async function phoneGroups(): Promise<Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; growing: boolean }>> {
+    const out: Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; growing: boolean }> = [];
+    let root = '';
+    try { root = await recDir(); } catch { return out; }
+    const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    for (const d of fs.readdirSync(root)) {
+      const md = path.join(root, d, 'mp4');
+      if (!fs.existsSync(md)) continue;
+      const parts = fs.readdirSync(md).filter((x) => /^\d+\.mp4$/.test(x)).sort().map((x) => ({ file: path.join(md, x), start: Number(x.split('.')[0]) }));
+      // separa em sessões (celular ficou desligado mais de 2 min = outra gravação)
+      const sessions: Array<typeof parts> = [];
+      for (const p of parts) {
+        const last = sessions[sessions.length - 1];
+        const prev = last?.[last.length - 1];
+        if (!prev || p.start - prev.start > 7 * 60_000) sessions.push([p]);
+        else last.push(p);
+      }
+      const name = cams.find((c) => c.id === d)?.name ?? d;
+      for (const sess of sessions) {
+        const files = sess.map((p) => p.file);
+        const g = groupIndex(files);
+        if (!g) continue;
+        const end = sess[0].start + groupSeconds(g) * 1000;
+        const live = segs.size > 0 && [...segs.values()].some((x) => x.cam === d && Date.now() - x.lastAt < 30_000);
+        out.push({ key: `cel~${d}~${sess[0].start}`, label: `📱 ${name} · ${hhmm(sess[0].start)}–${hhmm(end)} (jogo inteiro${live ? ', gravando' : ''})`, files, frags: g.frags.length, startedAt: sess[0].start, growing: live });
+      }
+    }
+    return out;
+  }
+  /** /studio-media/c~celular~início~fragmentos → vídeo virtual do celular (true = tratou) */
+  async function serveStudio(id: string, req: Parameters<typeof serveGroup>[0], res: Parameters<typeof serveGroup>[1]): Promise<boolean> {
+    const m = /^c~([a-z0-9-]+)~(\d+)~(\d+)$/i.exec(id);
+    if (!m) return false;
+    const g = (await phoneGroups()).find((x) => x.key === `cel~${m[1]}~${m[2]}`);
+    if (!g) { res.status(404).end(); return true; }
+    serveGroup(req, res, g.files, Number(m[3]));
+    return true;
+  }
+
+  return { onCel, cutPhones, recordingDirs, phoneGroups, serveStudio };
 }
