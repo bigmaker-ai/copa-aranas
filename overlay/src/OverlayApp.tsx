@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PERIOD_SHORT, displayMs, formatClock, type Side } from '@aranas/shared';
 import { PlayerLayer } from './PlayerLayer.js';
 import { GoalLayer } from './GoalLayer.js';
@@ -19,6 +19,10 @@ import type { Cue } from '@aranas/shared';
 import { sponsorFor } from './sponsorPick.js';
 import { StoppageSponsor, useStoppageSponsor } from './StoppageSponsor.js';
 import { HighlightsSting, HIGHLIGHTS_STING_DURATION } from './remotion/HighlightsSting.js';
+import { GroupTable, TABLE_DURATION, TABLE_MOVE_FRAME } from './remotion/GroupTable.js';
+import { OtherGoal, OTHER_GOAL_DURATION } from './remotion/OtherGoal.js';
+import { sfxOtherGoal, sfxTable } from './sfx.js';
+import { CANVAS } from '@aranas/shared';
 
 type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
 const isSub = (c: Cue): c is CueOf<'sub'> => c.name === 'sub';
@@ -27,6 +31,8 @@ const isPeriod = (c: Cue): c is CueOf<'period'> => c.name === 'period';
 const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
 const isBench = (c: Cue): c is CueOf<'bench'> => c.name === 'bench';
 const isHl = (c: Cue): c is CueOf<'hl:enter'> | CueOf<'hl:exit'> => c.name === 'hl:enter' || c.name === 'hl:exit';
+const isTable = (c: Cue): c is CueOf<'table'> => c.name === 'table';
+const isOtherGoal = (c: Cue): c is CueOf<'otherGoal'> => c.name === 'otherGoal';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
@@ -80,6 +86,18 @@ export function OverlayApp() {
   const vis = state.visibility;
   // acréscimos: o número só muda no placar depois da barrinha do patrocinador (5 s)
   const stop = useStoppageSponsor(state);
+
+  // som das animações: gol em outro jogo na hora; tabela no momento em que as linhas deslizam
+  const heard = useRef(new Set<string>());
+  useEffect(() => {
+    for (const e of cueLog) {
+      if (heard.current.has(e.id)) continue;
+      heard.current.add(e.id);
+      if (Date.now() - e.ts > 4000) continue; // cue velho (reconectou): sem som
+      if (e.cue.name === 'otherGoal') sfxOtherGoal();
+      if (e.cue.name === 'table' && e.cue.mover != null) setTimeout(sfxTable, (TABLE_MOVE_FRAME / CANVAS.fps) * 1000);
+    }
+  }, [cueLog]);
 
   return (
     <LayerBoundary resetKey={state.rev}>
@@ -195,6 +213,12 @@ export function OverlayApp() {
       {/* vinheta MELHORES MOMENTOS (entrada e saída — o corte de cena acontece com a tela coberta) */}
       <OneShotLayer cues={cueLog} state={state} match={isHl} component={HighlightsSting} duration={HIGHLIGHTS_STING_DURATION}
         toProps={(_c, st) => ({ competition: st.competition })} />
+
+      {/* tabela ao vivo (alguém passou alguém) e gol em outro jogo do dia */}
+      <OneShotLayer cues={cueLog} state={state} match={isTable} component={GroupTable} duration={TABLE_DURATION}
+        toProps={(c) => ({ title: c.title, before: c.before, after: c.after, mover: c.mover })} />
+      <OneShotLayer cues={cueLog} state={state} match={isOtherGoal} component={OtherGoal} duration={OTHER_GOAL_DURATION}
+        toProps={(c) => ({ home: c.home, away: c.away, homeShort: c.homeShort, awayShort: c.awayShort, homeLogo: c.homeLogo, awayLogo: c.awayLogo, homeScore: c.homeScore, awayScore: c.awayScore, side: c.side })} />
 
       <GoalLayer event={lastCue} state={state} />
       <ReplayLayer event={lastCue} state={state} />

@@ -60,7 +60,25 @@ export type Cue =
   | { name: 'replay:seam' } // troca de take dentro do mesmo replay: só o wipe
   | { name: 'replay:exit' } // volta ao vivo: wipe + desliga o selo
   | { name: 'hl:enter' } // melhores momentos entrando: vinheta "MELHORES MOMENTOS" (cobre o corte)
-  | { name: 'hl:exit' }; // melhores momentos saindo: a mesma vinheta
+  | { name: 'hl:exit' } // melhores momentos saindo: a mesma vinheta
+  /** tabela ao vivo: entra na ordem antiga e o time `mover` sobe pra posição nova */
+  | { name: 'table'; title: string; before: TableRow[]; after: TableRow[]; mover?: number }
+  /** gol em outro jogo do dia: bolinha embaixo + placar daquele jogo */
+  | { name: 'otherGoal'; home: string; away: string; homeShort?: string; awayShort?: string; homeLogo?: string; awayLogo?: string; homeScore: number; awayScore: number; side: Side };
+
+/** uma linha da tabela (classificação) */
+export interface TableRow {
+  id: number;
+  name: string;
+  short?: string;
+  logo?: string;
+  pts: number;
+  j: number;
+  v: number;
+  sg: number;
+  /** jogando agora (placar ao vivo entrou na conta) */
+  live?: boolean;
+}
 
 export type CueName = Cue['name'];
 

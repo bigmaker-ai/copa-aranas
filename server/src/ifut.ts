@@ -33,6 +33,8 @@ export interface IfutGame {
   awayScore: number;
   finished: boolean;
   liveLink: string | null;
+  /** 1 = fase de rodadas (a tabela); 2+ = mata-mata */
+  phase?: number | null;
 }
 interface Cache {
   at: number;
@@ -57,7 +59,7 @@ async function getJson(url: string): Promise<any> {
 }
 
 /** time do iFut → elenco nosso (rosters.json), pelo nome */
-function slugFor(name: string): string | null {
+export function slugFor(name: string): string | null {
   const n = norm(name);
   if (!n) return null;
   const rs = listRosters();
@@ -112,6 +114,7 @@ export async function loadGames(force = false): Promise<Cache & { stale: boolean
         awayScore: Number(g.away_score) || 0,
         finished: !!g.finished,
         liveLink: g.live_link || null,
+        phase: g.phase_order ?? null,
       })),
     };
     mem = out;
@@ -157,7 +160,7 @@ function rememberTeams(st: OverlayState) {
 }
 
 /** escudo: o arquivo nosso (overlay/public/logos) ou baixa o do iFut uma vez */
-async function logoFor(slug: string | null, ifutLogo: string | null, ifutId: number | null): Promise<string | undefined> {
+export async function logoFor(slug: string | null, ifutLogo: string | null, ifutId: number | null): Promise<string | undefined> {
   try {
     const files = fs.readdirSync(LOGOS).filter((f) => /\.(png|webp|jpg)$/i.test(f));
     if (slug) {

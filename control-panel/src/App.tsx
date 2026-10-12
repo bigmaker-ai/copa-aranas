@@ -20,6 +20,7 @@ import { PenaltyCard } from './PenaltyCard.js';
 import { BancoCard } from './BancoCard.js';
 import { TelasCard } from './TelasCard.js';
 import { GravacaoCard } from './GravacaoCard.js';
+import { TabelaCard } from './TabelaCard.js';
 import { PhoneAirSelect, ReplayTailSelect } from './QuickTimes.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
@@ -91,6 +92,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <ArtilheiroCard state={state} />
           <BancoCard state={state} />
           <PenaltyCard state={state} />
+          <TabelaCard />
           <TelasCard />
           <PatrocinioCard />
           <NarradorCard ctl={ctl} />

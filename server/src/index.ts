@@ -75,6 +75,7 @@ import { registerGravacao } from './gravacao.js';
 import { registerCameras, vcamConfig, vcamFix } from './cameras.js';
 import { replayAudioSetup as replayAudio } from './replay-audio.js';
 import { registerReplayCelular } from './replay-celular.js';
+import { registerTabela } from './tabela.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -1039,6 +1040,12 @@ registerReplayCelular(app, {
     return null;
   },
   tailSec: () => lances.tailSec(),
+});
+
+/* TABELA AO VIVO (alguém passou alguém → animação) + GOL EM OUTRO JOGO do dia */
+registerTabela(app, {
+  get: () => store.get(),
+  cue: (cue) => hub.broadcast({ type: 'cue', cue, id: `c${++cueSeq}`, ts: Date.now() }),
 });
 
 /** gatilhos dos momentos do jogo → lances (heardAt = quando o narrador falou, se veio dele) */
