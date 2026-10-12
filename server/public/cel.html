@@ -85,6 +85,18 @@
   .priv { width: auto; flex: 1 1 calc(50% - 8px); padding: 12px 8px; font-size: 14px; touch-action: none; }
   .priv.talking { background: #f5c518; color: #2a2000; border-color: #f5c518; }
   .peer.private { background: #f5c518; color: #2a2000; font-weight: 800; }
+  /* guia do recorte vertical (9:16) por cima da imagem deitada */
+  .guide { position: absolute; z-index: 3; pointer-events: none; border-left: 2px solid rgba(255,255,255,.9); border-right: 2px solid rgba(255,255,255,.9);
+    box-shadow: 0 0 0 100vmax rgba(0,0,0,.28); }
+  .guide b { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 1px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 8px; }
+  .guide i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgba(255,255,255,.6); border-radius: 50%; }
+  .recBtn { background: #2a1416; border: 2px solid #ff3b30; color: #ffb3ad; }
+  .recBtn.on { background: #ff3b30; color: #fff; animation: recp 1.2s infinite; }
+  @keyframes recp { 50% { opacity: .75; } }
+  .saved { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .saved .it { background: #0f1a15; border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 13px; }
+  .saved .it .row { margin-top: 6px; }
+  .saved a.btn { display: block; text-align: center; text-decoration: none; color: #eef5f0; background: #22342a; border: 1px solid #2e4538; border-radius: 10px; padding: 10px; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -107,6 +119,7 @@
   <div id="step2" class="cam hidden">
     <div class="view">
       <video id="prev" autoplay playsinline muted></video>
+      <div id="guide" class="guide hidden"><b>VERTICAL 9:16</b><i></i></div>
       <div class="ov">
         <span id="tally" class="tally">FORA DO AR</span>
         <span class="sp"></span>
@@ -122,6 +135,12 @@
       </div>
       <div class="msg" id="msg2" style="margin-top:0"></div>
 
+      <button id="btnRec" class="recBtn">⏺ GRAVAR NO CELULAR</button>
+      <div class="hint" id="recInfo" style="margin:4px 0 0">grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar</div>
+      <div class="saved" id="saved"></div>
+      <div class="row">
+        <button id="btnGuide">▯ guia vertical</button>
+      </div>
       <div class="row">
         <button id="btnFlip">🔄 câmera</button>
         <button id="btnTorch" class="hidden">🔦 luz</button>
@@ -397,6 +416,8 @@
     const limit = out.qualityLimitationReason && out.qualityLimitationReason !== 'none' ? out.qualityLimitationReason : '';
     const camTxt = camFps ? ` (câmera ${camFps})` : '';
     $('stats').textContent = `${out.frameHeight || '?'}p · ${fps} fps${camTxt} · ${mbps.toFixed(1)} Mbps${limit ? ' ⚠' : ''}`;
+    // aba Rede do painel: quanto esta câmera está mandando
+    if (me) fetch('/api/rede/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: me.id, kind: 'cam', name: me.name || me.id, tx: Math.round(mbps * 1000), detail: `${out.frameHeight || '?'}p · ${fps} fps${limit ? ' · ' + limit : ''}` }) }).catch(() => {});
     if (limit && LIMIT_MSG[limit]) say($('msg2'), LIMIT_MSG[limit]);
     else if (camFps && camFps < 22) say($('msg2'), '💡 a câmera está entregando poucos quadros: pouca luz? Aponte pra um lugar mais claro (ou use 720p)');
     if (me && now - teleAt > 2000) {
@@ -409,6 +430,126 @@
   const rot = () => $('rotate').classList.toggle('hidden', !(stream && window.innerHeight > window.innerWidth));
   window.addEventListener('resize', rot);
   setInterval(rot, 1000);
+
+  /* ── guia vertical (onde ficaria o vídeo 9:16 dentro da imagem deitada) ── */
+  const GUIDE_KEY = 'aranas.cel.guia';
+  let guideOn = false;
+  try { guideOn = localStorage.getItem(GUIDE_KEY) === '1'; } catch { /* */ }
+  function placeGuide() {
+    const v = $('prev'), g = $('guide');
+    g.classList.toggle('hidden', !guideOn || !v.videoWidth);
+    $('btnGuide').textContent = guideOn ? '▯ guia vertical: ligada' : '▯ guia vertical';
+    if (!guideOn || !v.videoWidth) return;
+    // área onde o vídeo aparece de verdade (object-fit: contain)
+    const bw = v.clientWidth, bh = v.clientHeight, ar = v.videoWidth / v.videoHeight;
+    const w = Math.min(bw, bh * ar), h = w / ar;
+    const gx = v.offsetLeft + (bw - w) / 2, gy = v.offsetTop + (bh - h) / 2;
+    const gw = Math.min(w, h * 9 / 16);
+    Object.assign(g.style, { left: `${gx + (w - gw) / 2}px`, top: `${gy}px`, width: `${gw}px`, height: `${h}px` });
+  }
+  $('btnGuide').onclick = () => { guideOn = !guideOn; try { localStorage.setItem(GUIDE_KEY, guideOn ? '1' : '0'); } catch { /* */ } placeGuide(); };
+  $('prev').addEventListener('loadedmetadata', placeGuide);
+  window.addEventListener('resize', placeGuide);
+  setInterval(placeGuide, 1500);
+
+  /* ── GRAVAR NO CELULAR (alta qualidade, com som) — enquanto a imagem continua indo pro ar ──
+     O arquivo vai sendo escrito no armazenamento do próprio app (não enche a memória num jogo longo);
+     no fim: "salvar na galeria" (compartilhar) ou baixar. Se a página fechar no meio, o que já foi
+     gravado fica guardado e aparece aqui pra salvar. */
+  let rec = null; // { mr, mic, writable, chunks, name, t0, bytes, handle }
+  const pickRecMime = () => ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
+    .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const fmtMB = (b) => b > 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`;
+  async function opfs() { try { return await navigator.storage?.getDirectory?.(); } catch { return null; } }
+  async function startRec() {
+    if (!stream) return say($('msg2'), 'ligue a câmera primeiro');
+    const mime = pickRecMime();
+    if (!window.MediaRecorder) return say($('msg2'), 'este navegador não grava vídeo — use o Chrome (Android) ou o Safari atualizado (iPhone)');
+    let mic = null;
+    try {
+      // som "de verdade" (sem o filtro de chamada): ambiente do jogo, torcida, narração de perto
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch { say($('msg2'), 'sem permissão do microfone: gravando só a imagem'); }
+    const tracks = [stream.getVideoTracks()[0], ...(mic ? mic.getAudioTracks() : [])];
+    const h = stream.getVideoTracks()[0].getSettings().height || 1080;
+    const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime || undefined, videoBitsPerSecond: h >= 1000 ? 16_000_000 : 8_000_000, audioBitsPerSecond: 192_000 });
+    const ext = /mp4/.test(mr.mimeType || mime) ? 'mp4' : 'webm';
+    const d = new Date();
+    const name = `copa-${(me?.name || 'camera').replace(/[^\w-]+/g, '_')}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}.${ext}`;
+    let writable = null, handle = null;
+    const dir = await opfs();
+    try { await navigator.storage?.persist?.(); } catch { /* */ }
+    if (dir) { try { handle = await dir.getFileHandle(name, { create: true }); writable = await handle.createWritable(); } catch { writable = null; handle = null; } }
+    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}` };
+    mr.ondataavailable = (e) => {
+      if (!e.data?.size) return;
+      rec.bytes += e.data.size;
+      if (rec.writable) rec.chain = rec.chain.then(() => rec.writable.write(e.data)).catch(() => { rec.chunks.push(e.data); });
+      else rec.chunks.push(e.data);
+    };
+    mr.onstop = async () => {
+      const r = rec;
+      rec = null;
+      paintRec();
+      await r.chain;
+      let file;
+      if (r.writable) { try { await r.writable.close(); file = await r.handle.getFile(); } catch { /* */ } }
+      if (!file) file = new File(r.chunks, r.name, { type: r.type });
+      r.mic?.getTracks().forEach((t) => t.stop());
+      offerSave(file, !!r.handle);
+    };
+    mr.start(1000);
+    $('btnFlip').disabled = true; // trocar a câmera no meio quebraria a gravação
+    $('quality').disabled = true;
+    paintRec();
+  }
+  function stopRec() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); $('btnFlip').disabled = false; $('quality').disabled = false; }
+  function paintRec() {
+    const b = $('btnRec');
+    b.classList.toggle('on', !!rec);
+    b.textContent = rec ? `⏹ PARAR GRAVAÇÃO · ${fmtT((Date.now() - rec.t0) / 1000)} · ${fmtMB(rec.bytes)}` : '⏺ GRAVAR NO CELULAR';
+  }
+  setInterval(() => { if (rec) paintRec(); }, 1000);
+  $('btnRec').onclick = () => (rec ? stopRec() : startRec());
+
+  /** a gravação pronta: salvar na galeria (compartilhar) / baixar / apagar do app */
+  function offerSave(file, inOpfs) {
+    const url = URL.createObjectURL(file);
+    const it = document.createElement('div');
+    it.className = 'it';
+    it.innerHTML = `✔ <b>${file.name}</b> · ${fmtMB(file.size)}<div class="row"></div>`;
+    const row = it.querySelector('.row');
+    if (navigator.canShare?.({ files: [file] })) {
+      const sh = document.createElement('button');
+      sh.textContent = '📲 salvar na galeria';
+      sh.onclick = () => navigator.share({ files: [file], title: file.name }).catch(() => {});
+      row.appendChild(sh);
+    }
+    const a = document.createElement('a');
+    a.className = 'btn';
+    a.href = url;
+    a.download = file.name;
+    a.textContent = '⬇ baixar';
+    row.appendChild(a);
+    if (inOpfs) {
+      const del = document.createElement('button');
+      del.textContent = '🗑';
+      del.style.flex = '0 0 54px';
+      del.onclick = async () => { try { await (await opfs())?.removeEntry(file.name); } catch { /* */ } URL.revokeObjectURL(url); it.remove(); };
+      row.appendChild(del);
+    }
+    $('saved').prepend(it);
+    say($('msg2'), '✔ gravação pronta — salve na galeria ou baixe', true);
+  }
+  // gravações que ficaram guardadas (página fechou antes de salvar)
+  (async () => {
+    const dir = await opfs();
+    if (!dir?.values) return;
+    try { for await (const h of dir.values()) if (h.kind === 'file' && /^copa-.*\.(mp4|webm)$/.test(h.name)) offerSave(await h.getFile(), true); } catch { /* */ }
+  })();
+  const est = async () => { try { const e = await navigator.storage?.estimate?.(); if (e?.quota) $('recInfo').textContent = `grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar (espaço livre ≈ ${fmtMB(e.quota - e.usage)}, ~${Math.max(1, Math.floor((e.quota - e.usage) / 2e6 / 60))} min)`; } catch { /* */ } };
+  est();
 
   /* ── intercom ── */
   const ic = Intercom({

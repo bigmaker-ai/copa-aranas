@@ -21,16 +21,17 @@ import { BancoCard } from './BancoCard.js';
 import { TelasCard } from './TelasCard.js';
 import { GravacaoCard } from './GravacaoCard.js';
 import { TabelaCard } from './TabelaCard.js';
+import { RedeTab } from './RedeTab.js';
 import { PhoneAirSelect, ReplayTailSelect } from './QuickTimes.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
-type Tab = 'preparar' | 'jogo' | 'escalacao' | 'ajustes';
+type Tab = 'preparar' | 'jogo' | 'escalacao' | 'rede' | 'ajustes';
 
 /** ?tab=preparar (o ícone "Copa Aranãs" abre direto na lista de preparação) */
 function initialTab(): Tab {
   const t = new URLSearchParams(location.search).get('tab');
-  return t === 'preparar' || t === 'jogo' || t === 'escalacao' || t === 'ajustes' ? t : 'jogo';
+  return t === 'preparar' || t === 'jogo' || t === 'escalacao' || t === 'rede' || t === 'ajustes' ? t : 'jogo';
 }
 
 export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
@@ -76,6 +77,9 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         <button className={tab === 'escalacao' ? 'active' : ''} onClick={() => setTab('escalacao')}>
           <span className="ico">📋</span> Escalação
         </button>
+        <button className={tab === 'rede' ? 'active' : ''} onClick={() => setTab('rede')}>
+          <span className="ico">📶</span> Rede
+        </button>
         <button className={tab === 'ajustes' ? 'active' : ''} onClick={() => setTab('ajustes')}>
           <span className="ico">⚙️</span> Ajustes
         </button>
@@ -114,6 +118,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
       )}
 
       {tab === 'escalacao' && <LineupTab state={state} connected={connected} />}
+      {tab === 'rede' && <RedeTab />}
 
       {tab === 'ajustes' && (
         <div className="grid">

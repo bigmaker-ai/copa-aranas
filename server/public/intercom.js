@@ -169,6 +169,27 @@
       }
     });
 
+    /* ── consumo de rede (aba Rede do painel): o que este celular manda/recebe no intercom ── */
+    let netLast = null;
+    setInterval(async () => {
+      if (!mic || !pcs.size) { netLast = null; return; }
+      let tx = 0, rx = 0;
+      for (const [, x] of pcs) {
+        try {
+          (await x.pc.getStats()).forEach((r) => {
+            if (r.type === 'outbound-rtp' && r.kind === 'audio') tx += r.bytesSent || 0;
+            if (r.type === 'inbound-rtp' && r.kind === 'audio') rx += r.bytesReceived || 0;
+          });
+        } catch { /* conexão fechando */ }
+      }
+      const t = performance.now();
+      if (netLast && t > netLast.t) {
+        const k = (b, a) => Math.max(0, Math.round(((b - a) * 8) / 1000 / ((t - netLast.t) / 1000)));
+        fetch('/api/rede/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: myId || o.name(), kind: 'intercom', name: o.name(), tx: k(tx, netLast.tx), rx: k(rx, netLast.rx) }) }).catch(() => {});
+      }
+      netLast = { tx, rx, t };
+    }, 3000);
+
     function closeAll() { for (const [, x] of pcs) { x.pc.close(); x.audio.remove(); x.track?.stop(); } pcs.clear(); }
     /** liga/desliga a cópia do microfone de cada conexão conforme quem deve ouvir */
     function applyTalk() { for (const [id, x] of pcs) if (x.track) x.track.enabled = talking && (!talkTo || talkTo === id); }

@@ -76,6 +76,7 @@ import { registerCameras, vcamConfig, vcamFix } from './cameras.js';
 import { replayAudioSetup as replayAudio } from './replay-audio.js';
 import { registerReplayCelular } from './replay-celular.js';
 import { registerTabela } from './tabela.js';
+import { registerRede } from './rede.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -1041,6 +1042,9 @@ registerReplayCelular(app, {
   },
   tailSec: () => lances.tailSec(),
 });
+
+/* MONITOR DE REDE: quanto cada função usa agora (transmissão, câmeras de celular, intercom) */
+registerRede(app);
 
 /* TABELA AO VIVO (alguém passou alguém → animação) + GOL EM OUTRO JOGO do dia */
 registerTabela(app, {
