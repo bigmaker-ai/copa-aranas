@@ -79,6 +79,9 @@ export function registerPreflight(
     resetGame: () => void;
     /** partes extras do "MONTAR TUDO" (patrocínio, intervalo…): apply=false devolve o plano */
     extraSetup?: (apply: boolean) => Promise<string[]>;
+    /** câmera LIMPA (replays sem placar): a Câmera Virtual do OBS mostra só a câmera? + conserto */
+    cleanCam?: () => { ok: boolean; detail: string };
+    cleanCamFix?: () => { ok: boolean; error?: string; source?: string };
   },
 ): void {
   app.get('/api/preflight', async (_req, res) => {
@@ -125,6 +128,10 @@ export function registerPreflight(
       add(o.replayBuffer.active
         ? { id: 'rb', group: 'obs', title: 'Replay Buffer ligado', state: 'ok', detail: 'o botão GRAVAR REPLAY funciona' }
         : { id: 'rb', group: 'obs', title: 'Ligar o Replay Buffer', state: 'fail', fix: 'replay-buffer', fixLabel: 'LIGAR', detail: 'sem ele não dá pra gravar replay' });
+      const cc = deps.cleanCam?.();
+      if (cc) add(cc.ok
+        ? { id: 'vcam', group: 'obs', title: 'Câmera limpa pros replays', state: 'ok', detail: cc.detail }
+        : { id: 'vcam', group: 'obs', title: 'Configurar a câmera limpa (replay sem placar)', state: 'warn', fix: 'vcam', fixLabel: 'CONFIGURAR', detail: cc.detail });
       const rec = await getRecordDir();
       const fl = loadFolders();
       add({
@@ -187,6 +194,7 @@ export function registerPreflight(
       return res.json(r);
     }
     if (id === 'replay-buffer') return res.json(await startReplayBuffer());
+    if (id === 'vcam') return res.json(deps.cleanCamFix ? deps.cleanCamFix() : { ok: false, error: 'indisponível' });
     if (id === 'python') return res.json(await ensurePy(['cv2', 'numpy', 'sounddevice', 'faster_whisper', 'imageio_ffmpeg']));
     if (id === 'obs-password') {
       const password = String(req.body?.password ?? '').trim();

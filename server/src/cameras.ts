@@ -1,0 +1,224 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import type { Express } from 'express';
+import type { OverlayState } from '@aranas/shared';
+import { createRecorder, type Recorder } from './gravador.js';
+import { serveGroup } from './fmp4.js';
+import { obsRaw } from './obs.js';
+
+/**
+ * CÂMERAS GRAVANDO O JOGO INTEIRO (cada uma = UM vídeo no Replay Studio)
+ *  - "limpa": a câmera da ATEM SEM placar, pela Câmera Virtual do OBS (configurada pra mostrar só a
+ *    fonte da câmera). É dela que saem os replays (● GRAVAR REPLAY, celular dos comentaristas, lances).
+ *  - "multiview": a saída HDMI da ATEM pela placa de captura (todas as câmeras juntas — lance polêmico).
+ * Ligam sozinhas quando a bola rola e param no fim de jogo (só na mudança; o operador manda se mexer).
+ */
+
+const CFG_FILE = path.resolve(process.cwd(), 'cameras.json');
+interface Cfg { auto: boolean; devices: Record<string, string> }
+
+/* ── Câmera Virtual do OBS: precisa mostrar SÓ a câmera (sem placar) ── */
+const OBS_DIR = path.join(process.env.APPDATA ?? '', 'obs-studio');
+function collectionFile(): string | null {
+  try {
+    const ini = fs.readFileSync(path.join(OBS_DIR, 'user.ini'), 'utf8');
+    const f = /SceneCollectionFile=(.+)/.exec(ini)?.[1]?.trim();
+    return f ? path.join(OBS_DIR, 'basic', 'scenes', f) : null;
+  } catch {
+    return null;
+  }
+}
+const obsRunning = () => /obs64\.exe/i.test(spawnSync('tasklist', ['/FI', 'IMAGENAME eq obs64.exe'], { encoding: 'utf8' }).stdout || '');
+
+/** o que a Câmera Virtual mostra hoje (lido do arquivo da coleção de cenas do OBS) */
+export function vcamConfig(): { type: number; source?: string; scene?: string } | null {
+  const f = collectionFile();
+  if (!f) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const v = j['virtual-camera'] ?? {};
+    return { type: Number(v.type2 ?? 3), source: v.source, scene: v.scene };
+  } catch {
+    return null;
+  }
+}
+/** a fonte de câmera (captura) da cena ao vivo, pelo arquivo do OBS */
+function liveCameraSource(liveScene: string): string | null {
+  const f = collectionFile();
+  if (!f) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const src = j.sources as Array<{ name: string; id: string; settings?: { items?: Array<{ name: string }> } }>;
+    const byName = new Map(src.map((s) => [s.name, s]));
+    const scene = src.find((s) => s.id === 'scene' && s.name === liveScene) ?? src.find((s) => s.id === 'scene');
+    for (const it of scene?.settings?.items ?? []) if (/dshow_input|decklink|av_capture/.test(byName.get(it.name)?.id ?? '')) return it.name;
+    return src.find((s) => /dshow_input|decklink/.test(s.id))?.name ?? null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * Configura a Câmera Virtual pra mostrar só a câmera (tipo "Fonte"). Só com o OBS FECHADO (o OBS
+ * regrava esse arquivo quando fecha). Guarda uma cópia do arquivo antes.
+ */
+export function vcamFix(liveScene: string): { ok: boolean; error?: string; source?: string } {
+  if (obsRunning()) return { ok: false, error: 'feche o OBS e clique de novo (ou no OBS: ⚙ da Câmera Virtual → Tipo de saída: Fonte → a câmera)' };
+  const f = collectionFile();
+  if (!f) return { ok: false, error: 'não achei a coleção de cenas do OBS' };
+  const source = liveCameraSource(liveScene);
+  if (!source) return { ok: false, error: 'não achei a fonte da câmera na cena ao vivo' };
+  try {
+    const raw = fs.readFileSync(f, 'utf8');
+    fs.writeFileSync(`${f}.antes-camera-limpa`, raw);
+    const j = JSON.parse(raw);
+    j['virtual-camera'] = { type2: 2, source };
+    fs.writeFileSync(f, JSON.stringify(j, null, 4));
+    return { ok: true, source };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+export function registerCameras(app: Express, deps: { get: () => OverlayState; liveScene: () => string; addTake: (file: string, label: string, camId: string) => void; hdmiMultiview?: () => Promise<unknown> }) {
+  let cfg: Cfg = { auto: true, devices: { limpa: 'OBS Virtual Camera', multiview: 'Cam Link 4K' } };
+  try {
+    const j = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+    cfg = { ...cfg, ...j, devices: { ...cfg.devices, ...(j.devices ?? {}) } };
+  } catch {
+    // migra a config antiga do multiview
+    try {
+      const mv = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'multiview.json'), 'utf8'));
+      if (mv.device) cfg.devices.multiview = mv.device;
+      if (typeof mv.auto === 'boolean') cfg.auto = mv.auto;
+    } catch { /* padrão */ }
+  }
+  const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
+
+  const vcamWarn = () => {
+    const v = vcamConfig();
+    if (v && v.type !== 2 && v.type !== 1) return 'a Câmera Virtual do OBS está mostrando o PROGRAMA (com placar) — clique em "CONFIGURAR CÂMERA LIMPA"';
+    return '';
+  };
+  const recs: Record<string, Recorder> = {
+    limpa: createRecorder({
+      id: 'limpa', label: 'Câmera limpa', emoji: '🎥', device: cfg.devices.limpa, crf: 22, warn: vcamWarn,
+      inputArgs: [], // a Câmera Virtual manda no formato do OBS (1080p a 60): grava a 30
+      // a Câmera Virtual precisa estar ligada no OBS pra existir imagem
+      beforeStart: async () => {
+        const obs = await obsRaw();
+        const st = (await obs.call('GetVirtualCamStatus')) as { outputActive: boolean };
+        if (!st.outputActive) { await obs.call('StartVirtualCam'); await new Promise((r) => setTimeout(r, 1500)); }
+      },
+    }),
+    multiview: createRecorder({
+      id: 'multiview', label: 'Multiview', emoji: '🔲', device: cfg.devices.multiview, crf: 26,
+      beforeStart: async () => { await deps.hdmiMultiview?.().catch(() => {}); }, // saída HDMI da ATEM no multiview
+    }),
+  };
+
+  // automático: só na MUDANÇA (bola começou a rolar / fim de jogo)
+  let prevKey = '';
+  setInterval(async () => {
+    const st = deps.get();
+    const p = st.clock.period;
+    const rolling = st.clock.running && (p === '1H' || p === '2H' || p === 'ET1' || p === 'ET2');
+    const key = `${p}|${rolling}`;
+    const changed = key !== prevKey;
+    const wasFT = prevKey.startsWith('FT|');
+    prevKey = key;
+    if (!cfg.auto || !changed) return;
+    for (const r of Object.values(recs)) {
+      if (rolling && !r.recording()) await r.start().catch(() => {});
+      if (p === 'FT' && !wasFT && r.recording()) await r.stop();
+    }
+  }, 2000);
+  process.on('exit', () => { for (const r of Object.values(recs)) void r.stop(); });
+
+  /** recorta [from, to] de uma câmera e põe na lista de takes (`label` aparece no Studio) */
+  async function cutTake(id: string, from: number, to: number, label: string): Promise<string | null> {
+    const r = recs[id];
+    if (!r || !r.recording()) return null;
+    const out = await r.cut(from, to, label).catch(() => null);
+    if (out) deps.addTake(out, `${id === 'limpa' ? '🎥' : '🔲'} ${label}`, id);
+    return out;
+  }
+
+  /* ── rotas ── */
+  const view = () => ({
+    ok: true,
+    auto: cfg.auto,
+    vcam: vcamConfig(),
+    cams: Object.values(recs).map((r) => r.status()),
+  });
+  app.get('/api/cameras', (_req, res) => res.json(view()));
+  app.post('/api/cameras/cfg', (req, res) => {
+    if (typeof req.body?.auto === 'boolean') cfg.auto = req.body.auto;
+    const d = req.body?.devices;
+    if (d && typeof d === 'object') for (const [k, v] of Object.entries(d)) if (recs[k] && typeof v === 'string' && v.trim()) { cfg.devices[k] = v.trim(); recs[k].setDevice(v.trim()); }
+    save();
+    res.json({ ok: true });
+  });
+  app.post('/api/cameras/:id/start', async (req, res) => res.json(recs[req.params.id] ? await recs[req.params.id].start() : { ok: false, error: 'câmera desconhecida' }));
+  app.post('/api/cameras/:id/stop', async (req, res) => res.json(recs[req.params.id] ? await recs[req.params.id].stop() : { ok: false }));
+  app.get('/api/cameras/:id/snap', (req, res) => {
+    const r = recs[req.params.id];
+    const f = r?.snapFile();
+    if (!f || !fs.existsSync(f)) return res.status(404).end();
+    res.setHeader('cache-control', 'no-store');
+    res.sendFile(f);
+  });
+  app.post('/api/cameras/vcam-fix', (_req, res) => res.json(vcamFix(deps.liveScene())));
+  // compatibilidade: o painel antigo do multiview
+  app.get('/api/multiview', (_req, res) => {
+    const s = recs.multiview.status();
+    res.json({ ok: true, auto: cfg.auto, device: s.device, recording: s.recording, sec: s.sec, parts: 0, snapAt: s.snapAt, lastError: s.lastError });
+  });
+  app.post('/api/multiview/start', async (_req, res) => res.json(await recs.multiview.start()));
+  app.post('/api/multiview/stop', async (_req, res) => res.json(await recs.multiview.stop()));
+  app.get('/api/multiview/snap', (_req, res) => {
+    const f = recs.multiview.snapFile();
+    if (!fs.existsSync(f)) return res.status(404).end();
+    res.setHeader('cache-control', 'no-store');
+    res.sendFile(f);
+  });
+
+  /* ── Replay Studio: cada gravação = um vídeo virtual "g~câmera~sessão~fragmentos" ── */
+  async function studioGroups() {
+    const out = [];
+    for (const r of Object.values(recs)) {
+      for (const g of await r.groups()) {
+        // fotografia em múltiplos de 30 fragmentos (o id muda a cada ~30 s, não a cada segundo)
+        const n = g.growing ? Math.max(1, Math.floor(g.frags / 30) * 30) : g.frags;
+        out.push({ id: `g~${g.key}~${n}`, label: g.label, createdAt: g.startedAt, seconds: g.seconds, growing: g.growing, camId: r.id });
+      }
+    }
+    return out;
+  }
+  /** /studio-media/g~… → entrega o vídeo virtual (true = tratou) */
+  async function serveStudio(id: string, req: Parameters<typeof serveGroup>[0], res: Parameters<typeof serveGroup>[1]): Promise<boolean> {
+    const m = /^g~([a-z]+)~(\d{8}-\d{6})~(\d+)$/.exec(id);
+    if (!m) return false;
+    const files = await recs[m[1]]?.filesOf(m[2]);
+    if (!files?.length) { res.status(404).end(); return true; }
+    serveGroup(req, res, files, Number(m[3]));
+    return true;
+  }
+
+  return {
+    cutTake,
+    /** recorta sem pôr na lista (quem chama decide o rótulo) */
+    cutRaw: async (id: string, from: number, to: number, label: string) => (recs[id]?.recording() ? recs[id].cut(from, to, label).catch(() => null) : null),
+    recording: (id: string) => !!recs[id]?.recording(),
+    studioGroups,
+    serveStudio,
+    trechosDirs: async () => {
+      const out: string[] = [];
+      for (const r of Object.values(recs)) {
+        const f = r.snapFile();
+        out.push(path.join(path.dirname(f), 'trechos'));
+      }
+      return out;
+    },
+  };
+}

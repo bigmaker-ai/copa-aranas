@@ -1,0 +1,98 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Express } from 'express';
+
+/**
+ * REPLAY PELO CELULAR (aba "Replay" do app da equipe — pros comentaristas)
+ *  1. viu o lance, conta até 5 e aperta ⏺ REPLAY → salva o replay (câmera limpa, os últimos N s)
+ *  2. depois de X s (configurável no painel; 0 = não põe sozinho) o replay vai pro ar com as barras
+ *     na entrada e na saída — dá tempo do comentarista cancelar ou mandar na hora
+ *  3. se na hora já tiver replay no ar (ou a tela no ar não for o jogo), não corta: fica "pulado"
+ */
+
+const CFG_FILE = path.resolve(process.cwd(), 'replay-celular.json');
+interface Cfg { airSec: number }
+type State = 'aguardando' | 'no ar' | 'cancelado' | 'pulado' | 'salvo' | 'erro';
+interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string }
+
+export function registerReplayCelular(
+  app: Express,
+  deps: {
+    /** salva o replay que termina agora (take + melhores momentos) */
+    record: (by: string) => Promise<{ ok: boolean; path?: string; error?: string; clean?: boolean }>;
+    /** põe esse replay no ar (vinheta na entrada e na saída) */
+    air: (file: string) => Promise<{ ok: boolean; error?: string }>;
+    /** motivo pra NÃO cortar agora (replay já no ar, intervalo…) ou null */
+    canAir: () => Promise<string | null>;
+    tailSec: () => number;
+  },
+) {
+  let cfg: Cfg = { airSec: 20 };
+  try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* padrão */ }
+  const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
+
+  let pending: Rep | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const history: Rep[] = [];
+  let saving = false;
+  let seq = 0;
+
+  const done = (r: Rep, state: State, note = '') => {
+    r.state = state;
+    r.note = note;
+    if (pending === r) pending = null;
+    history.unshift(r);
+    history.splice(8);
+  };
+  async function go(r: Rep) {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const why = await deps.canAir().catch(() => null);
+    if (why) return done(r, 'pulado', why);
+    const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+    if (a.ok) done(r, 'no ar', `${r.by ? r.by + ' · ' : ''}foi pro ar`);
+    else done(r, 'erro', a.error ?? 'não foi pro ar');
+  }
+
+  app.post('/api/replay/phone', async (req, res) => {
+    if (saving) return res.json({ ok: false, error: 'já estou salvando um replay — um instante' });
+    saving = true;
+    try {
+      const by = String(req.body?.by ?? '').slice(0, 30);
+      const r = await deps.record(by);
+      if (!r.ok || !r.path) return res.json({ ok: false, error: r.error ?? 'não consegui salvar o replay' });
+      // um replay novo substitui o que estava esperando
+      if (pending) { if (timer) clearTimeout(timer); timer = null; done(pending, 'cancelado', 'trocado por um replay mais novo'); }
+      const rep: Rep = { id: `r${Date.now().toString(36)}${++seq}`, by, path: r.path, savedAt: Date.now(), airAt: cfg.airSec > 0 ? Date.now() + cfg.airSec * 1000 : null, state: cfg.airSec > 0 ? 'aguardando' : 'salvo', note: r.clean ? 'câmera limpa' : 'do programa (Replay Buffer do OBS)' };
+      if (rep.airAt) {
+        pending = rep;
+        timer = setTimeout(() => { timer = null; void go(rep); }, cfg.airSec * 1000);
+      } else done(rep, 'salvo', 'o diretor põe no ar pelo painel');
+      console.log(`[replay-celular] ${by || '?'} salvou um replay${rep.airAt ? ` — no ar em ${cfg.airSec} s` : ''}`);
+      res.json({ ok: true, id: rep.id, airSec: rep.airAt ? cfg.airSec : 0 });
+    } finally {
+      saving = false;
+    }
+  });
+  app.post('/api/replay/phone/now', async (_req, res) => {
+    if (!pending) return res.json({ ok: false, error: 'nenhum replay esperando' });
+    const r = pending;
+    await go(r);
+    res.json({ ok: r.state === 'no ar', state: r.state, error: r.state === 'no ar' ? undefined : r.note });
+  });
+  app.post('/api/replay/phone/cancel', (_req, res) => {
+    if (!pending) return res.json({ ok: true });
+    if (timer) { clearTimeout(timer); timer = null; }
+    done(pending, 'cancelado', 'não foi pro ar');
+    res.json({ ok: true });
+  });
+  app.post('/api/replay/phone/cfg', (req, res) => {
+    const s = Number(req.body?.airSec);
+    if (Number.isFinite(s) && s >= 0 && s <= 120) cfg.airSec = Math.round(s);
+    save();
+    res.json({ ok: true, airSec: cfg.airSec });
+  });
+  app.get('/api/replay/phone', (_req, res) => {
+    const view = (r: Rep) => ({ id: r.id, by: r.by, state: r.state, note: r.note, savedAt: r.savedAt, inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null });
+    res.json({ ok: true, airSec: cfg.airSec, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 5).map(view) });
+  });
+}

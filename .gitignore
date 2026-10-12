@@ -72,3 +72,5 @@ server/telas.json
 server/gravacao.json
 server/multiview.json
 server/gravacao-partes.json
+server/cameras.json
+server/replay-celular.json

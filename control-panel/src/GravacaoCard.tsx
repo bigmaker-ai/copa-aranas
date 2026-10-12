@@ -25,7 +25,12 @@ const post = async (p: string, body?: unknown) => {
     return { ok: false, error: 'sem conexão com o servidor' };
   }
 };
-interface MV { ok: boolean; auto: boolean; device: string; recording: boolean; sec: number; parts: number; snapAt: number; lastError: string }
+interface Cam { id: string; label: string; device: string; recording: boolean; sec: number; snapAt: number; lastError: string }
+interface Cams { ok: boolean; auto: boolean; vcam: { type: number; source?: string; scene?: string } | null; cams: Cam[] }
+const CAM_INFO: Record<string, string> = {
+  limpa: 'a câmera da ATEM SEM placar (Câmera Virtual do OBS). Os replays saem daqui — ● GRAVAR REPLAY, celular dos comentaristas e os lances.',
+  multiview: 'a saída HDMI da ATEM pela placa de captura: todas as câmeras juntas (qualidade baixa) — dê zoom na câmera que pegou o lance polêmico.',
+};
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -33,11 +38,11 @@ export function GravacaoCard() {
   const [d, setD] = useState<Data | null>(null);
   const [tail, setTail] = useState<number>(12);
   const [msg, setMsg] = useState('');
-  const [mv, setMv] = useState<MV | null>(null);
+  const [cams, setCams] = useState<Cams | null>(null);
   const load = useCallback(async () => {
     try {
       setD((await (await fetch(`${httpBase()}/api/gravacao`)).json()) as Data);
-      setMv((await (await fetch(`${httpBase()}/api/multiview`)).json()) as MV);
+      setCams((await (await fetch(`${httpBase()}/api/cameras`)).json()) as Cams);
       const l = await (await fetch(`${httpBase()}/api/lances`)).json();
       if (l?.tailSec) setTail(l.tailSec);
     } catch {
@@ -101,33 +106,38 @@ export function GravacaoCard() {
       {d.parts.length > 0 && (
         <p className="hint" style={{ margin: 0 }}>prontas: {d.parts.slice(-6).map((p) => `parte ${p.n} (${p.fromMin}'–${p.toMin}')`).join(' · ')}</p>
       )}
-      {mv && (
+      {cams && (
         <>
-          <span className="field">🔲 multiview da ATEM (backup de lance polêmico)</span>
-          <p className="hint" style={{ marginTop: 0 }}>
-            Cabo da saída <b>HDMI OUT da ATEM → {mv.device}</b> no PC. Grava todas as câmeras juntas (qualidade baixa); cada lance marcado vira
-            um take <b>🔲 Multiview</b> no Replay Studio — é só dar zoom na câmera que pegou o lance.
-          </p>
-          <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-            <span className="pill">
-              <span className={`dot ${mv.recording ? 'on' : 'off'}`} />
-              {mv.recording ? `🔴 gravando · ${mmss(mv.sec)}` : 'parado'}
-            </span>
-            <label className="check">
-              <input type="checkbox" checked={mv.auto} onChange={(e) => act('/api/multiview/cfg', { auto: e.target.checked })} /> começar sozinho quando a bola rolar
-            </label>
-            {mv.recording ? (
-              <button className="ghost" onClick={() => act('/api/multiview/stop')}>⏹ parar multiview</button>
-            ) : (
-              <button className="primary" onClick={() => act('/api/multiview/start', {}, '✔ gravando o multiview')}>⏺ GRAVAR MULTIVIEW</button>
-            )}
-            <button className="ghost" onClick={() => act('/api/multiview/hdmi', {}, '✔ saída HDMI da ATEM no multiview')}>HDMI da ATEM → multiview</button>
-          </div>
-          {mv.recording && mv.snapAt > 0 && (
-            <img src={`${httpBase()}/api/multiview/snap?t=${mv.snapAt}`} alt="multiview agora" style={{ width: 320, borderRadius: 6, border: '1px solid #333' }} />
-          )}
-          {mv.recording && <p className="hint" style={{ margin: 0 }}>Se a foto mostrar "NO SIGNAL", o cabo HDMI da ATEM não está chegando na placa.</p>}
-          {mv.lastError && <p className="hint" style={{ color: '#ff9b8f' }}>{mv.lastError}</p>}
+          <span className="field">câmeras gravando o jogo inteiro (cada uma = 1 vídeo no Replay Studio → aba JOGO INTEIRO)</span>
+          <label className="check" style={{ marginTop: 0 }}>
+            <input type="checkbox" checked={cams.auto} onChange={(e) => act('/api/cameras/cfg', { auto: e.target.checked })} /> começar sozinhas quando a bola rolar (param no fim de jogo)
+          </label>
+          {cams.cams.map((c) => (
+            <div key={c.id} style={{ borderTop: '1px solid #1f2d26', paddingTop: 10, marginTop: 6 }}>
+              <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <b>{c.id === 'limpa' ? '🎥' : '🔲'} {c.label}</b>
+                <span className="pill">
+                  <span className={`dot ${c.recording ? 'on' : 'off'}`} />
+                  {c.recording ? `🔴 gravando · ${mmss(c.sec)}` : 'parado'}
+                </span>
+                {c.recording ? (
+                  <button className="ghost" onClick={() => act(`/api/cameras/${c.id}/stop`)}>⏹ parar</button>
+                ) : (
+                  <button className="primary" onClick={() => act(`/api/cameras/${c.id}/start`, {}, `✔ gravando: ${c.label}`)}>⏺ GRAVAR</button>
+                )}
+                {c.id === 'multiview' && <button className="ghost" onClick={() => act('/api/multiview/hdmi', {}, '✔ saída HDMI da ATEM no multiview')}>HDMI da ATEM → multiview</button>}
+                {c.id === 'limpa' && c.lastError.includes('PROGRAMA') && (
+                  <button className="primary" onClick={() => act('/api/cameras/vcam-fix', {}, '✔ Câmera Virtual configurada — abra o OBS de novo')}>CONFIGURAR CÂMERA LIMPA</button>
+                )}
+              </div>
+              <p className="hint" style={{ margin: '4px 0' }}>{CAM_INFO[c.id] ?? ''} <span style={{ opacity: 0.7 }}>({c.device})</span></p>
+              {c.recording && c.snapAt > 0 && (
+                <img src={`${httpBase()}/api/cameras/${c.id}/snap?t=${c.snapAt}`} alt={`${c.label} agora`} style={{ width: 320, borderRadius: 6, border: '1px solid #333' }} />
+              )}
+              {c.id === 'multiview' && c.recording && <p className="hint" style={{ margin: 0 }}>Se a foto mostrar "NO SIGNAL", o cabo HDMI da ATEM não está chegando na placa.</p>}
+              {c.lastError && <p className="hint" style={{ color: '#ff9b8f', margin: '4px 0' }}>{c.lastError}</p>}
+            </div>
+          ))}
         </>
       )}
       {(msg || d.lastError) && <p className="hint" style={{ color: msg.startsWith('✔') ? '#8dff86' : '#ff9b8f' }}>{msg || d.lastError}</p>}

@@ -72,7 +72,9 @@ import { registerPenalties } from './penalties.js';
 import { registerBanco } from './banco.js';
 import { registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
-import { registerMultiview } from './multiview.js';
+import { registerCameras, vcamConfig, vcamFix } from './cameras.js';
+import { replayAudioSetup as replayAudio } from './replay-audio.js';
+import { registerReplayCelular } from './replay-celular.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -284,22 +286,39 @@ app.get('/api/replay/takes', (_req, res) => {
 /** grava os últimos N segundos (Replay Buffer do OBS) → vira um take */
 /** GRAVAR em andamento — o ▶ REPLAY apertado logo depois espera ele terminar (senão tocaria o anterior) */
 let savingReplay: Promise<unknown> | null = null;
-app.post('/api/replay/save', async (_req, res) => {
-  const p = saveReplay();
+/**
+ * REPLAY QUE TERMINA AGORA — da câmera LIMPA (sem placar), recortada da gravação do jogo inteiro.
+ * Sem a câmera limpa gravando, usa o Replay Buffer do OBS (com placar) como antes.
+ */
+async function saveCleanReplay(seconds = 30): Promise<{ ok: boolean; path?: string; error?: string; endAt?: number; clean?: boolean }> {
+  const to = Date.now();
+  if (cameras.recording('limpa')) {
+    const hh = new Date(to).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const p = await cameras.cutRaw('limpa', to - seconds * 1000, to, `replay ${hh}`);
+    if (p) return { ok: true, path: p, endAt: to, clean: true };
+  }
+  return saveReplay();
+}
+/** o botão ● GRAVAR REPLAY (painel, celular dos comentaristas…): take + melhores momentos + ângulos */
+async function recordReplay(by = ''): Promise<{ ok: boolean; path?: string; error?: string; take?: ReplayTake; clean?: boolean }> {
+  const p = saveCleanReplay();
   savingReplay = p.finally(() => { savingReplay = null; });
   const r = await p;
-  // os celulares gravam no PC: o ângulo deles sai mesmo com o Replay Buffer do OBS desligado
+  // os celulares e o multiview gravam no PC: o ângulo deles sai mesmo sem o Replay Buffer do OBS
   const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   celcam.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
-  multiview.cut(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
+  cameras.cutTake('multiview', Date.now() - 20_000, Date.now(), `Multiview — Lance ${hh}`).catch(() => {});
   if (r.ok && r.path) {
-    const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    addTake({ path: r.path, label: `Lance ${hh}`, kind: 'buffer' }, '@program');
-    lances.fromReplay(r.path); // entra nos melhores momentos
-  } else if (r.ok && !r.path) {
-    return res.json({ ok: false, error: 'o OBS gravou mas não devolveu o arquivo — tente de novo' });
+    const take = addTake({ path: r.path, label: `${r.clean ? '🎥 ' : ''}Lance ${hh}${by ? ` · ${by}` : ''}`, kind: 'buffer' }, r.clean ? undefined : '@program');
+    lances.fromReplay(r.path, r.endAt); // entra nos melhores momentos
+    return { ok: true, path: r.path, take, clean: !!r.clean };
   }
-  res.json(r);
+  if (r.ok && !r.path) return { ok: false, error: 'o OBS gravou mas não devolveu o arquivo — tente de novo' };
+  return r;
+}
+app.post('/api/replay/save', async (_req, res) => {
+  const r = await recordReplay();
+  res.json(r.ok ? { ok: true, path: r.path, clean: r.clean } : r);
 });
 
 /**
@@ -800,6 +819,10 @@ app.get('/api/studio/clips', async (_req, res) => {
       });
     }
   }
+  // câmera limpa / multiview: cada gravação = UM vídeo (pedaços juntados no servidor)
+  for (const g of await cameras.studioGroups().catch(() => [])) {
+    clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing });
+  }
   clips.sort((a, b) => b.createdAt - a.createdAt);
   res.json({ ok: true, clips: clips.slice(0, 300) });
 });
@@ -819,6 +842,7 @@ async function resolveStudioClip(id: string): Promise<string | null> {
 
 /** entrega o vídeo (com Range → dá pra pular pra qualquer ponto) — só das pastas liberadas */
 app.get('/studio-media/:id', async (req, res) => {
+  if (await cameras.serveStudio(String(req.params.id), req, res)) return;
   const p = await resolveStudioClip(String(req.params.id));
   if (!p) return res.status(404).end();
   res.sendFile(p, { dotfiles: 'allow', acceptRanges: true, cacheControl: false });
@@ -962,25 +986,25 @@ const celcam = registerCelcam(app, {
   },
 });
 
-/* MULTIVIEW da ATEM pela placa de captura (backup de lance polêmico, todas as câmeras juntas) */
-const multiview = registerMultiview(app, {
+/* CÂMERAS GRAVANDO O JOGO INTEIRO: a câmera LIMPA (sem placar — os replays saem dela) e o MULTIVIEW */
+const cameras = registerCameras(app, {
   get: () => store.get(),
-  addTake: (file, label) => {
-    addTake({ path: file, label, kind: 'cam', camId: 'multiview' });
+  liveScene: () => loadSettings().replay.liveScene,
+  addTake: (file, label, camId) => {
+    addTake({ path: file, label, kind: camId === 'limpa' ? 'buffer' : 'cam', camId });
   },
   hdmiMultiview: () => atem.hdmiMultiview(),
 });
-/** gravações completas (celulares + multiview) que o Replay Studio lista */
+app.post('/api/multiview/hdmi', async (_req, res) => res.json(await atem.hdmiMultiview()));
+/** gravações completas dos celulares que o Replay Studio lista (as câmeras limpa/multiview vêm de cameras.ts) */
 async function recordingDirs() {
-  const out = await celcam.recordingDirs().catch(() => []);
-  const mv = await multiview.recordingDir().catch(() => null);
-  return mv ? [...out, mv] : out;
+  return celcam.recordingDirs().catch(() => []);
 }
 
 /* LANCES: marcados sozinhos → replay salvo sozinho, gol no ar automático, melhores momentos */
 const lances = registerLances(app, {
   get: () => store.get(),
-  saveBuffer: () => saveReplay(),
+  saveBuffer: () => saveCleanReplay(40),
   addTake: (file, label) => {
     addTake({ path: file, label, kind: 'buffer' }, '@program');
   },
@@ -993,10 +1017,24 @@ const lances = registerLances(app, {
   live: () => goLive(),
   vinhetaFile,
   phoneClips: async (from, to, label) => {
-    const [a, b] = await Promise.all([celcam.cutPhones(from, to, label), multiview.cut(from, to, label).catch(() => 0)]);
-    return a + b;
+    const [a, b] = await Promise.all([celcam.cutPhones(from, to, label), cameras.cutTake('multiview', from, to, `Multiview — ${label}`).catch(() => null)]);
+    return a + (b ? 1 : 0);
   },
 });
+/* REPLAY PELO CELULAR (aba Replay do app da equipe): salva da câmera limpa e vai pro ar depois de X s */
+registerReplayCelular(app, {
+  record: (by) => recordReplay(by),
+  air: (file) => lances.airTail(file),
+  canAir: async () => {
+    if (store.get().replay?.active) return 'já tinha um replay no ar';
+    const prog = await currentProgramScene().catch(() => '');
+    const live = loadSettings().replay.liveScene;
+    if (prog && live && prog !== live) return `a tela no ar era "${prog}" — o replay não entrou`;
+    return null;
+  },
+  tailSec: () => lances.tailSec(),
+});
+
 /** gatilhos dos momentos do jogo → lances (heardAt = quando o narrador falou, se veio dele) */
 function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number) {
   const st = store.get();
@@ -1132,7 +1170,15 @@ registerPreflight(app, {
   get: () => store.get(),
   counts: () => hub.counts(),
   resetGame,
-  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply))],
+  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene))],
+  cleanCam: () => {
+    const v = vcamConfig();
+    if (!v) return { ok: true, detail: 'não consegui ler a config do OBS — confira a Câmera Virtual (Tipo de saída: Fonte → a câmera)' };
+    return v.type === 2 || v.type === 1
+      ? { ok: true, detail: `a Câmera Virtual do OBS mostra só ${v.source ? `"${v.source}"` : `a cena "${v.scene}"`} — os replays saem sem placar` }
+      : { ok: false, detail: 'hoje a Câmera Virtual mostra o PROGRAMA (com placar). Feche o OBS e clique em CONFIGURAR (ou no OBS: ⚙ da Câmera Virtual → Tipo de saída: Fonte → a câmera)' };
+  },
+  cleanCamFix: () => vcamFix(loadSettings().replay.liveScene),
 });
 
 function onWsConnection(socket: import('ws').WebSocket) {

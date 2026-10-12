@@ -20,7 +20,7 @@ import { PenaltyCard } from './PenaltyCard.js';
 import { BancoCard } from './BancoCard.js';
 import { TelasCard } from './TelasCard.js';
 import { GravacaoCard } from './GravacaoCard.js';
-import { ReplayTailSelect } from './QuickTimes.js';
+import { PhoneAirSelect, ReplayTailSelect } from './QuickTimes.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
@@ -919,8 +919,9 @@ function ReplayCard({ state, api }: { state: State; api: Api }) {
         {obs && !obs.connected && obs.error && <span className="muted">{obs.error}</span>}
       </div>
 
-      <div className="row">
+      <div className="row" style={{ flexWrap: 'wrap', gap: 14 }}>
         <ReplayTailSelect />
+        <PhoneAirSelect />
       </div>
       <div className="row">
         <button className="primary big" onClick={() => flash(api.replaySave(), 'take gravado ✓')}>

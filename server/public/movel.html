@@ -51,6 +51,18 @@
   label.check { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 10px; }
   input[type=range] { width: 100%; accent-color: var(--green); }
   .hidden { display: none !important; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs button { padding: 12px 8px; font-size: 15px; background: #13201a; color: var(--muted); }
+  .tabs button.on { background: #22342a; color: var(--text); border-color: var(--green); }
+  .repBtn { width: 230px; height: 230px; border-radius: 50%; margin: 6px auto 4px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #ff5a4f, #c8160c); border: 6px solid #ffb3ad; color: #fff; font-size: 30px; letter-spacing: 2px;
+    box-shadow: 0 10px 40px rgba(255,59,48,.35); padding: 0; }
+  .repBtn small { font-size: 13px; letter-spacing: 1px; font-weight: 700; opacity: .9; margin-top: 6px; }
+  .repBtn.busy { opacity: .6; }
+  .repState { text-align: center; font-size: 20px; font-weight: 900; margin: 6px 0 10px; }
+  .repState.wait { color: var(--amber); }
+  .repState.ok { color: var(--green); }
+  .repHist { font-size: 13px; color: var(--muted); line-height: 1.6; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -80,6 +92,31 @@
   </div>
 
   <div id="main" class="hidden">
+    <div class="tabs">
+      <button id="tabEq" class="on">🎥 Câmera e intercom</button>
+      <button id="tabRep">⏺ Replay</button>
+    </div>
+
+    <!-- ABA REPLAY: pros comentaristas -->
+    <div id="paneRep" class="hidden">
+      <div class="card" style="text-align:center">
+        <div class="lbl">Viu o lance? Conte até 5 e aperte</div>
+        <button id="btnRep" class="repBtn">⏺ REPLAY<small id="repSub">salva o lance</small></button>
+        <div id="repState" class="repState"></div>
+        <div id="repActs" class="row hidden" style="margin-top:6px">
+          <button id="repNow" class="air" style="font-size:17px;padding:16px 8px">▶ NO AR AGORA</button>
+          <button id="repCancel" style="font-size:17px;padding:16px 8px">✕ NÃO PÕE</button>
+        </div>
+        <div class="msg" id="repMsg"></div>
+        <p class="hint" id="repHint" style="margin-bottom:0"></p>
+      </div>
+      <div class="card">
+        <div class="lbl">últimos replays</div>
+        <div class="repHist" id="repHist">nenhum ainda</div>
+      </div>
+    </div>
+
+    <div id="paneEq">
     <div class="card" id="camCard">
       <div id="tally" class="tally">FORA DO AR</div>
       <div id="myInRow" class="hidden" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
@@ -120,6 +157,8 @@
         <a class="btnlink" href="https://apps.apple.com/app/larix-broadcaster/id1042474385" target="_blank">iPhone</a>
       </div>
       <p class="hint" id="srtTxt"></p>
+    </div>
+
     </div>
 
     <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
@@ -228,6 +267,59 @@
     say($('camMsg'), r.ok ? '✔ no ar' : r.error, r.ok);
   };
   $('btnBack').onclick = async () => { const r = await api('/api/equipe/back', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ voltou' : r.error, r.ok); };
+  /* ── abas ── */
+  const TAB = 'aranas.equipe.aba';
+  let tab = 'eq';
+  try { tab = localStorage.getItem(TAB) || 'eq'; } catch { /* */ }
+  function showTab(t) {
+    tab = t;
+    try { localStorage.setItem(TAB, t); } catch { /* */ }
+    $('paneEq').classList.toggle('hidden', t !== 'eq');
+    $('paneRep').classList.toggle('hidden', t !== 'rep');
+    $('tabEq').classList.toggle('on', t === 'eq');
+    $('tabRep').classList.toggle('on', t === 'rep');
+    if (t === 'rep') pollRep();
+  }
+  $('tabEq').onclick = () => showTab('eq');
+  $('tabRep').onclick = () => showTab('rep');
+
+  /* ── REPLAY pelo celular ── */
+  const STATE_TXT = { 'no ar': '✔ foi pro ar', cancelado: 'cancelado', pulado: 'não entrou', salvo: 'salvo', erro: 'erro', aguardando: 'esperando' };
+  let repTimer = null;
+  async function pollRep() {
+    clearTimeout(repTimer);
+    const r = await api('/api/replay/phone');
+    if (r.ok) {
+      const p = r.pending;
+      $('repActs').classList.toggle('hidden', !p);
+      $('repState').className = 'repState' + (p ? ' wait' : '');
+      $('repState').textContent = p ? `✔ salvo · vai pro ar em ${p.inSec} s` : r.saving ? 'salvando…' : '';
+      $('repSub').textContent = `salva os últimos ${r.tailSec} s`;
+      $('repHint').textContent = r.airSec > 0
+        ? `Depois de apertar, o replay entra no ar sozinho em ${r.airSec} s (com a vinheta). Dá pra mandar na hora ou cancelar.`
+        : 'O replay fica salvo — o diretor põe no ar pelo painel.';
+      $('repHist').innerHTML = r.history.length
+        ? r.history.map((h) => `${new Date(h.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${h.by || '—'} · <b>${STATE_TXT[h.state] || h.state}</b>${h.note ? ` <span style="opacity:.8">(${h.note})</span>` : ''}`).join('<br>')
+        : 'nenhum ainda';
+    }
+    if (tab === 'rep') repTimer = setTimeout(pollRep, 1000);
+  }
+  $('btnRep').onclick = async () => {
+    if ($('btnRep').classList.contains('busy')) return;
+    $('btnRep').classList.add('busy');
+    $('repState').className = 'repState';
+    $('repState').textContent = 'salvando…';
+    if (navigator.vibrate) navigator.vibrate(80);
+    const r = await api('/api/replay/phone', { by: me?.name || '' });
+    $('btnRep').classList.remove('busy');
+    say($('repMsg'), r.ok ? (r.airSec ? `✔ salvo — no ar em ${r.airSec} s` : '✔ salvo') : r.error, r.ok);
+    if (r.ok && navigator.vibrate) navigator.vibrate([60, 60, 60]);
+    pollRep();
+  };
+  $('repNow').onclick = async () => { const r = await api('/api/replay/phone/now', {}); say($('repMsg'), r.ok ? '✔ no ar' : r.error, r.ok); pollRep(); };
+  $('repCancel').onclick = async () => { await api('/api/replay/phone/cancel', {}); say($('repMsg'), 'cancelado — não vai pro ar', true); pollRep(); };
+  showTab(tab);
+
   $('btnLance').onclick = async () => {
     const r = await api('/api/lances/mark', { label: `⚑ ${me.name}` });
     say($('lanceMsg'), r.ok ? '✔ lance marcado — o replay é salvo sozinho' : r.error, r.ok);

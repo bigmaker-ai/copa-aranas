@@ -45,7 +45,8 @@ const WINDOW: Record<LanceKind, [number, number]> = { goal: [10, 5], chance: [7,
 
 interface Deps {
   get: () => OverlayState;
-  saveBuffer: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  /** salva o replay que termina AGORA (endAt = hora real do fim do arquivo, se souber) */
+  saveBuffer: () => Promise<{ ok: boolean; path?: string; error?: string; endAt?: number }>;
   addTake: (file: string, label: string) => void;
   clipId: (file: string) => string;
   /** manda o estado pra tela do Replay Studio (a cena REPLAY MANUAL) */
@@ -113,7 +114,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   async function doSave() {
     saveTimer = null;
     const r = await d.saveBuffer();
-    const endAt = Date.now();
+    const endAt = r.endAt ?? Date.now();
     // ângulo de cada câmera de celular: não depende do Replay Buffer do OBS
     for (const l of data.lances.filter((x) => !phonesDone.has(x.id) && x.at <= endAt && endAt - x.at < 120_000)) {
       phonesDone.add(l.id);
@@ -161,7 +162,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
    * MOMENTOS com o mesmo trecho do ▶ REPLAY (os últimos ~12 s). Se o lance já estava marcado
    * (gol, celular, narrador), só usa este arquivo nele — não duplica.
    */
-  function fromReplay(file: string, endAt = Date.now()): Lance {
+  function fromReplay(file: string, endAt: number = Date.now()): Lance {
     const at = endAt - 5000;
     const near = data.lances.find((l) => Math.abs(l.at - at) < 10_000);
     if (near) {

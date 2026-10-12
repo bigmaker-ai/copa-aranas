@@ -42,3 +42,21 @@ export function PatroTimeSelect({ value, onSaved }: { value: number; onSaved?: (
       after="e volta sozinha" />
   );
 }
+
+/** replay do celular dos comentaristas: quantos segundos depois de apertar ele vai pro ar (0 = não vai sozinho) */
+export function PhoneAirSelect() {
+  const [v, setV] = useState<number | null>(null);
+  useEffect(() => {
+    fetch(`${httpBase()}/api/replay/phone`).then((r) => r.json()).then((d) => setV(d?.airSec ?? 20)).catch(() => setV(20));
+  }, []);
+  if (v == null) return null;
+  return (
+    <label className="check" style={{ gap: 8 }}>
+      📱 replay do celular vai pro ar
+      <select value={v} onChange={(e) => { const s = Number(e.target.value); setV(s); post('/api/replay/phone/cfg', { airSec: s }); }}>
+        <option value={0}>não (só salva)</option>
+        {[5, 10, 15, 20, 25, 30, 45, 60].map((s) => <option key={s} value={s}>{s} s depois</option>)}
+      </select>
+    </label>
+  );
+}
