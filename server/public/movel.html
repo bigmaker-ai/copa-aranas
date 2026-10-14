@@ -119,9 +119,24 @@
   .moms button { padding: 18px 6px; font-size: 16px; }
   .moms button.next { background: var(--green); color: #052; border-color: var(--green); }
   .moms button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
-  .stopRow { display: flex; gap: 6px; flex-wrap: wrap; }
-  .stopRow button { flex: 1 1 15%; padding: 14px 4px; font-size: 16px; width: auto; }
-  .stopRow button.on { background: var(--green); color: #052; }
+  .stopRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stopRow button { padding: 13px 2px; font-size: 17px; width: auto; }
+  .stopRow button.on { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
+  .c-sc { background: #0f1c26; border-color: #1f3b50; }
+  .c-sc .lbl { color: #8ec5ea; }
+  .c-mom { background: #0f2117; border-color: #23503a; }
+  .c-mom .lbl { color: #8fdca2; }
+  .c-stop { background: #221b0c; border-color: #4f3d16; }
+  .c-stop .lbl { color: #f0c46a; }
+  .c-stop button { background: #2e2511; border-color: #4f3d16; }
+  .c-tela { background: #1b1426; border-color: #3e2b58; }
+  .c-tela .lbl { color: #c4a6ef; }
+  .telas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .telas button { padding: 16px 6px; font-size: 15px; background: #261c35; border-color: #3e2b58; }
+  .telas button.on { background: #a46cf0; color: #14041f; border-color: #c9a5ff; }
+  .telas button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
+  .telas .main { grid-column: 1 / -1; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
+  .telas .main.on { background: var(--green); color: #052; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -159,7 +174,7 @@
 
     <!-- ABA PLACAR: o essencial do jogo pelo celular -->
     <div id="paneSc" class="hidden">
-      <div class="card">
+      <div class="card c-sc">
         <div class="sbx">
           <div class="tm" id="scHome">CASA</div>
           <div class="sc" id="scScore">0 × 0</div>
@@ -175,18 +190,29 @@
         </div>
         <div class="msg" id="scMsg"></div>
       </div>
-      <div class="card">
+      <div class="card c-mom">
         <div class="lbl">momento do jogo (toque 2 vezes pra confirmar)</div>
         <div class="moms">
           <button data-ev="kickoff">▶ COMEÇAR O JOGO</button>
-          <button data-ev="halftime">⏸ INTERVALO</button>
+          <button data-ev="halftime">⏸ FIM DO 1º TEMPO</button>
           <button data-ev="second_half">▶ 2º TEMPO</button>
           <button data-ev="fulltime">🏁 FIM DE JOGO</button>
         </div>
       </div>
-      <div class="card">
+      <div class="card c-stop">
         <div class="lbl">acréscimos (aparecem no placar com a barrinha do patrocinador)</div>
         <div class="stopRow" id="scStop"></div>
+      </div>
+      <div class="card c-tela">
+        <div class="lbl">telas no ar (toque 2 vezes pra trocar)</div>
+        <div class="telas">
+          <button data-tela="inicio">⏳ COMEÇAREMOS EM INSTANTES</button>
+          <button data-tela="intervalo">☕ INTERVALO</button>
+          <button data-tela="patrocinio">🏷️ PATROCÍNIO</button>
+          <button data-tela="outra" disabled style="opacity:.5">📺 <span id="telaOutra">outra cena</span></button>
+          <button data-tela="principal" class="main">🎥 CENA PRINCIPAL (o jogo)</button>
+        </div>
+        <div class="hint" style="margin-top:8px">🔇 No "Começaremos" e no "Intervalo" o microfone fica mudo sozinho (só o som das propagandas) e volta na cena principal.</div>
       </div>
     </div>
 
@@ -403,7 +429,7 @@
     $('tabEq').classList.toggle('on', t === 'eq');
     $('tabRep').classList.toggle('on', t === 'rep');
     $('tabSc').classList.toggle('on', t === 'sc');
-    if (t === 'sc') loadState();
+    if (t === 'sc') { loadState(); loadCena(); }
     if (t === 'rep') pollRep();
   }
   $('tabEq').onclick = () => showTab('eq');
@@ -428,7 +454,7 @@
     const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000);
     $('scClock').textContent = `${PERIOD[c.period] || c.period} · ${c.period === 'PRE' ? '—' : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`}${c.stoppageMin ? ` · +${c.stoppageMin}` : ''}${c.running ? '' : c.period === 'PRE' || c.period === 'FT' ? '' : ' · parado'}`;
     document.querySelectorAll('.moms [data-ev]').forEach((b) => b.classList.toggle('next', b.dataset.ev === NEXT[c.period] && !b.classList.contains('armed')));
-    const opts = [0, 1, 2, 3, 4, 5, 6, 8, 10];
+    const opts = Array.from({ length: 16 }, (_, i) => i); // sem, +1 … +15
     $('scStop').innerHTML = opts.map((n) => `<button data-st="${n}" class="${(c.stoppageMin || 0) === n ? 'on' : ''}">${n ? '+' + n : 'sem'}</button>`).join('');
     $('scStop').querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { send({ type: 'clock', op: { action: 'stoppage', minutes: Number(b.dataset.st) } }); say($('scMsg'), Number(b.dataset.st) ? `✔ acréscimos +${b.dataset.st}` : '✔ sem acréscimos', true); }));
   }
@@ -444,7 +470,51 @@
   $('scHomeMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'home' }, '✔ gol tirado (anulado)');
   $('scAwayMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'away' }, '✔ gol tirado (anulado)');
   // momentos: 1º toque arma (amarelo), 2º toque em até 3 s confirma
-  const MOM_TXT = { kickoff: '✔ jogo começou', halftime: '✔ intervalo', second_half: '✔ 2º tempo começou', fulltime: '✔ fim de jogo' };
+  const MOM_TXT = { kickoff: '✔ jogo começou', halftime: '✔ fim do 1º tempo', second_half: '✔ 2º tempo começou', fulltime: '✔ fim de jogo' };
+
+  /* ── telas no ar ── */
+  let telaOn = '';
+  async function loadCena() {
+    const r = await api('/api/cena');
+    if (!r.ok) return;
+    telaOn = r.on;
+    document.querySelectorAll('.telas [data-tela]').forEach((b) => { if (!b.classList.contains('armed')) b.classList.toggle('on', b.dataset.tela === r.on); });
+    const o = document.querySelector('.telas [data-tela="outra"]');
+    o.style.display = r.on === 'outra' ? '' : 'none';
+    if (r.on === 'outra') $('telaOutra').textContent = r.program;
+  }
+  setInterval(() => { if (tab === 'sc') loadCena(); }, 2000);
+  const TELA_GO = {
+    inicio: () => api('/api/telas/air', { tela: 'inicio' }),
+    intervalo: () => api('/api/telas/air', { tela: 'intervalo' }),
+    patrocinio: () => api('/api/patrocinio/on', {}),
+    principal: () => api('/api/cena/principal', {}),
+  };
+  const TELA_TXT = { inicio: '✔ Começaremos em instantes no ar (microfone mudo)', intervalo: '✔ Intervalo no ar (microfone mudo)', patrocinio: '✔ patrocínio no ar', principal: '✔ cena principal no ar' };
+  document.querySelectorAll('.telas [data-tela]').forEach((b) => {
+    if (b.dataset.tela === 'outra') return;
+    const label = b.innerHTML;
+    b.onclick = async () => {
+      const k = b.dataset.tela;
+      // a cena principal vai com 1 toque (é a volta pro jogo); as outras pedem confirmação
+      if (k !== 'principal' && !b.classList.contains('armed')) {
+        document.querySelectorAll('.telas .armed').forEach((x) => { x.classList.remove('armed'); x.innerHTML = x.dataset.label; });
+        b.dataset.label = label;
+        b.classList.add('armed');
+        b.textContent = 'toque de novo';
+        clearTimeout(b._t);
+        b._t = setTimeout(() => { b.classList.remove('armed'); b.innerHTML = label; loadCena(); }, 3000);
+        return;
+      }
+      clearTimeout(b._t);
+      b.classList.remove('armed');
+      b.innerHTML = label;
+      const r = await TELA_GO[k]();
+      say($('scMsg'), r.ok ? TELA_TXT[k] : (r.error || 'não deu certo'), r.ok);
+      if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [200, 80, 200]);
+      setTimeout(loadCena, 600);
+    };
+  });
   document.querySelectorAll('.moms [data-ev]').forEach((b) => {
     const label = b.textContent;
     b.onclick = () => {

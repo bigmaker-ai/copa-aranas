@@ -30,6 +30,7 @@ import {
   camIsRecording,
   camRecord,
   currentProgramScene,
+  obsBackLive,
   getRecordDir,
   ensureCamFilters,
   listObsInputs,
@@ -66,12 +67,12 @@ import https from 'node:https';
 import { registerAtem } from './atem.js';
 import { registerEquipe } from './equipe.js';
 import { registerCelcam } from './celcam.js';
-import { registerPatrocinio } from './patrocinio.js';
+import { PATRO_SCENE, registerPatrocinio } from './patrocinio.js';
 import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
 import { registerBanco } from './banco.js';
-import { registerTelas } from './telas.js';
+import { INICIO, INTERVALO, registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
 import { registerCameras, vcamConfig, vcamFix } from './cameras.js';
 import { replayAudioSetup as replayAudio } from './replay-audio.js';
@@ -1043,6 +1044,20 @@ registerReplayCelular(app, {
     return null;
   },
   tailSec: () => lances.tailSec(),
+});
+
+/* TELAS pelo celular (aba Placar): qual está no ar + voltar pra cena principal */
+app.get('/api/cena', async (_req, res) => {
+  const program = await currentProgramScene().catch(() => '');
+  const live = loadSettings().replay.liveScene;
+  const on = program === INICIO ? 'inicio' : program === INTERVALO ? 'intervalo' : program === PATRO_SCENE ? 'patrocinio' : program && program === live ? 'principal' : program ? 'outra' : '';
+  res.json({ ok: true, program, on, live });
+});
+app.post('/api/cena/principal', async (_req, res) => {
+  const program = await currentProgramScene().catch(() => '');
+  // patrocínio no ar: sai com a animação dele (a arte cresce até o buraco cobrir a tela)
+  if (program === PATRO_SCENE) return res.json(await patrocinio.set(false).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
+  res.json(await obsBackLive());
 });
 
 /* MONITOR DE REDE: quanto cada função usa agora (transmissão, câmeras de celular, intercom) */
