@@ -137,6 +137,26 @@
   .telas button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
   .telas .main { grid-column: 1 / -1; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
   .telas .main.on { background: var(--green); color: #052; }
+  .telas .apres { grid-column: 1 / -1; background: #102a36; border: 2px solid #3fb6e6; color: #d4f1ff; font-size: 17px; }
+  .telas .apres.on { background: #3fb6e6; color: #021822; }
+  .stopToggle { background: #2e2511; border: 2px solid #4f3d16; color: #ffe2a0; font-size: 18px; padding: 16px; }
+  /* aba música */
+  .c-hino { background: #0f1f12; border-color: #2c5a33; }
+  .c-hino .lbl { color: #9fe3a6; }
+  .c-copa { background: #251410; border-color: #5a2c22; }
+  .c-copa .lbl { color: #ffb19f; }
+  .c-jogo { background: #121a2b; border-color: #2b3d63; }
+  .c-jogo .lbl { color: #9fb9ff; }
+  .tracks { display: flex; flex-direction: column; gap: 6px; }
+  .tracks button { text-align: left; padding: 12px; font-size: 15px; font-weight: 700; }
+  .tracks button.on { background: var(--green); color: #052; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 1px; padding: 3px 8px; border-radius: 6px; margin-left: 6px; vertical-align: middle; }
+  .tag.live { background: #ff3b30; color: #fff; }
+  .tag.pc { background: #2b3d63; color: #cfe0ff; }
+  .nowBar { position: sticky; top: 0; z-index: 5; background: #14211b; border: 2px solid var(--green); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .nowBar .t { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog { height: 6px; background: #22342a; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--green); }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -170,6 +190,42 @@
       <button id="tabEq" class="on">🎥 Câmera e intercom</button>
       <button id="tabRep">⏺ Replay</button>
       <button id="tabSc">⚽ Placar</button>
+      <button id="tabMu">🎵 Música</button>
+    </div>
+
+    <!-- ABA MÚSICA -->
+    <div id="paneMu" class="hidden">
+      <div id="muNow" class="nowBar hidden">
+        <div class="t" id="muTitle"></div>
+        <div class="prog"><i id="muProg"></i></div>
+        <div class="row">
+          <button id="muPause">⏸ pausar</button>
+          <button id="muNext" class="hidden">⏭ próxima</button>
+          <button id="muStop">⏹ parar</button>
+        </div>
+      </div>
+      <div id="muWarn" class="warn hidden"></div>
+      <div class="card c-hino">
+        <div class="head"><div class="lbl">🇧🇷 Hino Nacional <span class="tag live">VAI PRA LIVE</span></div><button class="gear" data-pick="hino" title="escolher a pasta no PC">📁</button></div>
+        <div class="tracks" id="mu-hino"></div>
+      </div>
+      <div class="card c-copa">
+        <div class="head"><div class="lbl">🏆 Música da Copa <span class="tag live">VAI PRA LIVE</span></div><button class="gear" data-pick="copa" title="escolher a pasta no PC">📁</button></div>
+        <div class="tracks" id="mu-copa"></div>
+      </div>
+      <div class="card c-jogo">
+        <div class="head"><div class="lbl">🎶 Músicas do jogo <span class="tag pc">SÓ NO PC — NÃO VAI PRA LIVE</span></div><button class="gear" data-pick="jogo" title="escolher a pasta no PC">📁</button></div>
+        <button id="muShuffle" style="margin-bottom:8px">🔀 TOCAR TODAS (embaralhadas, uma atrás da outra)</button>
+        <div class="tracks" id="mu-jogo"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">volume</div>
+        <label class="hint" style="display:block">🔴 na live (hino e música da Copa)</label>
+        <input type="range" id="muVolLive" min="0" max="1" step="0.05">
+        <label class="hint" style="display:block;margin-top:8px">🖥 só no PC (músicas do jogo)</label>
+        <input type="range" id="muVolPc" min="0" max="1" step="0.05">
+        <div class="hint" id="muFolders" style="margin-top:8px;word-break:break-all"></div>
+      </div>
     </div>
 
     <!-- ABA PLACAR: o essencial do jogo pelo celular -->
@@ -200,8 +256,11 @@
         </div>
       </div>
       <div class="card c-stop">
-        <div class="lbl">acréscimos (aparecem no placar com a barrinha do patrocinador)</div>
-        <div class="stopRow" id="scStop"></div>
+        <button id="stopToggle" class="stopToggle">⏱ ACRÉSCIMOS: sem ▾</button>
+        <div id="stopBox" class="hidden" style="margin-top:10px">
+          <div class="lbl">escolha o tempo (aparece no placar com a barrinha do patrocinador)</div>
+          <div class="stopRow" id="scStop"></div>
+        </div>
       </div>
       <div class="card c-tela">
         <div class="lbl">telas no ar (toque 2 vezes pra trocar)</div>
@@ -211,6 +270,11 @@
           <button data-tela="patrocinio">🏷️ PATROCÍNIO</button>
           <button data-tela="outra" disabled style="opacity:.5">📺 <span id="telaOutra">outra cena</span></button>
           <button data-tela="principal" class="main">🎥 CENA PRINCIPAL (o jogo)</button>
+          <button data-tela="apresentador" class="apres">🎙 CÂMERA DO APRESENTADOR</button>
+        </div>
+        <div class="row" style="margin-top:8px;align-items:center">
+          <span class="hint" style="margin:0;white-space:nowrap">⚙ apresentador na ATEM:</span>
+          <select id="apresIn" style="margin:0"></select>
         </div>
         <div class="hint" style="margin-top:8px">🔇 No "Começaremos" e no "Intervalo" o microfone fica mudo sozinho (só o som das propagandas) e volta na cena principal.</div>
       </div>
@@ -426,6 +490,9 @@
     $('paneEq').classList.toggle('hidden', t !== 'eq');
     $('paneRep').classList.toggle('hidden', t !== 'rep');
     $('paneSc').classList.toggle('hidden', t !== 'sc');
+    $('paneMu').classList.toggle('hidden', t !== 'mu');
+    $('tabMu').classList.toggle('on', t === 'mu');
+    if (t === 'mu') loadMu();
     $('tabEq').classList.toggle('on', t === 'eq');
     $('tabRep').classList.toggle('on', t === 'rep');
     $('tabSc').classList.toggle('on', t === 'sc');
@@ -435,6 +502,63 @@
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
+  $('tabMu').onclick = () => showTab('mu');
+
+  /* ── ABA MÚSICA ── */
+  let mu = null;
+  const nice = (f) => f.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
+  const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  async function loadMu() {
+    const r = await api('/api/musica');
+    if (!r.ok) return;
+    mu = r;
+    for (const k of ['hino', 'copa', 'jogo']) {
+      const box = $('mu-' + k);
+      const list = r.files[k];
+      const key = list.join('|') + (r.now ? r.now.kind + r.now.file : '');
+      if (box.dataset.key !== key) {
+        box.dataset.key = key;
+        box.innerHTML = list.length
+          ? list.map((f) => `<button data-k="${k}" data-f="${encodeURIComponent(f)}" class="${r.now && r.now.kind === k && r.now.file === f ? 'on' : ''}">▶ ${nice(f)}</button>`).join('')
+          : `<div class="hint">pasta vazia — ponha os arquivos (mp3) em:<br>${r.folders[k]}</div>`;
+        box.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => {
+          const x = await api('/api/musica/play', { kind: b.dataset.k, file: decodeURIComponent(b.dataset.f) });
+          say($('scMsg'), x.ok ? '✔ tocando' : x.error, x.ok);
+          if (!x.ok) alertMu(x.error);
+          loadMu();
+        }));
+      }
+    }
+    const n = r.now;
+    $('muNow').classList.toggle('hidden', !n);
+    if (n) {
+      $('muTitle').innerHTML = `${n.paused ? '⏸' : '▶'} ${nice(n.file)} <span class="tag ${n.live ? 'live' : 'pc'}">${n.live ? 'NA LIVE' : 'SÓ NO PC'}</span>`;
+      $('muProg').style.width = n.dur ? `${Math.min(100, (n.pos / n.dur) * 100)}%` : '0';
+      $('muPause').textContent = n.paused ? '▶ continuar' : `⏸ pausar ${n.dur ? '· ' + mmss(n.pos / 1000) + ' / ' + mmss(n.dur / 1000) : ''}`;
+      $('muNext').classList.toggle('hidden', n.kind !== 'jogo');
+    }
+    $('muWarn').classList.toggle('hidden', !r.desktopOn);
+    $('muWarn').textContent = '⚠ O "Áudio do desktop" está LIGADO no OBS: as músicas do jogo (só no PC) podem vazar pra live. No OBS, deixe o Áudio do desktop mudo.';
+    if (document.activeElement !== $('muVolLive')) $('muVolLive').value = r.vol.live;
+    if (document.activeElement !== $('muVolPc')) $('muVolPc').value = r.vol.pc;
+    $('muFolders').innerHTML = `pastas: hino → ${r.folders.hino}<br>copa → ${r.folders.copa}<br>jogo → ${r.folders.jogo}`;
+  }
+  function alertMu(t) { $('muWarn').classList.remove('hidden'); $('muWarn').textContent = t; }
+  setInterval(() => { if (tab === 'mu') loadMu(); }, 1000);
+  $('muShuffle').onclick = async () => { const x = await api('/api/musica/play', { kind: 'jogo' }); if (!x.ok) alertMu(x.error); loadMu(); };
+  $('muPause').onclick = async () => { await api(mu?.now?.paused ? '/api/musica/resume' : '/api/musica/pause', {}); loadMu(); };
+  $('muNext').onclick = async () => { await api('/api/musica/next', {}); loadMu(); };
+  $('muStop').onclick = async () => { await api('/api/musica/stop', {}); loadMu(); };
+  $('muVolLive').onchange = (e) => api('/api/musica/volume', { which: 'live', value: Number(e.target.value) });
+  $('muVolPc').onchange = (e) => api('/api/musica/volume', { which: 'pc', value: Number(e.target.value) });
+  document.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = async () => {
+    say($('scMsg'), 'abrindo a janela de escolher pasta no PC…', true);
+    alertMu('📁 a janela pra escolher a pasta abriu no PC da transmissão');
+    const x = await api('/api/musica/pick', { kind: b.dataset.pick });
+    $('muWarn').classList.add('hidden');
+    loadMu();
+    void x;
+  }));
 
   /* ── ABA PLACAR ── */
   let st = null; // estado do placar (chega pelo WebSocket; na 1ª vez pelo /api/state)
@@ -456,9 +580,16 @@
     document.querySelectorAll('.moms [data-ev]').forEach((b) => b.classList.toggle('next', b.dataset.ev === NEXT[c.period] && !b.classList.contains('armed')));
     const opts = Array.from({ length: 16 }, (_, i) => i); // sem, +1 … +15
     $('scStop').innerHTML = opts.map((n) => `<button data-st="${n}" class="${(c.stoppageMin || 0) === n ? 'on' : ''}">${n ? '+' + n : 'sem'}</button>`).join('');
-    $('scStop').querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { send({ type: 'clock', op: { action: 'stoppage', minutes: Number(b.dataset.st) } }); say($('scMsg'), Number(b.dataset.st) ? `✔ acréscimos +${b.dataset.st}` : '✔ sem acréscimos', true); }));
+    $('stopToggle').textContent = `⏱ ACRÉSCIMOS: ${c.stoppageMin ? '+' + c.stoppageMin : 'sem'} ${$('stopBox').classList.contains('hidden') ? '▾' : '▴'}`;
+    $('scStop').querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
+      send({ type: 'clock', op: { action: 'stoppage', minutes: Number(b.dataset.st) } });
+      say($('scMsg'), Number(b.dataset.st) ? `✔ acréscimos +${b.dataset.st}` : '✔ sem acréscimos', true);
+      $('stopBox').classList.add('hidden'); // escolheu: fecha sozinho
+      if (navigator.vibrate) navigator.vibrate(40);
+    }));
   }
   setInterval(() => { if (tab === 'sc') paintSc(); }, 1000);
+  $('stopToggle').onclick = () => { $('stopBox').classList.toggle('hidden'); paintSc(); };
   const fire = async (ev, okMsg) => {
     const r = await api('/api/match/event', ev);
     say($('scMsg'), r.ok ? okMsg : (r.error || 'não deu certo'), r.ok);
@@ -482,22 +613,31 @@
     const o = document.querySelector('.telas [data-tela="outra"]');
     o.style.display = r.on === 'outra' ? '' : 'none';
     if (r.on === 'outra') $('telaOutra').textContent = r.program;
+    // principal acesa também quando é o apresentador (é a mesma cena)
+    document.querySelector('.telas [data-tela="principal"]').classList.toggle('on', r.on === 'principal' || r.on === 'apresentador');
+    const sel = $('apresIn');
+    if (document.activeElement !== sel) {
+      const ins = r.inputs?.length ? r.inputs : [1, 2, 3, 4].map((id) => ({ id, name: `Entrada ${id}` }));
+      sel.innerHTML = '<option value="">— escolha —</option>' + ins.map((i) => `<option value="${i.id}"${i.id === r.apresInput ? ' selected' : ''}>${i.name} (entrada ${i.id})</option>`).join('');
+    }
   }
+  $('apresIn').onchange = async (e) => { const r = await api('/api/cena/apresentador/cfg', { input: Number(e.target.value) }); say($('scMsg'), r.ok ? `✔ apresentador = entrada ${r.input} da ATEM` : r.error, r.ok); };
   setInterval(() => { if (tab === 'sc') loadCena(); }, 2000);
   const TELA_GO = {
     inicio: () => api('/api/telas/air', { tela: 'inicio' }),
     intervalo: () => api('/api/telas/air', { tela: 'intervalo' }),
     patrocinio: () => api('/api/patrocinio/on', {}),
     principal: () => api('/api/cena/principal', {}),
+    apresentador: () => api('/api/cena/apresentador', {}),
   };
-  const TELA_TXT = { inicio: '✔ Começaremos em instantes no ar (microfone mudo)', intervalo: '✔ Intervalo no ar (microfone mudo)', patrocinio: '✔ patrocínio no ar', principal: '✔ cena principal no ar' };
+  const TELA_TXT = { inicio: '✔ Começaremos em instantes no ar (microfone mudo)', intervalo: '✔ Intervalo no ar (microfone mudo)', patrocinio: '✔ patrocínio no ar', principal: '✔ cena principal no ar', apresentador: '✔ câmera do apresentador no ar' };
   document.querySelectorAll('.telas [data-tela]').forEach((b) => {
     if (b.dataset.tela === 'outra') return;
     const label = b.innerHTML;
     b.onclick = async () => {
       const k = b.dataset.tela;
       // a cena principal vai com 1 toque (é a volta pro jogo); as outras pedem confirmação
-      if (k !== 'principal' && !b.classList.contains('armed')) {
+      if (k !== 'principal' && k !== 'apresentador' && !b.classList.contains('armed')) {
         document.querySelectorAll('.telas .armed').forEach((x) => { x.classList.remove('armed'); x.innerHTML = x.dataset.label; });
         b.dataset.label = label;
         b.classList.add('armed');

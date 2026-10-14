@@ -80,6 +80,7 @@ import { registerReplayCelular } from './replay-celular.js';
 import { registerTabela } from './tabela.js';
 import { registerRede } from './rede.js';
 import { registerDisco } from './disco.js';
+import { registerMusica } from './musica.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -1046,12 +1047,37 @@ registerReplayCelular(app, {
   tailSec: () => lances.tailSec(),
 });
 
-/* TELAS pelo celular (aba Placar): qual está no ar + voltar pra cena principal */
+/* TELAS pelo celular (aba Placar): qual está no ar + voltar pra cena principal + câmera do apresentador */
+const APRES_FILE = path.resolve(process.cwd(), 'apresentador.json');
+let apresInput = 0;
+try { apresInput = Number(JSON.parse(fs.readFileSync(APRES_FILE, 'utf8')).input) || 0; } catch { /* sem config */ }
 app.get('/api/cena', async (_req, res) => {
   const program = await currentProgramScene().catch(() => '');
   const live = loadSettings().replay.liveScene;
-  const on = program === INICIO ? 'inicio' : program === INTERVALO ? 'intervalo' : program === PATRO_SCENE ? 'patrocinio' : program && program === live ? 'principal' : program ? 'outra' : '';
-  res.json({ ok: true, program, on, live });
+  const atemNow = atem.status().program;
+  const onMain = !!program && program === live;
+  const on = program === INICIO ? 'inicio' : program === INTERVALO ? 'intervalo' : program === PATRO_SCENE ? 'patrocinio'
+    : onMain && apresInput && atemNow === apresInput ? 'apresentador' : onMain ? 'principal' : program ? 'outra' : '';
+  res.json({ ok: true, program, on, live, apresInput, atemProgram: atemNow, inputs: atem.status().inputs });
+});
+app.post('/api/cena/apresentador/cfg', (req, res) => {
+  const n = Number(req.body?.input);
+  if (!(n >= 1 && n <= 20)) return res.json({ ok: false, error: 'escolha a entrada da ATEM' });
+  apresInput = n;
+  try { fs.writeFileSync(APRES_FILE, JSON.stringify({ input: n })); } catch { /* */ }
+  res.json({ ok: true, input: n });
+});
+/** CÂMERA DO APRESENTADOR: corta a ATEM pra ele e volta o OBS pra cena principal (de onde estiver: intervalo, replay, patrocínio…) */
+app.post('/api/cena/apresentador', async (_req, res) => {
+  if (!apresInput) return res.json({ ok: false, error: 'escolha antes qual entrada da ATEM é a câmera do apresentador (⚙ nas telas)' });
+  const a = await atem.program(apresInput);
+  if (!a.ok) return res.json(a);
+  const program = await currentProgramScene().catch(() => '');
+  const live = loadSettings().replay.liveScene;
+  if (program === live) return res.json({ ok: true });
+  if (store.get().replay?.active || /replay|vinheta|melhores momentos/i.test(program)) { await goLive(); return res.json({ ok: true }); }
+  if (program === PATRO_SCENE) return res.json(await patrocinio.set(false).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
+  res.json(await obsBackLive());
 });
 app.post('/api/cena/principal', async (_req, res) => {
   const program = await currentProgramScene().catch(() => '');
@@ -1062,6 +1088,15 @@ app.post('/api/cena/principal', async (_req, res) => {
 
 /* MONITOR DE REDE: quanto cada função usa agora (transmissão, câmeras de celular, intercom) */
 registerRede(app);
+
+/* MÚSICA: hino e música da Copa vão pra live; músicas do jogo só nas caixas do PC */
+const musica = registerMusica(app, {
+  scenes: async () => {
+    const all = await listObsScenes().catch(() => [] as string[]);
+    const live = loadSettings().replay.liveScene;
+    return all.filter((n) => n === live || n === INICIO || n === INTERVALO || /replay|melhores momentos/i.test(n));
+  },
+});
 
 /* ESPAÇO EM DISCO da pasta de gravação: avisa < 25 GB; < 3 GB para as gravações extras (a live segue) */
 const disco = registerDisco(app, {
@@ -1213,7 +1248,7 @@ registerPreflight(app, {
   get: () => store.get(),
   counts: () => hub.counts(),
   resetGame,
-  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene))],
+  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene)), ...(await musica.setup(apply))],
   cleanCam: () => {
     const v = vcamConfig();
     if (!v) return { ok: true, detail: 'não consegui ler a config do OBS — confira a Câmera Virtual (Tipo de saída: Fonte → a câmera)' };

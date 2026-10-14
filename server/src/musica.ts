@@ -1,0 +1,210 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import type { Express } from 'express';
+import { MARK, obsRaw } from './obs.js';
+
+/**
+ * MÚSICA (aba Música do app da equipe) — três pastas:
+ *  - HINO NACIONAL e MÚSICA DA COPA: tocam no OBS pela fonte "[CA] Música · transmissão" → vão pra
+ *    LIVE (e saem nas caixas do PC também)
+ *  - MÚSICAS DO JOGO (organização, intervalo…): tocam pela fonte "[CA] Música · só no PC", que o OBS
+ *    só MONITORA (caixas do PC) — NUNCA vão pra transmissão (direitos autorais do YouTube)
+ * As duas fontes ficam nas cenas do jogo, fora da tela (só o som). Começar uma música para a outra.
+ * Músicas do jogo: tocam embaralhadas, uma atrás da outra.
+ */
+
+const CFG_FILE = path.resolve(process.cwd(), 'musica.json');
+export const MUS_LIVE = MARK + 'Música · transmissão';
+export const MUS_PC = MARK + 'Música · só no PC';
+const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|wma|opus)$/i;
+type Kind = 'hino' | 'copa' | 'jogo';
+interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number }
+
+const ARQ = path.resolve(process.cwd(), '../../00 - Arquivos');
+const DEFAULTS: Cfg = {
+  hino: path.join(ARQ, '07 - Músicas', '1 - Hino Nacional'),
+  copa: path.join(ARQ, '06 - Vinhetas transmissão', '01 - Música da copa', 'MUSICA DA COPA'),
+  jogo: path.join(ARQ, '07 - Músicas', '3 - Músicas do jogo'),
+  volLive: 0.8,
+  volPc: 0.8,
+};
+
+export function registerMusica(app: Express, deps: { scenes: () => Promise<string[]> }) {
+  let cfg: Cfg = { ...DEFAULTS };
+  try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* padrão */ }
+  const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
+  // 1ª vez: cria as pastas do hino e das músicas do jogo (é só soltar os arquivos lá)
+  for (const k of ['hino', 'jogo'] as const) { try { if (!fs.existsSync(cfg[k]) && cfg[k] === DEFAULTS[k]) fs.mkdirSync(cfg[k], { recursive: true }); } catch { /* */ } }
+
+  const files = (k: Kind) => {
+    try { return fs.readdirSync(cfg[k]).filter((f) => AUDIO.test(f)).sort((a, b) => a.localeCompare(b, 'pt')); } catch { return []; }
+  };
+
+  /* ── OBS: as duas fontes nas cenas do jogo (fora da tela, só o som) ── */
+  async function setup(apply: boolean): Promise<string[]> {
+    const notes: string[] = [];
+    try {
+      const obs = await obsRaw();
+      const names = ((await obs.call('GetInputList')) as unknown as { inputs: Array<{ inputName: string }> }).inputs.map((i) => i.inputName);
+      const scenes = await deps.scenes();
+      if (!scenes.length) return notes;
+      for (const [src, mon] of [[MUS_LIVE, 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT'], [MUS_PC, 'OBS_MONITORING_TYPE_MONITOR_ONLY']] as const) {
+        for (const sc of scenes) {
+          const items = ((await obs.call('GetSceneItemList', { sceneName: sc })) as any).sceneItems as Array<{ sourceName: string }>;
+          if (items.some((i) => i.sourceName === src)) continue;
+          if (!apply) { notes.push(`pôr a fonte de música "${src}" na cena "${sc}"`); continue; }
+          let id: number;
+          if (names.includes(src)) id = ((await obs.call('CreateSceneItem', { sceneName: sc, sourceName: src })) as any).sceneItemId;
+          else {
+            id = ((await obs.call('CreateInput', { sceneName: sc, inputName: src, inputKind: 'ffmpeg_source', inputSettings: { is_local_file: true, looping: false, restart_on_activate: false, close_when_inactive: false } as any })) as any).sceneItemId;
+            names.push(src);
+          }
+          await obs.call('SetSceneItemTransform', { sceneName: sc, sceneItemId: id, sceneItemTransform: { positionX: -400, positionY: -400, boundsType: 'OBS_BOUNDS_STRETCH', boundsWidth: 2, boundsHeight: 2, alignment: 5 } as any }).catch(() => {});
+        }
+        if (apply && names.includes(src)) {
+          await obs.call('SetInputAudioMonitorType', { inputName: src, monitorType: mon }).catch(() => {});
+          await obs.call('SetInputMute', { inputName: src, inputMuted: false }).catch(() => {});
+        }
+      }
+      if (apply) {
+        await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: cfg.volLive }).catch(() => {});
+        await obs.call('SetInputVolume', { inputName: MUS_PC, inputVolumeMul: cfg.volPc }).catch(() => {});
+        notes.push('música conferida (hino/copa vão pra live; músicas do jogo só no PC)');
+      }
+    } catch (e) {
+      notes.push(`⚠ música: ${String((e as Error)?.message ?? e)}`);
+    }
+    return notes;
+  }
+
+  /* ── tocar ── */
+  let now: { kind: Kind; file: string; src: string } | null = null;
+  let queue: string[] = []; // músicas do jogo que faltam (embaralhadas)
+  async function playFile(kind: Kind, file: string) {
+    const obs = await obsRaw();
+    await setup(true);
+    const src = kind === 'jogo' ? MUS_PC : MUS_LIVE;
+    const other = kind === 'jogo' ? MUS_LIVE : MUS_PC;
+    await obs.call('TriggerMediaInputAction', { inputName: other, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
+    await obs.call('SetInputSettings', { inputName: src, inputSettings: { local_file: path.join(cfg[kind], file), is_local_file: true, looping: false } as any });
+    await obs.call('TriggerMediaInputAction', { inputName: src, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' }).catch(() => {});
+    now = { kind, file, src };
+    console.log(`[musica] tocando (${kind === 'jogo' ? 'só no PC' : 'na transmissão'}): ${file}`);
+  }
+  const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  async function play(kind: Kind, file?: string): Promise<{ ok: boolean; error?: string }> {
+    const list = files(kind);
+    if (!list.length) return { ok: false, error: `a pasta ${kind === 'hino' ? 'do Hino Nacional' : kind === 'copa' ? 'da música da Copa' : 'das músicas do jogo'} está vazia — ponha os arquivos em: ${cfg[kind]}` };
+    let f = file && list.includes(file) ? file : list[0];
+    if (kind === 'jogo') {
+      if (!file) { queue = shuffle([...list]); f = queue.shift()!; } else queue = shuffle(list.filter((x) => x !== f));
+    }
+    try { await playFile(kind, f); return { ok: true }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
+  }
+  async function next() {
+    if (now?.kind !== 'jogo') return { ok: false, error: 'só as músicas do jogo têm "próxima"' };
+    if (!queue.length) queue = shuffle(files('jogo').filter((x) => x !== now?.file));
+    const f = queue.shift();
+    if (!f) return { ok: false, error: 'sem mais músicas' };
+    await playFile('jogo', f);
+    return { ok: true };
+  }
+  async function media(action: 'PAUSE' | 'PLAY' | 'STOP') {
+    if (!now) return { ok: true };
+    const obs = await obsRaw();
+    await obs.call('TriggerMediaInputAction', { inputName: now.src, mediaAction: `OBS_WEBSOCKET_MEDIA_INPUT_ACTION_${action}` }).catch(() => {});
+    if (action === 'STOP') now = null;
+    return { ok: true };
+  }
+
+  // acabou uma música do jogo → a próxima (a do hino/copa só para)
+  let watching = false;
+  setInterval(async () => {
+    if (watching) return;
+    try {
+      const obs = await obsRaw();
+      watching = true;
+      obs.on('MediaInputPlaybackEnded', (ev: any) => {
+        if (ev?.inputName === MUS_PC && now?.kind === 'jogo') void next().catch(() => {});
+        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) now = null;
+      });
+      obs.on('ConnectionClosed', () => { watching = false; });
+    } catch {
+      watching = false;
+    }
+  }, 3000);
+
+  /* ── rotas ── */
+  app.get('/api/musica', async (_req, res) => {
+    let pos = 0, dur = 0, state = '';
+    let desktopOn = false;
+    try {
+      const obs = await obsRaw();
+      if (now) {
+        const m = (await obs.call('GetMediaInputStatus', { inputName: now.src })) as { mediaState: string; mediaCursor: number | null; mediaDuration: number | null };
+        pos = m.mediaCursor ?? 0; dur = m.mediaDuration ?? 0; state = m.mediaState;
+        if (state === 'OBS_MEDIA_STATE_ENDED' || state === 'OBS_MEDIA_STATE_STOPPED') { if (now.kind !== 'jogo') now = null; }
+      }
+      // áudio do desktop ligado no OBS: a música "só no PC" vazaria pra live pelas caixas
+      const sp = (await obs.call('GetSpecialInputs')) as { desktop1?: string | null };
+      if (sp.desktop1) desktopOn = !((await obs.call('GetInputMute', { inputName: sp.desktop1 })) as { inputMuted: boolean }).inputMuted;
+    } catch { /* OBS fora */ }
+    res.json({
+      ok: true,
+      folders: { hino: cfg.hino, copa: cfg.copa, jogo: cfg.jogo },
+      files: { hino: files('hino'), copa: files('copa'), jogo: files('jogo') },
+      now: now ? { kind: now.kind, file: now.file, live: now.src === MUS_LIVE, pos, dur, paused: state === 'OBS_MEDIA_STATE_PAUSED' } : null,
+      queue: queue.length,
+      vol: { live: cfg.volLive, pc: cfg.volPc },
+      desktopOn,
+    });
+  });
+  app.post('/api/musica/play', async (req, res) => {
+    const k = (['hino', 'copa', 'jogo'] as const).find((x) => x === req.body?.kind);
+    if (!k) return res.json({ ok: false, error: 'qual música?' });
+    res.json(await play(k, typeof req.body?.file === 'string' ? req.body.file : undefined));
+  });
+  app.post('/api/musica/next', async (_req, res) => res.json(await next().catch((e) => ({ ok: false, error: String(e?.message ?? e) }))));
+  app.post('/api/musica/pause', async (_req, res) => res.json(await media('PAUSE')));
+  app.post('/api/musica/resume', async (_req, res) => res.json(await media('PLAY')));
+  app.post('/api/musica/stop', async (_req, res) => res.json(await media('STOP')));
+  app.post('/api/musica/volume', async (req, res) => {
+    const v = Math.max(0, Math.min(1, Number(req.body?.value)));
+    const which = req.body?.which === 'pc' ? 'pc' : 'live';
+    if (which === 'pc') cfg.volPc = v; else cfg.volLive = v;
+    save();
+    try { await (await obsRaw()).call('SetInputVolume', { inputName: which === 'pc' ? MUS_PC : MUS_LIVE, inputVolumeMul: v }); } catch { /* */ }
+    res.json({ ok: true });
+  });
+  app.post('/api/musica/cfg', (req, res) => {
+    for (const k of ['hino', 'copa', 'jogo'] as const) {
+      const v = req.body?.[k];
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const f = v.trim().replace(/^"|"$/g, '');
+      if (!fs.existsSync(f)) return res.json({ ok: false, error: `pasta não encontrada: ${f}` });
+      cfg[k] = f;
+    }
+    save();
+    res.json({ ok: true });
+  });
+  /** abre a janela do Windows (no PC) pra escolher a pasta */
+  app.post('/api/musica/pick', (req, res) => {
+    const k = (['hino', 'copa', 'jogo'] as const).find((x) => x === req.body?.kind);
+    if (!k) return res.json({ ok: false, error: 'qual pasta?' });
+    const start = (fs.existsSync(cfg[k]) ? cfg[k] : ARQ).replace(/'/g, "''");
+    const title = k === 'hino' ? 'Pasta do Hino Nacional' : k === 'copa' ? 'Pasta da música da Copa' : 'Pasta das músicas do jogo';
+    const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='${title}'; $f.SelectedPath='${start}'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if($f.ShowDialog($o) -eq 'OK'){ $f.SelectedPath }`;
+    const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.on('close', () => {
+      const folder = out.trim();
+      if (folder) { cfg[k] = folder; save(); }
+      res.json(folder ? { ok: true, folder } : { ok: false, error: '' });
+    });
+    p.on('error', (e) => res.json({ ok: false, error: e.message }));
+  });
+
+  return { setup };
+}

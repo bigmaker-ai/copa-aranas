@@ -39,7 +39,8 @@ export async function replayAudioSetup(apply: boolean, liveScene: string): Promi
       const items = ((await obs.call('GetSceneItemList', { sceneName: sc })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; inputKind?: string }>;
       for (const it of items) {
         const k = it.inputKind ?? kinds.get(it.sourceName) ?? '';
-        if (!VIDEO_KINDS.test(k) || (await isOverlay(it.sourceName))) continue;
+        // a música (hino/copa/jogo) continua tocando no replay: não muta
+        if (!VIDEO_KINDS.test(k) || it.sourceName.startsWith(MARK + 'Música') || (await isOverlay(it.sourceName))) continue;
         const m = ((await obs.call('GetInputMute', { inputName: it.sourceName }).catch(() => null)) as { inputMuted: boolean } | null);
         if (!m || m.inputMuted) continue;
         if (!apply) { notes.push(`tirar o som do vídeo "${it.sourceName}" (replay só com o áudio ao vivo)`); continue; }
