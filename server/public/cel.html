@@ -97,6 +97,22 @@
   .saved .it { background: #0f1a15; border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 13px; }
   .saved .it .row { margin-top: 6px; }
   .saved a.btn { display: block; text-align: center; text-decoration: none; color: #eef5f0; background: #22342a; border: 1px solid #2e4538; border-radius: 10px; padding: 10px; font-weight: 800; }
+  #menuBtn { position: fixed; z-index: 60; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); width: 46px; height: 46px; padding: 0;
+    border-radius: 12px; font-size: 24px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); color: #fff; display: none; }
+  body.camOn #menuBtn { display: block; }
+  body.camOn .ov { padding-left: 64px !important; } /* o ☰ fica no canto: o aviso de no ar vai pro lado */
+  #menuDrawer { position: fixed; inset: 0; z-index: 70; display: none; background: rgba(0,0,0,.55); }
+  #menuDrawer.open { display: block; }
+  #menuDrawer .list { position: absolute; top: 0; bottom: 0; left: 0; width: min(78vw, 320px); background: #0f1713; border-right: 1px solid var(--line); padding: calc(14px + env(safe-area-inset-top)) 12px 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  #menuDrawer .list .t { font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; margin: 4px 4px 6px; }
+  #menuDrawer .list button { text-align: left; font-size: 17px; padding: 16px 14px; }
+  #sheet { position: fixed; inset: 0; z-index: 80; display: none; background: #0c1512; flex-direction: column; }
+  #sheet.open { display: flex; }
+  #sheet .bar { display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; border-bottom: 1px solid var(--line); }
+  #sheet .bar b { flex: 1; font-size: 16px; }
+  #sheet .bar button { width: auto; padding: 10px 16px; }
+  #sheet iframe { flex: 1; border: 0; width: 100%; background: #0c1512; }
+  #sheet .live { font-size: 12px; color: #ffb3ad; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -113,6 +129,24 @@
     <button id="btnGo" class="air">CONFIRMAR E LIGAR A CÂMERA</button>
     <div class="msg" id="msg1"></div>
     <p class="hint">Dica: use o celular <b>deitado</b> (horizontal), perto do roteador, com a bateria carregada.</p>
+  </div>
+
+  <!-- ☰ menu (no modo câmera): abre as outras partes do app sem parar a câmera -->
+  <button id="menuBtn" title="menu">☰</button>
+  <div id="menuDrawer">
+    <div class="list">
+      <div class="t">MENU · a câmera continua mandando imagem</div>
+      <button data-go="rep">⏺ Replay</button>
+      <button data-go="sc">⚽ Placar</button>
+      <button data-go="mu">🎵 Música</button>
+      <button data-go="esc">📋 Escalação</button>
+      <div class="t" style="margin-top:10px">SAIR</div>
+      <button id="menuBack">↩ voltar pro app da equipe (desliga a câmera)</button>
+    </div>
+  </div>
+  <div id="sheet">
+    <div class="bar"><b id="sheetTitle"></b><span class="live" id="sheetLive"></span><button id="sheetClose">✕ voltar pra câmera</button></div>
+    <iframe id="sheetFrame" allow="autoplay"></iframe>
   </div>
 
   <!-- 2) câmera -->
@@ -550,6 +584,37 @@
   })();
   const est = async () => { try { const e = await navigator.storage?.estimate?.(); if (e?.quota) $('recInfo').textContent = `grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar (espaço livre ≈ ${fmtMB(e.quota - e.usage)}, ~${Math.max(1, Math.floor((e.quota - e.usage) / 2e6 / 60))} min)`; } catch { /* */ } };
   est();
+
+  /* ── ☰ menu do modo câmera ── */
+  const QS = new URLSearchParams(location.search);
+  if (QS.get('nome') && !$('name').value) $('name').value = QS.get('nome');
+  const TITLES = { rep: '⏺ Replay', sc: '⚽ Placar', mu: '🎵 Música', esc: '📋 Escalação' };
+  setInterval(() => document.body.classList.toggle('camOn', !$('step2').classList.contains('hidden')), 500);
+  $('menuBtn').onclick = () => $('menuDrawer').classList.add('open');
+  $('menuDrawer').onclick = (e) => { if (e.target === $('menuDrawer')) $('menuDrawer').classList.remove('open'); };
+  document.querySelectorAll('#menuDrawer [data-go]').forEach((b) => (b.onclick = () => {
+    $('menuDrawer').classList.remove('open');
+    $('sheetTitle').textContent = TITLES[b.dataset.go];
+    const f = $('sheetFrame');
+    const url = `/movel?embed=1&tab=${b.dataset.go}`;
+    if (f.dataset.url !== url) { f.src = url; f.dataset.url = url; }
+    $('sheet').classList.add('open');
+  }));
+  $('sheetClose').onclick = () => $('sheet').classList.remove('open');
+  setInterval(() => { $('sheetLive').textContent = document.body.classList.contains('onair') ? '● SUA CÂMERA ESTÁ NO AR' : ''; }, 700);
+  $('menuBack').onclick = () => {
+    if (document.body.classList.contains('onair') && !confirmBack()) return;
+    location.href = '/movel';
+  };
+  let backArmed = 0;
+  function confirmBack() {
+    // no ar: pede um 2º toque (sair desliga a câmera e corta a imagem)
+    if (Date.now() - backArmed < 3000) return true;
+    backArmed = Date.now();
+    $('menuBack').textContent = '⚠ sua câmera está NO AR — toque de novo pra sair';
+    setTimeout(() => { $('menuBack').textContent = '↩ voltar pro app da equipe (desliga a câmera)'; }, 3000);
+    return false;
+  }
 
   /* ── intercom ── */
   const ic = Intercom({

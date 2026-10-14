@@ -51,7 +51,10 @@
   label.check { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 10px; }
   input[type=range] { width: 100%; accent-color: var(--green); }
   .hidden { display: none !important; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  body.embed .top, body.embed #tabEq, body.embed #paneEq, body.embed #pttBar, body.embed #btnWho { display: none !important; }
+  body.embed .tabs { grid-template-columns: repeat(4, 1fr); }
+  .camMe { background: #12202a; border: 2px solid #3fb6e6; color: #d4f1ff; font-size: 18px; padding: 18px; }
   .tabs button { padding: 12px 8px; font-size: 15px; background: #13201a; color: var(--muted); }
   .tabs button.on { background: #22342a; color: var(--text); border-color: var(--green); }
   .repBtn { width: 230px; height: 230px; border-radius: 50%; margin: 6px auto 4px; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -157,6 +160,18 @@
   .nowBar .t { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prog { height: 6px; background: #22342a; border-radius: 4px; overflow: hidden; margin: 8px 0; }
   .prog i { display: block; height: 100%; width: 0; background: var(--green); }
+  .c-esc { background: #1a1a0e; border-color: #4a4720; }
+  .c-esc .lbl { color: #e8e08a; }
+  .sideSel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .sideSel button.on { background: #e8e08a; color: #222000; border-color: #e8e08a; }
+  .escBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .escBtns .big { grid-column: 1 / -1; padding: 18px; font-size: 18px; background: #3a3712; border: 2px solid #e8e08a; color: #fff8c0; }
+  .escBtns .off { background: #3a1210; border-color: #ff6b5e; color: #ffd0cb; }
+  .plist { font-size: 15px; line-height: 1.7; columns: 2; column-gap: 14px; }
+  .plist .p { break-inside: avoid; color: var(--muted); }
+  .plist .p.shown { color: #fff; font-weight: 800; }
+  .plist .p.next { color: #e8e08a; font-weight: 800; }
+  .plist b { display: inline-block; min-width: 26px; color: #e8e08a; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -191,6 +206,37 @@
       <button id="tabRep">⏺ Replay</button>
       <button id="tabSc">⚽ Placar</button>
       <button id="tabMu">🎵 Música</button>
+      <button id="tabEsc">📋 Escalação</button>
+    </div>
+
+    <!-- ABA ESCALAÇÃO -->
+    <div id="paneEsc" class="hidden">
+      <div class="card c-esc">
+        <div class="lbl">escalação em tela cheia</div>
+        <div class="sideSel">
+          <button data-side="home" id="escHome">CASA</button>
+          <button data-side="away" id="escAway">VISITANTE</button>
+        </div>
+        <div class="escBtns">
+          <button class="big" id="escNext">▶ MOSTRAR / PRÓXIMO JOGADOR</button>
+          <button id="escPrev">⏮ voltar um</button>
+          <button id="escAll">⏩ todos de uma vez</button>
+          <button class="off" id="escOff" style="grid-column:1 / -1">✕ TIRAR A ESCALAÇÃO DO AR</button>
+        </div>
+        <div class="clockLine" id="escStatus" style="margin:10px 0 6px">—</div>
+        <div class="plist" id="escList"></div>
+        <div class="msg" id="escMsg"></div>
+      </div>
+      <div class="card c-esc">
+        <div class="lbl">rápidas (no rodapé, por cima do jogo)</div>
+        <div class="escBtns">
+          <button id="lowHome">📋 escalação CASA</button>
+          <button id="lowAway">📋 escalação VISIT.</button>
+          <button id="benchHome">🪑 reservas CASA</button>
+          <button id="benchAway">🪑 reservas VISIT.</button>
+          <button class="off" id="lowOff" style="grid-column:1 / -1">✕ tirar a escalação do rodapé</button>
+        </div>
+      </div>
     </div>
 
     <!-- ABA MÚSICA -->
@@ -314,6 +360,11 @@
     </div>
 
     <div id="paneEq">
+    <div class="card">
+      <div class="lbl">📷 câmera deste celular</div>
+      <button id="btnCamMe" class="camMe">📷 USAR A CÂMERA DESTE CELULAR</button>
+      <p class="hint" style="margin-bottom:0">Manda a imagem deste celular pro OBS (sem fio). A tela vira o modo câmera; o menu ☰ no canto abre Replay, Placar, Música e Escalação sem parar a câmera.</p>
+    </div>
     <div class="card" id="camCard">
       <div id="tally" class="tally">FORA DO AR</div>
       <div id="myInRow" class="hidden" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
@@ -452,7 +503,8 @@
     const t = $('tally');
     t.className = 'tally' + (st === 'off' ? '' : ' ' + st);
     t.textContent = st === 'onair' ? '● NO AR' : st === 'preview' ? 'PRÓXIMA (PREVIEW)' : (p?.kind === 'atem' && !atem?.connected ? 'ATEM DESCONECTADO' : 'FORA DO AR');
-    document.body.className = st === 'off' ? '' : st;
+    document.body.classList.toggle('onair', st === 'onair');
+    document.body.classList.toggle('preview', st === 'preview');
   }
   setInterval(async () => {
     const p = posto();
@@ -482,15 +534,25 @@
   $('btnBack').onclick = async () => { const r = await api('/api/equipe/back', { posto: me.posto }); say($('camMsg'), r.ok ? '✔ voltou' : r.error, r.ok); };
   /* ── abas ── */
   const TAB = 'aranas.equipe.aba';
+  // ?embed=1: aberto dentro da câmera do celular (gaveta do ☰) — sem intercom/câmera/cabeçalho
+  const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+  if (EMBED) document.body.classList.add('embed');
   let tab = 'eq';
   try { tab = localStorage.getItem(TAB) || 'eq'; } catch { /* */ }
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  if (tabParam) tab = tabParam;
+  if (EMBED && tab === 'eq') tab = 'rep';
   function showTab(t) {
+    if (EMBED && t === 'eq') t = 'rep';
     tab = t;
-    try { localStorage.setItem(TAB, t); } catch { /* */ }
+    if (!EMBED) try { localStorage.setItem(TAB, t); } catch { /* */ }
     $('paneEq').classList.toggle('hidden', t !== 'eq');
     $('paneRep').classList.toggle('hidden', t !== 'rep');
     $('paneSc').classList.toggle('hidden', t !== 'sc');
     $('paneMu').classList.toggle('hidden', t !== 'mu');
+    $('paneEsc').classList.toggle('hidden', t !== 'esc');
+    $('tabEsc').classList.toggle('on', t === 'esc');
+    if (t === 'esc') loadState().then(paintEsc);
     $('tabMu').classList.toggle('on', t === 'mu');
     if (t === 'mu') loadMu();
     $('tabEq').classList.toggle('on', t === 'eq');
@@ -503,6 +565,52 @@
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
   $('tabMu').onclick = () => showTab('mu');
+  $('tabEsc').onclick = () => showTab('esc');
+  $('btnCamMe').onclick = () => {
+    if (ic.joined) ic.leave(); // o intercom continua na tela da câmera (ela tem o dela)
+    location.href = `/cel?nome=${encodeURIComponent(me?.name || '')}&app=1`;
+  };
+
+  /* ── ABA ESCALAÇÃO ── */
+  function paintEsc() {
+    if (!st) return;
+    const b = st.lineupBoard || {};
+    const side = b.side || 'home';
+    const store = st.lineupStore || {};
+    $('escHome').textContent = short(st.teams.home);
+    $('escAway').textContent = short(st.teams.away);
+    $('escHome').classList.toggle('on', side === 'home');
+    $('escAway').classList.toggle('on', side === 'away');
+    const starters = b.starters || [];
+    const step = b.step || 0;
+    const shown = Math.max(0, step - 1); // passo 1 = campo; 2.. = titulares
+    $('escStatus').textContent = !b.visible ? 'fora do ar' : step <= 1 ? 'no ar: campo + comissão + reservas' : `no ar: ${shown} de ${starters.length} titulares`;
+    $('escNext').textContent = !b.visible ? '▶ MOSTRAR A ESCALAÇÃO' : shown >= starters.length ? '✔ todos na tela' : `▶ PRÓXIMO: ${starters[shown]?.number ?? ''} ${starters[shown]?.name ?? ''}`;
+    $('escList').innerHTML = starters.length
+      ? starters.map((p, i) => `<div class="p ${b.visible && i < shown ? 'shown' : b.visible && i === shown ? 'next' : ''}"><b>${p.number}</b>${p.name}</div>`).join('')
+      : '<div class="hint">escalação ainda não montada — monte no painel (aba Escalação)</div>';
+  }
+  const escApi = async (path, body, okMsg) => {
+    const r = await api(path, body);
+    say($('escMsg'), r.ok ? okMsg : (r.error || 'não deu certo'), r.ok);
+    await loadState();
+    paintEsc();
+  };
+  document.querySelectorAll('.sideSel [data-side]').forEach((b) => (b.onclick = async () => {
+    const r = await api('/api/lineup/side', { side: b.dataset.side });
+    say($('escMsg'), r.ok ? '✔ time trocado' : 'a escalação desse time ainda não foi montada — monte no painel (aba Escalação)', r.ok);
+    await loadState(); paintEsc();
+  }));
+  $('escNext').onclick = () => escApi('/api/lineup/step', { op: 'next' }, '✔');
+  $('escPrev').onclick = () => escApi('/api/lineup/step', { op: 'prev' }, '✔');
+  $('escAll').onclick = () => escApi('/api/lineup/step', { op: 'end' }, '✔ todos na tela');
+  $('escOff').onclick = () => escApi('/api/lineup/visible', { visible: false }, '✔ escalação fora do ar');
+  const cue = (c, okMsg) => { send({ type: 'cue', cue: c }); say($('escMsg'), okMsg, true); if (navigator.vibrate) navigator.vibrate(40); };
+  $('lowHome').onclick = () => cue({ name: 'lineup:show', team: 'home' }, '✔ escalação da casa no rodapé');
+  $('lowAway').onclick = () => cue({ name: 'lineup:show', team: 'away' }, '✔ escalação do visitante no rodapé');
+  $('lowOff').onclick = () => cue({ name: 'lineup:hide' }, '✔ escalação do rodapé saiu');
+  $('benchHome').onclick = () => cue({ name: 'bench', team: 'home' }, '✔ reservas da casa');
+  $('benchAway').onclick = () => cue({ name: 'bench', team: 'away' }, '✔ reservas do visitante');
 
   /* ── ABA MÚSICA ── */
   let mu = null;
@@ -910,7 +1018,7 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'atem') { atem = m.status; paintTally(); }
-      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); }
+      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); if (tab === 'esc') paintEsc(); }
       else if (m.type?.startsWith('ic:')) ic.handle(m);
     };
   }
