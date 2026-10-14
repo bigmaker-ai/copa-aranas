@@ -57,8 +57,32 @@
   .repBtn { width: 230px; height: 230px; border-radius: 50%; margin: 6px auto 4px; display: flex; flex-direction: column; align-items: center; justify-content: center;
     background: radial-gradient(circle at 50% 40%, #ff5a4f, #c8160c); border: 6px solid #ffb3ad; color: #fff; font-size: 30px; letter-spacing: 2px;
     box-shadow: 0 10px 40px rgba(255,59,48,.35); padding: 0; }
-  .repBtn small { font-size: 13px; letter-spacing: 1px; font-weight: 700; opacity: .9; margin-top: 6px; }
-  .repBtn.busy { opacity: .6; }
+  .repBtn small { font-size: 13px; letter-spacing: 1px; font-weight: 700; opacity: .9; margin-top: 6px; position: relative; }
+  .repBtn { position: relative; transition: background .25s, border-color .25s, transform .15s; }
+  .repBtn .ring { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); transform: rotate(-90deg); pointer-events: none; }
+  .repBtn .ring circle { fill: none; stroke-width: 6; }
+  .repBtn .ring .trk { stroke: rgba(255,255,255,.08); }
+  .repBtn .ring .arc { stroke: transparent; stroke-linecap: round; stroke-dasharray: 301.6; stroke-dashoffset: 0; }
+  .repBtn #repBig { position: relative; font-size: 30px; line-height: 1; }
+  .repBtn.saving { animation: none; }
+  .repBtn.saving #repBig { font-size: 24px; }
+  .repBtn.saving .ring { animation: spin 0.9s linear infinite; }
+  .repBtn.saving .ring .arc { stroke: #fff; stroke-dashoffset: 210; }
+  .repBtn.wait { background: radial-gradient(circle at 50% 40%, #3b2a06, #1d1503); border-color: var(--amber); color: #ffe2a0; }
+  .repBtn.wait .ring .arc { stroke: var(--amber); }
+  .repBtn.wait #repBig { font-size: 92px; font-weight: 900; color: #fff; }
+  .repBtn.air { background: radial-gradient(circle at 50% 40%, #ff5a4f, #c8160c); border-color: #fff; animation: airp .8s infinite; }
+  .repBtn.air .ring .arc { stroke: #fff; }
+  .repBtn.ok { background: radial-gradient(circle at 50% 40%, #3fe336, #148a0e); border-color: #c9ffc5; }
+  @keyframes spin { to { transform: rotate(270deg); } }
+  @keyframes airp { 50% { box-shadow: 0 0 0 14px rgba(255,59,48,.25), 0 10px 40px rgba(255,59,48,.5); } }
+  #repFlash { position: fixed; inset: 0; z-index: 9998; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+    background: rgba(20,140,14,.92); color: #fff; font-weight: 900; text-align: center; animation: flash .25s ease-out; }
+  #repFlash b { font-size: 34px; letter-spacing: 1px; }
+  #repFlash span { font-size: 18px; opacity: .95; }
+  #repFlash.dirty { background: rgba(160,90,0,.94); }
+  @keyframes flash { from { transform: scale(1.08); opacity: 0; } }
+  .repWarn { margin-top: 8px; background: #3a2c08; border: 1px solid var(--amber); color: #ffe2a0; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
   .repState { text-align: center; font-size: 20px; font-weight: 900; margin: 6px 0 10px; }
   .repState.wait { color: var(--amber); }
   .repState.ok { color: var(--green); }
@@ -83,6 +107,21 @@
   #pttBar .all { flex: 1 0 auto; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
   #pttBar .all.talking { background: var(--green); color: #052; }
   body.hasBar { padding-bottom: 90px; }
+  .sbx { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 6px; }
+  .sbx .tm { flex: 1; text-align: center; font-weight: 900; font-size: 18px; line-height: 1.15; }
+  .sbx .sc { font-size: 54px; font-weight: 900; min-width: 130px; text-align: center; letter-spacing: 2px; }
+  .clockLine { text-align: center; color: var(--muted); font-weight: 800; letter-spacing: 2px; margin-bottom: 10px; }
+  .goalRow { display: flex; gap: 8px; margin-top: 8px; }
+  .goalRow button { padding: 16px 6px; font-size: 16px; }
+  .goalRow .minus { flex: 0 0 64px; }
+  .gBtn { background: #123a1a; border: 2px solid var(--green); color: #d6ffd2; }
+  .moms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .moms button { padding: 18px 6px; font-size: 16px; }
+  .moms button.next { background: var(--green); color: #052; border-color: var(--green); }
+  .moms button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
+  .stopRow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .stopRow button { flex: 1 1 15%; padding: 14px 4px; font-size: 16px; width: auto; }
+  .stopRow button.on { background: var(--green); color: #052; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -115,6 +154,40 @@
     <div class="tabs">
       <button id="tabEq" class="on">🎥 Câmera e intercom</button>
       <button id="tabRep">⏺ Replay</button>
+      <button id="tabSc">⚽ Placar</button>
+    </div>
+
+    <!-- ABA PLACAR: o essencial do jogo pelo celular -->
+    <div id="paneSc" class="hidden">
+      <div class="card">
+        <div class="sbx">
+          <div class="tm" id="scHome">CASA</div>
+          <div class="sc" id="scScore">0 × 0</div>
+          <div class="tm" id="scAway">VISITANTE</div>
+        </div>
+        <div class="clockLine" id="scClock">—</div>
+        <div class="lbl">gol (mostra a animação do gol no ar)</div>
+        <div class="goalRow">
+          <button class="minus" id="scHomeMinus" title="tirar gol (anulado)">−1</button>
+          <button class="gBtn" id="scHomeGoal">⚽ GOL CASA</button>
+          <button class="gBtn" id="scAwayGoal">⚽ GOL VISIT.</button>
+          <button class="minus" id="scAwayMinus" title="tirar gol (anulado)">−1</button>
+        </div>
+        <div class="msg" id="scMsg"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">momento do jogo (toque 2 vezes pra confirmar)</div>
+        <div class="moms">
+          <button data-ev="kickoff">▶ COMEÇAR O JOGO</button>
+          <button data-ev="halftime">⏸ INTERVALO</button>
+          <button data-ev="second_half">▶ 2º TEMPO</button>
+          <button data-ev="fulltime">🏁 FIM DE JOGO</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="lbl">acréscimos (aparecem no placar com a barrinha do patrocinador)</div>
+        <div class="stopRow" id="scStop"></div>
+      </div>
     </div>
 
     <!-- ABA REPLAY: pros comentaristas -->
@@ -131,7 +204,11 @@
           <select id="repAir"></select>
           <div class="hint">Vale pra todo mundo (o painel do diretor mostra o mesmo).</div>
         </div>
-        <button id="btnRep" class="repBtn">⏺ REPLAY<small id="repSub">salva o lance</small></button>
+        <button id="btnRep" class="repBtn">
+          <svg class="ring" viewBox="0 0 108 108"><circle class="trk" cx="54" cy="54" r="48"/><circle id="repArc" class="arc" cx="54" cy="54" r="48"/></svg>
+          <span id="repBig">⏺ REPLAY</span><small id="repSub">salva o lance</small>
+        </button>
+        <div id="repWarn" class="repWarn hidden"></div>
         <div id="repState" class="repState"></div>
         <div id="repActs" class="row hidden" style="margin-top:6px">
           <button id="repNow" class="air" style="font-size:17px;padding:16px 8px">▶ NO AR AGORA</button>
@@ -208,6 +285,7 @@
     <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
   </div>
   <div id="pttBar" class="hidden"></div>
+  <div id="repFlash"></div>
 
 <script src="/intercom.js"></script>
 <script>
@@ -321,12 +399,103 @@
     try { localStorage.setItem(TAB, t); } catch { /* */ }
     $('paneEq').classList.toggle('hidden', t !== 'eq');
     $('paneRep').classList.toggle('hidden', t !== 'rep');
+    $('paneSc').classList.toggle('hidden', t !== 'sc');
     $('tabEq').classList.toggle('on', t === 'eq');
     $('tabRep').classList.toggle('on', t === 'rep');
+    $('tabSc').classList.toggle('on', t === 'sc');
+    if (t === 'sc') loadState();
     if (t === 'rep') pollRep();
   }
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
+  $('tabSc').onclick = () => showTab('sc');
+
+  /* ── ABA PLACAR ── */
+  let st = null; // estado do placar (chega pelo WebSocket; na 1ª vez pelo /api/state)
+  const PERIOD = { PRE: 'antes do jogo', '1H': '1º TEMPO', HT: 'INTERVALO', '2H': '2º TEMPO', FT: 'FIM DE JOGO', ET1: 'PRORROGAÇÃO 1', ET2: 'PRORROGAÇÃO 2', PEN: 'PÊNALTIS' };
+  const NEXT = { PRE: 'kickoff', '1H': 'halftime', HT: 'second_half', '2H': 'fulltime' };
+  async function loadState() { const r = await api('/api/state'); if (r && r.teams) { st = r; paintSc(); } }
+  const short = (t) => (t.shortName || t.name || '').toUpperCase();
+  function paintSc() {
+    if (!st) return;
+    $('scHome').textContent = short(st.teams.home);
+    $('scAway').textContent = short(st.teams.away);
+    $('scScore').textContent = `${st.score.home} × ${st.score.away}`;
+    $('scHomeGoal').textContent = `⚽ GOL ${short(st.teams.home)}`;
+    $('scAwayGoal').textContent = `⚽ GOL ${short(st.teams.away)}`;
+    const c = st.clock;
+    const ms = c.baseMs + (c.running ? Date.now() - c.updatedAt : 0);
+    const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000);
+    $('scClock').textContent = `${PERIOD[c.period] || c.period} · ${c.period === 'PRE' ? '—' : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`}${c.stoppageMin ? ` · +${c.stoppageMin}` : ''}${c.running ? '' : c.period === 'PRE' || c.period === 'FT' ? '' : ' · parado'}`;
+    document.querySelectorAll('.moms [data-ev]').forEach((b) => b.classList.toggle('next', b.dataset.ev === NEXT[c.period] && !b.classList.contains('armed')));
+    const opts = [0, 1, 2, 3, 4, 5, 6, 8, 10];
+    $('scStop').innerHTML = opts.map((n) => `<button data-st="${n}" class="${(c.stoppageMin || 0) === n ? 'on' : ''}">${n ? '+' + n : 'sem'}</button>`).join('');
+    $('scStop').querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { send({ type: 'clock', op: { action: 'stoppage', minutes: Number(b.dataset.st) } }); say($('scMsg'), Number(b.dataset.st) ? `✔ acréscimos +${b.dataset.st}` : '✔ sem acréscimos', true); }));
+  }
+  setInterval(() => { if (tab === 'sc') paintSc(); }, 1000);
+  const fire = async (ev, okMsg) => {
+    const r = await api('/api/match/event', ev);
+    say($('scMsg'), r.ok ? okMsg : (r.error || 'não deu certo'), r.ok);
+    if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [200, 80, 200]);
+    loadState();
+  };
+  $('scHomeGoal').onclick = () => fire({ kind: 'goal', team: 'home' }, `✔ gol do ${short(st?.teams.home ?? {})}`);
+  $('scAwayGoal').onclick = () => fire({ kind: 'goal', team: 'away' }, `✔ gol do ${short(st?.teams.away ?? {})}`);
+  $('scHomeMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'home' }, '✔ gol tirado (anulado)');
+  $('scAwayMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'away' }, '✔ gol tirado (anulado)');
+  // momentos: 1º toque arma (amarelo), 2º toque em até 3 s confirma
+  const MOM_TXT = { kickoff: '✔ jogo começou', halftime: '✔ intervalo', second_half: '✔ 2º tempo começou', fulltime: '✔ fim de jogo' };
+  document.querySelectorAll('.moms [data-ev]').forEach((b) => {
+    const label = b.textContent;
+    b.onclick = () => {
+      if (!b.classList.contains('armed')) {
+        document.querySelectorAll('.moms .armed').forEach((x) => { x.classList.remove('armed'); x.textContent = x.dataset.label; });
+        b.dataset.label = label;
+        b.classList.add('armed');
+        b.textContent = 'toque de novo';
+        clearTimeout(b._t);
+        b._t = setTimeout(() => { b.classList.remove('armed'); b.textContent = label; paintSc(); }, 3000);
+        return;
+      }
+      clearTimeout(b._t);
+      b.classList.remove('armed');
+      b.textContent = label;
+      fire({ kind: b.dataset.ev }, MOM_TXT[b.dataset.ev]);
+    };
+  });
+
+  /* ── REPLAY pelo celular: estado do botão (anima entre uma consulta e outra) ── */
+  const ARC = 2 * Math.PI * 48;
+  const rv = { mode: 'idle', id: '', airAt: 0, total: 0, airUntil: 0, msg: '', msgUntil: 0, seenAired: '', tail: 12 };
+  function flash(clean, airSec) {
+    const f = $('repFlash');
+    f.classList.toggle('dirty', !clean);
+    f.innerHTML = clean
+      ? `<b>✔ REPLAY GRAVADO</b><span>${airSec ? `vai pro ar em ${airSec} s` : 'o diretor põe no ar'}</span>`
+      : `<b>⚠ REPLAY GRAVADO COM PLACAR</b><span>a câmera limpa não estava gravando — avise o diretor</span>`;
+    f.style.display = 'flex';
+    clearTimeout(flash.t);
+    flash.t = setTimeout(() => (f.style.display = 'none'), clean ? 1300 : 2600);
+    if (navigator.vibrate) navigator.vibrate(clean ? [80, 60, 160] : [300, 100, 300]);
+  }
+  function paintRepBtn() {
+    const b = $('btnRep'), big = $('repBig'), sub = $('repSub'), arc = $('repArc');
+    const now = performance.now();
+    let mode = rv.mode;
+    if (mode === 'air' && now > rv.airUntil) mode = rv.mode = 'idle';
+    if (rv.msg && now > rv.msgUntil) rv.msg = '';
+    b.className = 'repBtn' + (mode === 'idle' ? '' : ' ' + mode);
+    if (mode === 'saving') { big.textContent = 'GRAVANDO…'; sub.textContent = 'segure o celular'; arc.style.strokeDashoffset = ''; }
+    else if (mode === 'wait') {
+      const left = Math.max(0, rv.airAt - now);
+      big.textContent = String(Math.ceil(left / 1000));
+      sub.textContent = 'NO AR EM';
+      arc.style.strokeDashoffset = String(ARC * (1 - (rv.total > 0 ? left / (rv.total * 1000) : 0)));
+    } else if (mode === 'air') { big.textContent = '● NO AR'; sub.textContent = 'o replay está passando'; arc.style.strokeDashoffset = '0'; }
+    else { big.textContent = rv.msg || '⏺ REPLAY'; sub.textContent = `salva os últimos ${rv.tail} s`; arc.style.strokeDashoffset = ''; }
+    requestAnimationFrame(paintRepBtn);
+  }
+  requestAnimationFrame(paintRepBtn);
 
   /* ── REPLAY pelo celular ── */
   const STATE_TXT = { 'no ar': '✔ foi pro ar', cancelado: 'cancelado', pulado: 'não entrou', salvo: 'salvo', erro: 'erro', aguardando: 'esperando' };
@@ -336,10 +505,29 @@
     const r = await api('/api/replay/phone');
     if (r.ok) {
       const p = r.pending;
+      rv.tail = r.tailSec;
       $('repActs').classList.toggle('hidden', !p);
       $('repState').className = 'repState' + (p ? ' wait' : '');
-      $('repState').textContent = p ? `✔ salvo · vai pro ar em ${p.inSec} s` : r.saving ? 'salvando…' : '';
-      $('repSub').textContent = `salva os últimos ${r.tailSec} s`;
+      $('repState').textContent = p ? `✔ replay gravado${p.by ? ' por ' + p.by : ''}` : r.saving ? 'salvando…' : '';
+      // contagem: acerta o relógio local com o do PC (só se mudou mais de meio segundo)
+      if (p && p.inMs != null) {
+        const at = performance.now() + p.inMs;
+        if (rv.mode !== 'wait' || rv.id !== p.id || Math.abs(at - rv.airAt) > 500) { rv.airAt = at; rv.id = p.id; rv.total = r.airSec; }
+        rv.mode = 'wait';
+      } else if (r.saving) rv.mode = 'saving';
+      else if (rv.mode === 'wait' || rv.mode === 'saving') {
+        const h = r.history[0];
+        if (h && h.state === 'no ar' && h.airedAgoMs != null && h.airedAgoMs < (r.tailSec + 4) * 1000) {
+          rv.mode = 'air';
+          rv.airUntil = performance.now() + (r.tailSec + 4) * 1000 - h.airedAgoMs;
+        } else {
+          rv.mode = 'idle';
+          if (h && (h.state === 'pulado' || h.state === 'cancelado' || h.state === 'erro')) { rv.msg = h.state === 'cancelado' ? 'CANCELADO' : 'NÃO ENTROU'; rv.msgUntil = performance.now() + 3000; say($('repMsg'), h.note, false); }
+        }
+      }
+      const h0 = r.pending ?? r.history[0];
+      $('repWarn').classList.toggle('hidden', !(h0 && h0.clean === false && Date.now() - h0.savedAt < 120_000));
+      $('repWarn').textContent = '⚠ o último replay saiu COM PLACAR: a câmera limpa não estava gravando. Avise o diretor (painel → câmeras gravando).';
       fillSel($('repTail'), [6, 8, 10, 12, 15, 20, 25, 30], r.tailSec, (v) => `${v} segundos`);
       fillSel($('repAir'), [0, 5, 10, 15, 20, 25, 30, 45, 60], r.airSec, (v) => (v ? `${v} s depois` : 'não — só salva (o diretor põe)'));
       $('repHint').textContent = r.airSec > 0
@@ -365,16 +553,23 @@
   $('repTail').onchange = async (e) => { const r = await api('/api/replay/tail', { seconds: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ duração salva' : r.error, r.ok); pollRep(); };
   $('repAir').onchange = async (e) => { const r = await api('/api/replay/phone/cfg', { airSec: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ salvo' : r.error, r.ok); pollRep(); };
 
+  let repBusy = false;
   $('btnRep').onclick = async () => {
-    if ($('btnRep').classList.contains('busy')) return;
-    $('btnRep').classList.add('busy');
-    $('repState').className = 'repState';
-    $('repState').textContent = 'salvando…';
-    if (navigator.vibrate) navigator.vibrate(80);
+    if (repBusy) return;
+    repBusy = true;
+    rv.mode = 'saving';
+    if (navigator.vibrate) navigator.vibrate(60);
     const r = await api('/api/replay/phone', { by: me?.name || '' });
-    $('btnRep').classList.remove('busy');
-    say($('repMsg'), r.ok ? (r.airSec ? `✔ salvo — no ar em ${r.airSec} s` : '✔ salvo') : r.error, r.ok);
-    if (r.ok && navigator.vibrate) navigator.vibrate([60, 60, 60]);
+    repBusy = false;
+    if (r.ok) {
+      flash(r.clean !== false, r.airSec);
+      if (r.airSec) { rv.mode = 'wait'; rv.id = r.id; rv.total = r.airSec; rv.airAt = performance.now() + r.airSec * 1000; }
+      else { rv.mode = 'idle'; rv.msg = '✔ SALVO'; rv.msgUntil = performance.now() + 2500; }
+    } else {
+      rv.mode = 'idle'; rv.msg = 'NÃO SALVOU'; rv.msgUntil = performance.now() + 3000;
+      say($('repMsg'), r.error, false);
+      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+    }
     pollRep();
   };
   $('repNow').onclick = async () => { const r = await api('/api/replay/phone/now', {}); say($('repMsg'), r.ok ? '✔ no ar' : r.error, r.ok); pollRep(); };
@@ -505,6 +700,7 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'atem') { atem = m.status; paintTally(); }
+      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); }
       else if (m.type?.startsWith('ic:')) ic.handle(m);
     };
   }

@@ -218,9 +218,10 @@ class Painel:
 
         self.log("Painel pronto. Clique em  ▶ INICIAR TUDO  para subir o sistema.")
         if auto:
-            # ícone "Copa Aranãs": liga sozinho e abre o painel na lista "Preparar o jogo"
-            self.root.after(600, self.start)
-            self.root.after(2500, self._auto_open_panel)
+            # ícone "Copa Aranãs": abre NA HORA a tela "Ligando a Copa Aranãs…" (ela vira o painel
+            # sozinha quando o servidor responder) e liga tudo
+            self.root.after(50, self._open_splash)
+            self.root.after(300, self.start)
         if not npm_cmd():
             self.log("!! Node.js não encontrado. Instale pelo INSTALL.md antes de iniciar.")
 
@@ -1264,6 +1265,35 @@ class Painel:
         threading.Thread(target=self._reader, args=(self.node_proc,), daemon=True).start()
         self.log("Iniciando (modo produção: servidor + overlay + painel num processo só)…")
 
+    def _open_splash(self):
+        """tela de abertura local (abre na hora, sem esperar o servidor) — mostra cada etapa e
+        vira o painel do operador quando estiver pronto"""
+        page = os.path.join(MONITOR_DIR, "abrindo.html")
+        self._auto_opened = True
+        if port_alive(5174):
+            self._open(PANEL_URL + "/?tab=preparar")
+        elif os.path.isfile(page):
+            import pathlib
+            self._open(pathlib.Path(page).as_uri())
+        else:
+            self._auto_opened = False
+            self.root.after(2500, self._auto_open_panel)
+
+    def show_again(self):
+        """clicaram no atalho de novo com tudo aberto: traz a janela e o painel pra frente"""
+        try:
+            self.root.deiconify()
+            self.root.lift()
+            self.root.attributes("-topmost", True)
+            self.root.after(400, lambda: self.root.attributes("-topmost", False))
+            self.root.focus_force()
+        except tk.TclError:
+            pass
+        self.log("O Copa Aranãs já estava aberto — trazendo a janela e o painel pra frente.")
+        if not self._running():
+            self.start()
+        self._open_splash()
+
     def _auto_open_panel(self, tries: int = 0):
         """abre o painel do operador na aba Preparar assim que ele responder"""
         if self._auto_opened:
@@ -1675,13 +1705,60 @@ class Painel:
         self.root.destroy()
 
 
+SINGLE_PORT = 47391  # trava de "uma janela só"
+
+
 def main():
+    # UMA cópia só: se já estiver aberto, o 2º clique só avisa a 1ª (que traz a janela e o painel
+    # pra frente) e fecha — duas cópias brigariam pelos servidores
+    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        lock.bind(("127.0.0.1", SINGLE_PORT))
+        lock.listen(4)
+    except OSError:
+        try:
+            with socket.create_connection(("127.0.0.1", SINGLE_PORT), timeout=2) as c:
+                c.sendall(b"show")
+        except OSError:
+            pass
+        return
+
     root = tk.Tk()
     try:
         root.tk.call("tk", "scaling", 1.2)
     except tk.TclError:
         pass
-    Painel(root, auto="--auto" in sys.argv)
+    # aparece NA HORA (montar a tela inteira leva um instante)
+    root.title("Copa Aranãs — abrindo…")
+    root.configure(bg=COL_BG)
+    root.geometry("800x740")
+    splash = tk.Label(root, text="⚽  Abrindo a Copa Aranãs…", bg=COL_BG, fg="#e8f5ec", font=("Segoe UI", 20, "bold"))
+    splash.pack(expand=True)
+    root.update()
+    splash.destroy()
+    app = Painel(root, auto="--auto" in sys.argv)
+
+    pending = {"show": False}
+
+    def listen():
+        while True:
+            try:
+                conn, _ = lock.accept()
+                with conn:
+                    if conn.recv(16).startswith(b"show"):
+                        pending["show"] = True
+            except OSError:
+                return
+
+    threading.Thread(target=listen, daemon=True).start()
+
+    def poll_show():
+        if pending["show"]:
+            pending["show"] = False
+            app.show_again()
+        root.after(300, poll_show)
+
+    root.after(300, poll_show)
     root.mainloop()
 
 

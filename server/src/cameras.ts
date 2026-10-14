@@ -5,7 +5,7 @@ import type { Express } from 'express';
 import type { OverlayState } from '@aranas/shared';
 import { createRecorder, type Recorder } from './gravador.js';
 import { serveGroup } from './fmp4.js';
-import { obsRaw } from './obs.js';
+import { obsRaw, obsStatus } from './obs.js';
 
 /**
  * CÂMERAS GRAVANDO O JOGO INTEIRO (cada uma = UM vídeo no Replay Studio)
@@ -127,12 +127,39 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     const changed = key !== prevKey;
     const wasFT = prevKey.startsWith('FT|');
     prevKey = key;
+    if (p === 'FT' && !wasFT) ftAt = Date.now();
+    if (p !== 'FT') ftAt = 0;
     if (!cfg.auto || !changed) return;
-    for (const r of Object.values(recs)) {
-      if (rolling && !r.recording()) await r.start().catch(() => {});
-      if (p === 'FT' && !wasFT && r.recording()) await r.stop();
-    }
+    // multiview: só com a bola rolando (para no fim de jogo)
+    const mv = recs.multiview;
+    if (rolling && !mv.recording()) await mv.start().catch(() => {});
+    if (p === 'FT' && !wasFT && mv.recording()) await mv.stop();
   }, 2000);
+
+  /* CÂMERA LIMPA: grava SEMPRE que o OBS estiver aberto (antes do jogo, intervalo…) — um replay
+     pedido em qualquer hora sai sem placar. Para 15 min depois do fim de jogo; volta quando o placar
+     sai do fim de jogo (novo jogo / zerar). Se o operador parar à mão, respeita até a próxima mudança. */
+  let ftAt = 0;
+  let manualStop = false;
+  let tries = 0;
+  setInterval(async () => {
+    const r = recs.limpa;
+    if (!cfg.auto) return;
+    const ftLong = ftAt > 0 && Date.now() - ftAt > 15 * 60_000;
+    if (r.recording()) {
+      tries = 0;
+      if (ftLong) { console.log('[cameras] fim de jogo há 15 min: câmera limpa parada'); await r.stop(); }
+      return;
+    }
+    if (manualStop || ftLong || !obsStatus().connected || vcamWarn()) return;
+    // tenta de novo a cada ~10 s se falhar (OBS abrindo, Câmera Virtual ligando)
+    if (tries++ % 5 !== 0) return;
+    const res = await r.start().catch(() => ({ ok: false }));
+    if (res.ok) console.log('[cameras] câmera limpa gravando (replays sem placar a qualquer hora)');
+  }, 2000);
+  // mudança de jogo / zerar → volta a valer o automático
+  let lastPeriod = '';
+  setInterval(() => { const p = deps.get().clock.period; if (p !== lastPeriod) { lastPeriod = p; manualStop = false; } }, 2000);
   process.on('exit', () => { for (const r of Object.values(recs)) void r.stop(); });
 
   /** recorta [from, to] de uma câmera e põe na lista de takes (`label` aparece no Studio) */
@@ -159,8 +186,14 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     save();
     res.json({ ok: true });
   });
-  app.post('/api/cameras/:id/start', async (req, res) => res.json(recs[req.params.id] ? await recs[req.params.id].start() : { ok: false, error: 'câmera desconhecida' }));
-  app.post('/api/cameras/:id/stop', async (req, res) => res.json(recs[req.params.id] ? await recs[req.params.id].stop() : { ok: false }));
+  app.post('/api/cameras/:id/start', async (req, res) => {
+    if (req.params.id === 'limpa') manualStop = false;
+    res.json(recs[req.params.id] ? await recs[req.params.id].start() : { ok: false, error: 'câmera desconhecida' });
+  });
+  app.post('/api/cameras/:id/stop', async (req, res) => {
+    if (req.params.id === 'limpa') manualStop = true;
+    res.json(recs[req.params.id] ? await recs[req.params.id].stop() : { ok: false });
+  });
   app.get('/api/cameras/:id/snap', (req, res) => {
     const r = recs[req.params.id];
     const f = r?.snapFile();

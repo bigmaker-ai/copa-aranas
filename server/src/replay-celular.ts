@@ -13,7 +13,7 @@ import type { Express } from 'express';
 const CFG_FILE = path.resolve(process.cwd(), 'replay-celular.json');
 interface Cfg { airSec: number }
 type State = 'aguardando' | 'no ar' | 'cancelado' | 'pulado' | 'salvo' | 'erro';
-interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string }
+interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string; clean: boolean; airedAt?: number }
 
 export function registerReplayCelular(
   app: Express,
@@ -49,7 +49,7 @@ export function registerReplayCelular(
     const why = await deps.canAir().catch(() => null);
     if (why) return done(r, 'pulado', why);
     const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
-    if (a.ok) done(r, 'no ar', `${r.by ? r.by + ' · ' : ''}foi pro ar`);
+    if (a.ok) { r.airedAt = Date.now(); done(r, 'no ar', `${r.by ? r.by + ' · ' : ''}foi pro ar`); }
     else done(r, 'erro', a.error ?? 'não foi pro ar');
   }
 
@@ -62,13 +62,13 @@ export function registerReplayCelular(
       if (!r.ok || !r.path) return res.json({ ok: false, error: r.error ?? 'não consegui salvar o replay' });
       // um replay novo substitui o que estava esperando
       if (pending) { if (timer) clearTimeout(timer); timer = null; done(pending, 'cancelado', 'trocado por um replay mais novo'); }
-      const rep: Rep = { id: `r${Date.now().toString(36)}${++seq}`, by, path: r.path, savedAt: Date.now(), airAt: cfg.airSec > 0 ? Date.now() + cfg.airSec * 1000 : null, state: cfg.airSec > 0 ? 'aguardando' : 'salvo', note: r.clean ? 'câmera limpa' : 'do programa (Replay Buffer do OBS)' };
+      const rep: Rep = { id: `r${Date.now().toString(36)}${++seq}`, by, path: r.path, savedAt: Date.now(), airAt: cfg.airSec > 0 ? Date.now() + cfg.airSec * 1000 : null, state: cfg.airSec > 0 ? 'aguardando' : 'salvo', note: r.clean ? 'câmera limpa' : 'COM PLACAR — a câmera limpa não estava gravando', clean: !!r.clean };
       if (rep.airAt) {
         pending = rep;
         timer = setTimeout(() => { timer = null; void go(rep); }, cfg.airSec * 1000);
       } else done(rep, 'salvo', 'o diretor põe no ar pelo painel');
       console.log(`[replay-celular] ${by || '?'} salvou um replay${rep.airAt ? ` — no ar em ${cfg.airSec} s` : ''}`);
-      res.json({ ok: true, id: rep.id, airSec: rep.airAt ? cfg.airSec : 0 });
+      res.json({ ok: true, id: rep.id, airSec: rep.airAt ? cfg.airSec : 0, clean: rep.clean });
     } finally {
       saving = false;
     }
@@ -92,7 +92,13 @@ export function registerReplayCelular(
     res.json({ ok: true, airSec: cfg.airSec });
   });
   app.get('/api/replay/phone', (_req, res) => {
-    const view = (r: Rep) => ({ id: r.id, by: r.by, state: r.state, note: r.note, savedAt: r.savedAt, inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null });
+    const view = (r: Rep) => ({
+      id: r.id, by: r.by, state: r.state, note: r.note, savedAt: r.savedAt, clean: r.clean,
+      // em ms (o celular anima a contagem certinho entre uma consulta e outra)
+      inMs: r.airAt && r.state === 'aguardando' ? Math.max(0, r.airAt - Date.now()) : null,
+      inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null,
+      airedAgoMs: r.airedAt ? Date.now() - r.airedAt : null,
+    });
     res.json({ ok: true, airSec: cfg.airSec, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 5).map(view) });
   });
 }

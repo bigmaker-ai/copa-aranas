@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ligando a Copa Aranãs…</title>
+<style>
+  :root { --bg:#070d0a; --card:#101a14; --line:#1e3027; --muted:#8fae9b; --text:#e8f5ec; --green:#33e02a; --amber:#ffb020; --red:#ff3b30; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .box { width: min(560px, 92vw); text-align: center; }
+  .ball { font-size: 74px; display: inline-block; animation: roll 1.1s linear infinite; }
+  @keyframes roll { to { transform: rotate(360deg); } }
+  h1 { font-size: 30px; margin: 10px 0 4px; letter-spacing: 1px; }
+  .sub { color: var(--muted); margin-bottom: 22px; }
+  ul { list-style: none; padding: 0; margin: 0; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  li { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); font-size: 17px; }
+  li:first-child { border-top: 0; }
+  li .st { margin-left: auto; font-weight: 800; font-size: 14px; color: var(--muted); white-space: nowrap; }
+  li.ok .st { color: var(--green); }
+  li.wait .st { color: var(--amber); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #2a3a31; flex: 0 0 auto; }
+  li.wait .dot { background: var(--amber); animation: pulse 1s infinite; }
+  li.ok .dot { background: var(--green); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .bar { height: 6px; background: #14231b; border-radius: 4px; margin-top: 18px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 8%; background: var(--green); transition: width .4s; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 14px; min-height: 1.3em; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="ball">⚽</div>
+    <h1>Ligando a Copa Aranãs…</h1>
+    <div class="sub">pode deixar — o painel abre sozinho quando estiver tudo pronto</div>
+    <ul>
+      <li id="s-srv" class="wait"><span class="dot"></span>Servidor (placar, replay, celulares)<span class="st">ligando…</span></li>
+      <li id="s-obs" class="wait"><span class="dot"></span>OBS<span class="st">esperando…</span></li>
+      <li id="s-pan" class="wait"><span class="dot"></span>Painel do operador<span class="st">esperando…</span></li>
+    </ul>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="hint" id="hint"></div>
+  </div>
+<script>
+  // esta página abre NA HORA (é um arquivo local); vai conferindo cada parte e, pronto, vira o painel
+  const $ = (id) => document.getElementById(id);
+  const t0 = Date.now();
+  const set = (id, ok, txt) => { const el = $(id); el.className = ok ? 'ok' : 'wait'; el.querySelector('.st').textContent = txt; };
+  const alive = (url) => fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false);
+  let obsOk = false;
+  async function tick() {
+    const srv = await alive('http://localhost:4000/api/saude');
+    set('s-srv', srv, srv ? 'pronto ✔' : 'ligando…');
+    if (srv) {
+      try {
+        const o = await (await fetch('http://localhost:4000/api/obs/status', { cache: 'no-store' })).json();
+        obsOk = !!o.connected;
+      } catch { obsOk = false; }
+    }
+    set('s-obs', obsOk, obsOk ? 'conectado ✔' : srv ? 'abrindo / conectando…' : 'esperando…');
+    const pan = await alive('http://localhost:5174/');
+    set('s-pan', pan, pan ? 'pronto ✔' : 'esperando…');
+    const done = [srv, obsOk, pan].filter(Boolean).length;
+    $('bar').style.width = `${8 + done * 30.6}%`;
+    const sec = Math.round((Date.now() - t0) / 1000);
+    // o painel não precisa esperar o OBS (a lista "Preparar" mostra o OBS conectando)
+    if (srv && pan) { $('hint').textContent = 'tudo certo — abrindo o painel…'; setTimeout(() => (location.href = 'http://localhost:5174/?tab=preparar'), obsOk ? 300 : 900); return; }
+    $('hint').textContent = sec > 40 ? 'está demorando mais que o normal — olhe a janela "Copa Aranãs — Painel de Controle" (o registro mostra o que está acontecendo)' : `${sec} s`;
+    setTimeout(tick, 700);
+  }
+  tick();
+</script>
+</body>
+</html>

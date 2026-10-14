@@ -6,8 +6,12 @@ title Copa Aranas
 rem  ICONE UNICO: liga tudo (servidor + overlay + painel num processo so) e abre
 rem  o painel do operador na lista "Preparar o jogo". O jeito antigo continua no PAINEL.bat.
 
-rem  1a vez: cria o atalho "Copa Aranas" na area de trabalho
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\criar-atalho.ps1" -SeFaltar >nul 2>nul
+rem  1a vez: cria o atalho "Copa Aranas" na area de trabalho (o PowerShell demora ~2 s pra abrir:
+rem  roda so na primeira vez neste PC — depois fica a marca scripts\.atalho-ok)
+if not exist "%~dp0scripts\.atalho-ok" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\criar-atalho.ps1" -SeFaltar >nul 2>nul
+  echo ok> "%~dp0scripts\.atalho-ok"
+)
 
 set "PYW="
 for %%P in (
