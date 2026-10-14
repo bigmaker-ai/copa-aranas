@@ -212,7 +212,7 @@
     <!-- ABA ESCALAÇÃO -->
     <div id="paneEsc" class="hidden">
       <div class="card c-esc">
-        <div class="lbl">escalação em tela cheia</div>
+        <div class="head"><div class="lbl">escalação em tela cheia</div><button id="escGear" class="gear" title="montar / editar a escalação dos times">⚙</button></div>
         <div class="sideSel">
           <button data-side="home" id="escHome">CASA</button>
           <button data-side="away" id="escAway">VISITANTE</button>
@@ -427,6 +427,14 @@
   </div>
   <div id="pttBar" class="hidden"></div>
   <div id="repFlash"></div>
+  <!-- editor de escalação (o mesmo do painel), em tela cheia -->
+  <div id="escSheet" style="position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:#0c1512">
+    <div style="display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:1px solid var(--line)">
+      <b style="flex:1">⚙ Montar a escalação</b>
+      <button id="escSheetClose" style="width:auto;padding:10px 16px">✕ fechar</button>
+    </div>
+    <iframe id="escFrame" style="flex:1;border:0;width:100%;background:#0c1512"></iframe>
+  </div>
 
 <script src="/intercom.js"></script>
 <script>
@@ -566,6 +574,12 @@
   $('tabSc').onclick = () => showTab('sc');
   $('tabMu').onclick = () => showTab('mu');
   $('tabEsc').onclick = () => showTab('esc');
+  $('escGear').onclick = () => {
+    const f = $('escFrame');
+    if (!f.src) f.src = '/painel/?only=escalacao';
+    $('escSheet').style.display = 'flex';
+  };
+  $('escSheetClose').onclick = async () => { $('escSheet').style.display = 'none'; await loadState(); paintEsc(); };
   $('btnCamMe').onclick = () => {
     if (ic.joined) ic.leave(); // o intercom continua na tela da câmera (ela tem o dela)
     location.href = `/cel?nome=${encodeURIComponent(me?.name || '')}&app=1`;

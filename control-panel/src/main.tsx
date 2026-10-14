@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.js';
+import App, { OnlyLineup } from './App.js';
 import { RunnerView } from './RunnerView.js';
 import { PairScreen } from './PairScreen.js';
 import { isNative, needsPairing } from './serverAddr.js';
@@ -37,6 +37,8 @@ function Root() {
   };
 
   if (!paired) return <PairScreen onPaired={() => setPaired(true)} />;
+  // aberto pela ⚙ da aba Escalação do app da equipe: só o editor de escalação
+  if (new URLSearchParams(location.search).get('only') === 'escalacao') return <OnlyLineup />;
 
   return mode === 'operator' ? (
     <RunnerView onSwitchMode={() => switchMode('editor')} />

@@ -1047,6 +1047,10 @@ registerReplayCelular(app, {
   tailSec: () => lances.tailSec(),
 });
 
+/* o PAINEL também pelo servidor principal (/painel/) — no https do celular abre sem bloqueio
+   (a ⚙ da aba Escalação do app da equipe abre o editor de escalação daqui) */
+app.use('/painel', express.static(path.resolve(process.cwd(), '../app-build/painel'), { index: 'index.html' }));
+
 /* TELAS pelo celular (aba Placar): qual está no ar + voltar pra cena principal + câmera do apresentador */
 const APRES_FILE = path.resolve(process.cwd(), 'apresentador.json');
 let apresInput = 0;

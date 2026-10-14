@@ -34,6 +34,16 @@ function initialTab(): Tab {
   return t === 'preparar' || t === 'jogo' || t === 'escalacao' || t === 'rede' || t === 'ajustes' ? t : 'jogo';
 }
 
+/** só o editor de escalação (o mesmo da aba Escalação) — usado pela ⚙ do app da equipe no celular */
+export function OnlyLineup() {
+  const { state, connected } = useControlSocket();
+  return (
+    <div className="app" style={{ paddingTop: 8 }}>
+      <LineupTab state={state} connected={connected} />
+    </div>
+  );
+}
+
 export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const ctl = useControlSocket();
   const { state, connected, clients, sheets, api } = ctl;

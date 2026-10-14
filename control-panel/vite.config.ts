@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // caminhos relativos: o mesmo painel abre em :5174/ e em /painel/ do servidor (https do celular)
+  base: './',
   plugins: [react()],
   resolve: {
     alias: {

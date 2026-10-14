@@ -76,6 +76,9 @@ function isLanHost(h: string): boolean {
 /** endereço do servidor, ou null se ainda precisa parear */
 export function resolveBase(): string | null {
   if (typeof window === 'undefined') return null;
+  // aberto pelo próprio servidor (ex.: https://192.168.x.x:4443/painel/ dentro do app do celular):
+  // o servidor é o mesmo endereço — e assim funciona no https sem bloquear
+  if (location.pathname.startsWith('/painel')) return location.origin;
   const q = new URLSearchParams(location.search);
   const param = q.get('server') ?? q.get('http');
   if (param) {
