@@ -66,8 +66,15 @@ export function registerCelcam(
      pra cá (pedaços de 5 min). Num lance, corta o trecho de cada celular → take no Studio. ── */
   const segs = new Map<string, Seg>(); // "cam|segId" → pedaço
   let recRoot = '';
+  let recAt = 0;
+  let recReal = false;
+  /** pasta do OBS (a do jogo do dia) conferida a cada 30 s; OBS fechado → reserva até ele aparecer */
   async function recDir(): Promise<string> {
-    if (!recRoot) recRoot = path.join((await getRecordDir()) || path.resolve(process.cwd(), 'gravacoes'), 'celulares');
+    if (!recRoot || Date.now() - recAt > 30_000 || !recReal) {
+      const r = await getRecordDir();
+      if (r) { recRoot = path.join(r, 'celulares'); recReal = true; } else if (!recRoot) recRoot = path.join(path.resolve(process.cwd(), 'gravacoes'), 'celulares');
+      recAt = Date.now();
+    }
     fs.mkdirSync(recRoot, { recursive: true });
     return recRoot;
   }

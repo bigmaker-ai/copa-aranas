@@ -75,3 +75,5 @@ server/gravacao-partes.json
 server/cameras.json
 server/replay-celular.json
 server/tabela.json
+server/gravacoes/
+server/logs/

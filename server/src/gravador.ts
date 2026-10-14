@@ -35,8 +35,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createRecorder(o: RecorderOpts) {
   let device = o.device;
   let root = '';
+  let rootAt = 0;
+  let rootReal = false; // veio do OBS (não a pasta reserva)
+  /**
+   * pasta da gravação: a do OBS (muda a cada jogo — subpasta do jogo do dia). Confere de novo a cada
+   * 30 s; com o OBS fechado usa uma reserva, mas troca pra pasta certa assim que o OBS aparece.
+   */
   async function dir(): Promise<string> {
-    if (!root) root = path.join((await getRecordDir()) || path.resolve(process.cwd(), 'gravacoes'), o.id);
+    if (!root || Date.now() - rootAt > 30_000 || !rootReal) {
+      const r = await getRecordDir();
+      if (r) { root = path.join(r, o.id); rootReal = true; } else if (!root) root = path.join(path.resolve(process.cwd(), 'gravacoes'), o.id);
+      rootAt = Date.now();
+    }
     fs.mkdirSync(path.join(root, 'trechos'), { recursive: true });
     return root;
   }
@@ -92,6 +102,8 @@ export function createRecorder(o: RecorderOpts) {
       }
       out.push(cur && cur.dir === sd ? cur : { dir: sd, stamp: name, wall0 });
     }
+    // gravação em andamento numa pasta de antes (trocou o jogo no meio): continua valendo
+    if (cur && !out.includes(cur)) out.push(cur);
     return out;
   }
 

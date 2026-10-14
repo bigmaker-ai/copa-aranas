@@ -82,6 +82,8 @@ export function registerPreflight(
     /** câmera LIMPA (replays sem placar): a Câmera Virtual do OBS mostra só a câmera? + conserto */
     cleanCam?: () => { ok: boolean; detail: string };
     cleanCamFix?: () => { ok: boolean; error?: string; source?: string };
+    /** espaço livre na pasta de gravação */
+    disk?: () => { dir: string; freeGB: number; totalGB: number; level: 'ok' | 'warn' | 'crit' } | null;
   },
 ): void {
   app.get('/api/preflight', async (_req, res) => {
@@ -145,6 +147,13 @@ export function registerPreflight(
         ? { id: 'ov', group: 'obs', title: 'Overlay aparecendo no OBS', state: 'ok', detail: `${c.overlay} tela(s) do overlay conectada(s)` }
         : { id: 'ov', group: 'obs', title: 'Overlay ainda não apareceu no OBS', state: 'warn', detail: 'depois de montar as cenas, deixe a cena ao vivo aberta no OBS (se continuar, clique com o botão direito na fonte "Overlay" → Atualizar)' });
     }
+
+    /* ── espaço em disco (vale com ou sem o OBS aberto) ── */
+    const dk = deps.disk?.();
+    if (dk) add(dk.level === 'ok'
+      ? { id: 'disk', group: 'obs', title: `Espaço pra gravar: ${dk.freeGB} GB livres`, state: 'ok', detail: `um jogo de 2 h grava uns 20–30 GB (câmera limpa, multiview, backup, celulares)` }
+      : { id: 'disk', group: 'obs', title: dk.level === 'crit' ? `Disco CHEIO: só ${dk.freeGB} GB livres` : `Pouco espaço: ${dk.freeGB} GB livres`, state: dk.level === 'crit' ? 'fail' : 'warn',
+          detail: `${dk.level === 'crit' ? 'as gravações extras foram paradas pra não travar o PC. ' : ''}um jogo grava uns 20–30 GB — apague jogos antigos da pasta de gravação (${dk.dir}) ou troque a pasta pra outro disco.` });
 
     /* ── JOGO ── */
     const named = st.teams.home.name !== 'Time da Casa' && st.teams.away.name !== 'Time Visitante';

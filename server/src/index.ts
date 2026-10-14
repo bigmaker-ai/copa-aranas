@@ -30,6 +30,7 @@ import {
   camIsRecording,
   camRecord,
   currentProgramScene,
+  getRecordDir,
   ensureCamFilters,
   listObsInputs,
   listObsScenes,
@@ -77,6 +78,7 @@ import { replayAudioSetup as replayAudio } from './replay-audio.js';
 import { registerReplayCelular } from './replay-celular.js';
 import { registerTabela } from './tabela.js';
 import { registerRede } from './rede.js';
+import { registerDisco } from './disco.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -1046,6 +1048,15 @@ registerReplayCelular(app, {
 /* MONITOR DE REDE: quanto cada função usa agora (transmissão, câmeras de celular, intercom) */
 registerRede(app);
 
+/* ESPAÇO EM DISCO da pasta de gravação: avisa < 25 GB; < 3 GB para as gravações extras (a live segue) */
+const disco = registerDisco(app, {
+  recordDir: () => getRecordDir(),
+  onCritical: async () => {
+    await cameras.stopAll();
+    await fetch(`http://127.0.0.1:${PORT}/api/gravacao/stop`, { method: 'POST' }).catch(() => {});
+  },
+});
+
 /* TABELA AO VIVO (alguém passou alguém → animação) + GOL EM OUTRO JOGO do dia */
 registerTabela(app, {
   get: () => store.get(),
@@ -1196,6 +1207,7 @@ registerPreflight(app, {
       : { ok: false, detail: 'hoje a Câmera Virtual mostra o PROGRAMA (com placar). Feche o OBS e clique em CONFIGURAR (ou no OBS: ⚙ da Câmera Virtual → Tipo de saída: Fonte → a câmera)' };
   },
   cleanCamFix: () => vcamFix(loadSettings().replay.liveScene),
+  disk: () => disco.info(),
 });
 
 function onWsConnection(socket: import('ws').WebSocket) {
@@ -1316,6 +1328,39 @@ rotations.sync();
 // modo produção (ícone "Copa Aranãs"): este processo também entrega overlay e painel
 if (process.env.SERVE_APP === '1') serveApps();
 
+/* ── NÃO CAI NO MEIO DO JOGO: um erro inesperado em qualquer parte (OBS mandando algo estranho,
+   arquivo travado, etc.) fica registrado em server/logs/erros.log e o servidor continua de pé ── */
+const ERR_LOG = path.resolve(process.cwd(), 'logs', 'erros.log');
+let errCount = 0;
+function logCrash(kind: string, e: unknown) {
+  errCount++;
+  const msg = `${new Date().toLocaleString('pt-BR')} [${kind}] ${(e as Error)?.stack ?? String(e)}
+`;
+  console.log(`[server] ⚠ erro inesperado (o sistema continua): ${String((e as Error)?.message ?? e)}`);
+  try {
+    fs.mkdirSync(path.dirname(ERR_LOG), { recursive: true });
+    // log não cresce sem fim: passou de 2 MB, recomeça
+    if (fs.existsSync(ERR_LOG) && fs.statSync(ERR_LOG).size > 2 * 1024 * 1024) fs.renameSync(ERR_LOG, ERR_LOG + '.antigo');
+    fs.appendFileSync(ERR_LOG, msg);
+  } catch { /* sem disco: só no console */ }
+}
+process.on('uncaughtException', (e) => {
+  if ((e as NodeJS.ErrnoException)?.code === 'EADDRINUSE') return onServerError(e as NodeJS.ErrnoException);
+  logCrash('uncaughtException', e);
+});
+process.on('unhandledRejection', (e) => logCrash('unhandledRejection', e));
+app.get('/api/saude', (_req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()), errors: errCount, memMB: Math.round(process.memoryUsage().rss / 1e6) }));
+
+function onServerError(e: NodeJS.ErrnoException) {
+  if (e.code === 'EADDRINUSE') {
+    console.log(`[server] ❌ a porta ${PORT} já está em uso — o servidor já está aberto em outra janela? Feche a outra e abra de novo.`);
+    process.exit(1);
+  }
+  logCrash('server', e);
+}
+server.on('error', onServerError);
+// o WebSocket repassa o erro do servidor HTTP: sem isto ele vira "erro inesperado"
+wss.on('error', onServerError);
 server.listen(PORT, () => {
   console.log(`[server] HTTP + WS em http://localhost:${PORT}  (ws: ws://localhost:${PORT}/ws)`);
   console.log(`[server] estado inicial rev=${store.get().rev}`);

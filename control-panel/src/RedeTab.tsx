@@ -31,11 +31,15 @@ function Bar({ value, max, lvl = 'ok' }: { value: number; max: number; lvl?: 'ok
   );
 }
 
+interface Disk { dir: string; freeGB: number; totalGB: number; level: 'ok' | 'warn' | 'crit' }
+
 export function RedeTab() {
   const [d, setD] = useState<Data | null>(null);
+  const [disk, setDisk] = useState<{ disk: Disk | null; stoppedForSpace: boolean } | null>(null);
   const load = useCallback(async () => {
     try {
       setD((await (await fetch(`${httpBase()}/api/rede`)).json()) as Data);
+      setDisk(await (await fetch(`${httpBase()}/api/disco`)).json());
     } catch {
       /* servidor fora */
     }
@@ -109,6 +113,19 @@ export function RedeTab() {
         )}
         <div className="hint">o PC agora: ⬆ {mb(d.pc.txKbps)} · ⬇ {mb(d.pc.rxKbps)}</div>
       </section>
+
+      {disk?.disk && (
+        <section className="card">
+          <h2>💽 Espaço pra gravar</h2>
+          <div style={{ fontSize: 26, fontWeight: 900, color: color(disk.disk.level === 'crit' ? 'bad' : disk.disk.level) }}>{disk.disk.freeGB} GB livres</div>
+          <Bar value={disk.disk.totalGB - disk.disk.freeGB} max={disk.disk.totalGB} lvl={disk.disk.level === 'crit' ? 'bad' : disk.disk.level} />
+          <div className="hint" style={{ margin: 0 }}>
+            de {disk.disk.totalGB} GB · um jogo de 2 h grava uns 20–30 GB (≈ {Math.max(0, Math.floor(disk.disk.freeGB / 25))} jogo(s) de folga)
+            {disk.stoppedForSpace && <><br /><b style={{ color: '#ff9b8f' }}>As gravações extras foram paradas pra não encher o disco — libere espaço.</b></>}
+          </div>
+          <div className="hint" style={{ wordBreak: 'break-all' }}>{disk.disk.dir}</div>
+        </section>
+      )}
 
       <section className="card" style={{ gridColumn: '1 / -1' }}>
         <h2>🔎 Quem está usando a rede agora</h2>

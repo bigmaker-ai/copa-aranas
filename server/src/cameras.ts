@@ -206,6 +206,8 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
   }
 
   return {
+    /** para todas (disco quase cheio) */
+    stopAll: async () => { for (const r of Object.values(recs)) if (r.recording()) await r.stop(); },
     cutTake,
     /** recorta sem pôr na lista (quem chama decide o rótulo) */
     cutRaw: async (id: string, from: number, to: number, label: string) => (recs[id]?.recording() ? recs[id].cut(from, to, label).catch(() => null) : null),

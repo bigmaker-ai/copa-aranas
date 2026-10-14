@@ -1012,6 +1012,10 @@ class Painel:
                 self.log_box.configure(state="disabled")
         except queue.Empty:
             pass
+        # vigia do servidor: religa aqui (thread da janela), não na thread que lê a saída
+        if getattr(self, "_restart_at", 0) and time.time() >= self._restart_at:
+            self._restart_at = 0
+            self._auto_restart()
         self.root.after(120, self._pump_log)
 
     # ---- status --------------------------------------------------------- #
@@ -1104,6 +1108,7 @@ class Painel:
         return self.node_proc is not None and self.node_proc.poll() is None
 
     def start(self):
+        self._stopping = False
         if self._running():
             self.log("Já está rodando. Use  ↻ REINICIAR  se precisar.")
             return
@@ -1303,8 +1308,25 @@ class Painel:
         for line in proc.stdout:
             self.logq.put(line.rstrip())
         self.logq.put("--- processo de servidores encerrou ---")
+        # caiu sozinho (ninguém mandou parar): religa em 3 s — no máximo 5 vezes em 10 min
+        if not getattr(self, "_stopping", False) and proc in (self.proc, self.node_proc):
+            now = time.time()
+            self._crashes = [t for t in getattr(self, "_crashes", []) if now - t < 600] + [now]
+            if len(self._crashes) <= 5:
+                self.logq.put(f"!! o servidor fechou sozinho — religando em 3 s ({len(self._crashes)}ª vez em 10 min)…")
+                self._restart_at = now + 3  # a janela (thread principal) religa no _pump_log
+            else:
+                self.logq.put("!! o servidor caiu 5 vezes em 10 min — não vou religar sozinho. Veja server/logs/erros.log e clique em REINICIAR.")
+
+    def _auto_restart(self):
+        if getattr(self, "_stopping", False):
+            return
+        self.proc = None
+        self.node_proc = None
+        self.start()
 
     def stop(self, quiet: bool = False):
+        self._stopping = True  # parada pedida: o vigia não religa
         if not self._running():
             if not quiet:
                 self.log("Nada rodando por aqui.")
