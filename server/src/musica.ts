@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { MARK, obsRaw } from './obs.js';
+import { pickFolder } from './pasta.js';
 
 /**
  * MÚSICA (aba Música do app da equipe) — três pastas:
@@ -189,21 +189,13 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     res.json({ ok: true });
   });
   /** abre a janela do Windows (no PC) pra escolher a pasta */
-  app.post('/api/musica/pick', (req, res) => {
+  app.post('/api/musica/pick', async (req, res) => {
     const k = (['hino', 'copa', 'jogo'] as const).find((x) => x === req.body?.kind);
     if (!k) return res.json({ ok: false, error: 'qual pasta?' });
-    const start = (fs.existsSync(cfg[k]) ? cfg[k] : ARQ).replace(/'/g, "''");
     const title = k === 'hino' ? 'Pasta do Hino Nacional' : k === 'copa' ? 'Pasta da música da Copa' : 'Pasta das músicas do jogo';
-    const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='${title}'; $f.SelectedPath='${start}'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if($f.ShowDialog($o) -eq 'OK'){ $f.SelectedPath }`;
-    const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
-    let out = '';
-    p.stdout.on('data', (d) => (out += d));
-    p.on('close', () => {
-      const folder = out.trim();
-      if (folder) { cfg[k] = folder; save(); }
-      res.json(folder ? { ok: true, folder } : { ok: false, error: '' });
-    });
-    p.on('error', (e) => res.json({ ok: false, error: e.message }));
+    const r = await pickFolder(title, fs.existsSync(cfg[k]) ? cfg[k] : ARQ);
+    if (r.ok && r.folder) { cfg[k] = r.folder; save(); }
+    res.json(r);
   });
 
   return { setup };

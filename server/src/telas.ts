@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
+import { pickFolder } from './pasta.js';
 
 /**
  * TELAS DE PAUSA — "[CA] Intervalo" e "[CA] Começaremos em instantes".
@@ -187,15 +188,7 @@ export function registerTelas(app: Express, deps: { overlayBase: string; liveSce
     await setup(true).catch(() => {}); // atualiza as telas (com/sem propagandas)
     res.json({ ok: true });
   });
-  app.post('/api/telas/pick', (_req, res) => {
-    const start = (cfg.adsFolder || process.cwd()).replace(/'/g, "''");
-    const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='Pasta dos vídeos de propaganda'; $f.SelectedPath='${start}'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if($f.ShowDialog($o) -eq 'OK'){ $f.SelectedPath }`;
-    const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
-    let out = '';
-    p.stdout.on('data', (d) => (out += d));
-    p.on('close', () => { const folder = out.trim(); res.json(folder ? { ok: true, folder } : { ok: false, error: '' }); });
-    p.on('error', (e) => res.json({ ok: false, error: e.message }));
-  });
+  app.post('/api/telas/pick', async (_req, res) => res.json(await pickFolder('Pasta dos vídeos de propaganda', cfg.adsFolder || process.cwd())));
   /** põe a tela no ar (com a transição do OBS) */
   app.post('/api/telas/air', async (req, res) => {
     try {

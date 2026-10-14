@@ -7,6 +7,7 @@ import { Jimp } from 'jimp';
 import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
 import { norm, rosterOf, sim } from './match.js';
 import type { OverlayState } from '@aranas/shared';
+import { pickFolder } from './pasta.js';
 
 /* frases do narrador: jogo PAROU (atendimento, jogador no chão…) / VOLTOU (bola rolando…) */
 const RE_PAUSE =
@@ -746,15 +747,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     res.json({ ok: true });
   });
   /** abre a janela do Windows pra escolher a pasta (no PC da transmissão) */
-  app.post('/api/patrocinio/pick', (_req, res) => {
-    const start = (cfg.folder || DEFAULT_FOLDER).replace(/'/g, "''");
-    const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='Pasta das artes de patrocínio'; $f.SelectedPath='${start}'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if($f.ShowDialog($o) -eq 'OK'){ $f.SelectedPath }`;
-    const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
-    let out = '';
-    p.stdout.on('data', (d) => (out += d));
-    p.on('close', () => { const folder = out.trim(); res.json(folder ? { ok: true, folder } : { ok: false, error: '' }); });
-    p.on('error', (e) => res.json({ ok: false, error: e.message }));
-  });
+  app.post('/api/patrocinio/pick', async (_req, res) => res.json(await pickFolder('Pasta das artes de patrocínio', cfg.folder || DEFAULT_FOLDER)));
   app.post('/api/patrocinio/opts', (req, res) => {
     const b = req.body ?? {};
     const num = (v: unknown, lo: number, hi: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
