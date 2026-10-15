@@ -53,7 +53,7 @@
   .hidden { display: none !important; }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
   body.embed .top, body.embed #tabEq, body.embed #paneEq, body.embed #pttBar, body.embed #btnWho { display: none !important; }
-  body.embed .tabs { grid-template-columns: repeat(4, 1fr); }
+  body.embed .tabs { grid-template-columns: repeat(3, 1fr); }
   .camMe { background: #12202a; border: 2px solid #3fb6e6; color: #d4f1ff; font-size: 18px; padding: 18px; }
   .tabs button { padding: 12px 8px; font-size: 15px; background: #13201a; color: var(--muted); }
   .tabs button.on { background: #22342a; color: var(--text); border-color: var(--green); }
@@ -172,6 +172,39 @@
   .plist .p.shown { color: #fff; font-weight: 800; }
   .plist .p.next { color: #e8e08a; font-weight: 800; }
   .plist b { display: inline-block; min-width: 26px; color: #e8e08a; }
+  /* animação do gol + escolher o autor */
+  #goalAnim { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; flex-direction: column; overflow: hidden; }
+  #goalAnim.on { display: flex; }
+  #goalAnim .bg { position: absolute; inset: 0; opacity: .92; }
+  #goalAnim .ball { font-size: 120px; position: relative; animation: kick 0.9s cubic-bezier(.2,.7,.2,1) both; }
+  #goalAnim .txt { position: relative; font-size: 64px; font-weight: 900; letter-spacing: 4px; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.5); animation: pop .5s .55s cubic-bezier(.2,1.6,.4,1) both; }
+  #goalAnim .team { position: relative; font-size: 22px; font-weight: 900; color: #fff; opacity: .9; animation: pop .4s .75s both; }
+  @keyframes kick { 0% { transform: translate(-60vw, 30vh) rotate(-540deg) scale(.6); } 70% { transform: translate(0, 0) rotate(0) scale(1.15); } 100% { transform: scale(1); } }
+  @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .pickSheet { position: fixed; inset: 0; z-index: 96; display: none; flex-direction: column; background: #0c1512; }
+  .pickSheet.on { display: flex; }
+  .pickSheet .hd { padding: calc(12px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+  .pickSheet .hd b { font-size: 20px; display: block; }
+  .pickSheet .grid { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; }
+  .pickSheet .pl { padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; line-height: 1.15; }
+  .pickSheet .pl .ph { width: 64px; height: 64px; border-radius: 50%; background: #1b2a22 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #fff; border: 3px solid var(--tc, #33e02a); }
+  .pickSheet .pl .nm { font-weight: 800; }
+  .pickSheet .pl .num { color: var(--muted); font-size: 12px; }
+  .pickSheet .pl.sel { background: var(--tc, #33e02a); color: #041004; }
+  .pickSheet .ft { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  .pickSheet .sec { grid-column: 1 / -1; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; margin-top: 4px; }
+  /* substituição */
+  .c-sub { background: #1c1220; border-color: #4a2d52; }
+  .c-sub .lbl { color: #e3a8f0; }
+  .subPick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .subPick button { padding: 14px 6px; font-size: 15px; text-align: left; }
+  .subPick .out { border-color: #ff6b5e; }
+  .subPick .in { border-color: var(--green); }
+  .subItem { display: flex; align-items: center; gap: 8px; background: #0f1a15; border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-top: 8px; }
+  .subItem .t { flex: 1; font-size: 15px; line-height: 1.35; }
+  .subItem .t i { font-style: normal; color: #ff8a80; }
+  .subItem .t em { font-style: normal; color: #8dff86; }
+  .subItem button { width: auto; padding: 12px; }
   a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
 </style>
 </head>
@@ -207,6 +240,28 @@
       <button id="tabSc">⚽ Placar</button>
       <button id="tabMu">🎵 Música</button>
       <button id="tabEsc">📋 Escalação</button>
+      <button id="tabSub">🔄 Substituição</button>
+    </div>
+
+    <!-- ABA SUBSTITUIÇÃO (repórter de campo): prepara e põe no ar; depois de ir pro ar some daqui -->
+    <div id="paneSub" class="hidden">
+      <div class="card c-sub">
+        <div class="lbl">time</div>
+        <div class="sideSel" id="subSide">
+          <button data-side="home" id="subHome">CASA</button>
+          <button data-side="away" id="subAway">VISITANTE</button>
+        </div>
+        <div class="subPick">
+          <button class="out" id="subOutBtn">🔻 SAI: escolher</button>
+          <button class="in" id="subInBtn">🔺 ENTRA: escolher</button>
+        </div>
+        <button id="subAdd" class="air" style="margin-top:10px;font-size:18px;padding:16px">➕ PREPARAR SUBSTITUIÇÃO</button>
+        <div class="msg" id="subMsg"></div>
+      </div>
+      <div class="card c-sub">
+        <div class="lbl">prontas pra ir ao ar (some daqui depois que vai)</div>
+        <div id="subList"><div class="hint">nenhuma preparada</div></div>
+      </div>
     </div>
 
     <!-- ABA ESCALAÇÃO -->
@@ -427,6 +482,12 @@
   </div>
   <div id="pttBar" class="hidden"></div>
   <div id="repFlash"></div>
+  <div id="goalAnim"><div class="bg" id="goalBg"></div><div class="ball">⚽</div><div class="txt">GOOOL!</div><div class="team" id="goalTeam"></div></div>
+  <div id="pickSheet" class="pickSheet">
+    <div class="hd"><b id="pickTitle">Quem?</b><span class="hint" id="pickSub" style="margin:0"></span></div>
+    <div class="grid" id="pickGrid"></div>
+    <div class="ft"><button id="pickSkip">não sei agora</button></div>
+  </div>
   <!-- editor de escalação (o mesmo do painel), em tela cheia -->
   <div id="escSheet" style="position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:#0c1512">
     <div style="display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:1px solid var(--line)">
@@ -559,6 +620,9 @@
     $('paneSc').classList.toggle('hidden', t !== 'sc');
     $('paneMu').classList.toggle('hidden', t !== 'mu');
     $('paneEsc').classList.toggle('hidden', t !== 'esc');
+    $('paneSub').classList.toggle('hidden', t !== 'sub');
+    $('tabSub').classList.toggle('on', t === 'sub');
+    if (t === 'sub') loadState().then(paintSub);
     $('tabEsc').classList.toggle('on', t === 'esc');
     if (t === 'esc') loadState().then(paintEsc);
     $('tabMu').classList.toggle('on', t === 'mu');
@@ -574,6 +638,74 @@
   $('tabSc').onclick = () => showTab('sc');
   $('tabMu').onclick = () => showTab('mu');
   $('tabEsc').onclick = () => showTab('esc');
+  $('tabSub').onclick = () => showTab('sub');
+
+  /* ── ABA SUBSTITUIÇÃO ── */
+  const SUBKEY = () => `aranas.subs.${st?.match?.ifutId || nrm(st?.teams?.home?.name) + 'x' + nrm(st?.teams?.away?.name)}`;
+  const subDB = () => { try { return JSON.parse(localStorage.getItem(SUBKEY()) || '{}'); } catch { return {}; } };
+  const subSave = (d) => { try { localStorage.setItem(SUBKEY(), JSON.stringify(d)); } catch { /* */ } };
+  let subSide = 'home', subOut = null, subIn = null;
+  function paintSub() {
+    if (!st) return;
+    for (const [side, id] of [['home', 'subHome'], ['away', 'subAway']]) {
+      const c = st.teams[side].color || '#e3a8f0';
+      const on = side === subSide;
+      $(id).textContent = short(st.teams[side]);
+      Object.assign($(id).style, on ? { background: c, color: ink(c), borderColor: c } : { background: '', color: '', borderColor: '' });
+    }
+    $('subOutBtn').textContent = subOut ? `🔻 SAI: ${subOut.number ?? ''} ${subOut.name}` : '🔻 SAI: escolher';
+    $('subInBtn').textContent = subIn ? `🔺 ENTRA: ${subIn.number ?? ''} ${subIn.name}` : '🔺 ENTRA: escolher';
+    const d = subDB();
+    const list = d.pending || [];
+    $('subList').innerHTML = list.length ? list.map((x, i) => `<div class="subItem"><div class="t"><b>${short(st.teams[x.team])}</b><br><i>🔻 ${x.out.number ?? ''} ${x.out.name}</i><br><em>🔺 ${x.in.number ?? ''} ${x.in.name}</em></div><button class="air" data-air="${i}" style="font-size:15px">▶ NO AR</button><button data-del="${i}">🗑</button></div>`).join('') : '<div class="hint">nenhuma preparada</div>';
+    $('subList').querySelectorAll('[data-air]').forEach((b) => (b.onclick = () => airSub(Number(b.dataset.air))));
+    $('subList').querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { const d2 = subDB(); d2.pending.splice(Number(b.dataset.del), 1); subSave(d2); paintSub(); }));
+  }
+  // quem está em campo agora (titulares − quem saiu + quem entrou) e quem ainda pode entrar
+  async function fieldNow(side) {
+    const pl = await playersOf(side);
+    const d = subDB();
+    const done = (d.done || []).filter((x) => x.team === side);
+    const key = (p) => `${p.number}|${nrm(p.name)}`;
+    const outK = new Set(done.map((x) => key(x.out)));
+    const inK = new Set(done.map((x) => key(x.in)));
+    const field = [...pl.starters.filter((p) => !outK.has(key(p))), ...pl.reserves.filter((p) => inK.has(key(p)))];
+    const bench = pl.reserves.filter((p) => !inK.has(key(p)));
+    return { field, bench, all: [...pl.starters, ...pl.reserves] };
+  }
+  document.querySelectorAll('#subSide [data-side]').forEach((b) => (b.onclick = () => { subSide = b.dataset.side; subOut = subIn = null; paintSub(); }));
+  $('subOutBtn').onclick = async () => {
+    const f = await fieldNow(subSide);
+    const p = await pickPlayer('🔻 Quem SAI?', 'jogadores em campo agora', subSide, null, [['EM CAMPO', f.field.length ? f.field : f.all]]);
+    if (p) { subOut = p; paintSub(); }
+  };
+  $('subInBtn').onclick = async () => {
+    const f = await fieldNow(subSide);
+    const p = await pickPlayer('🔺 Quem ENTRA?', 'reservas que ainda não entraram', subSide, null, [['RESERVAS', f.bench.length ? f.bench : f.all]]);
+    if (p) { subIn = p; paintSub(); }
+  };
+  $('subAdd').onclick = () => {
+    if (!subOut || !subIn) return say($('subMsg'), 'escolha quem SAI e quem ENTRA', false);
+    const d = subDB();
+    d.pending = [...(d.pending || []), { team: subSide, out: subOut, in: subIn, at: Date.now() }];
+    subSave(d);
+    subOut = subIn = null;
+    say($('subMsg'), '✔ preparada — aperte ▶ NO AR quando for a hora', true);
+    paintSub();
+  };
+  function airSub(i) {
+    const d = subDB();
+    const x = d.pending?.[i];
+    if (!x) return;
+    send({ type: 'cue', cue: { name: 'sub', team: x.team, playerOut: x.out.name, numberOut: x.out.number, photoOut: x.out.photo, playerIn: x.in.name, numberIn: x.in.number, photoIn: x.in.photo } });
+    // foi pro ar: sai da lista e fica registrada (quem saiu não aparece mais em campo)
+    d.pending.splice(i, 1);
+    d.done = [...(d.done || []), x];
+    subSave(d);
+    say($('subMsg'), `✔ substituição no ar: sai ${x.out.name}, entra ${x.in.name}`, true);
+    if (navigator.vibrate) navigator.vibrate(60);
+    paintSub();
+  }
   $('escGear').onclick = () => {
     const f = $('escFrame');
     if (!f.src) f.src = '/painel/?only=escalacao';
@@ -610,7 +742,7 @@
     await loadState();
     paintEsc();
   };
-  document.querySelectorAll('.sideSel [data-side]').forEach((b) => (b.onclick = async () => {
+  document.querySelectorAll('#paneEsc .sideSel [data-side]').forEach((b) => (b.onclick = async () => {
     const r = await api('/api/lineup/side', { side: b.dataset.side });
     say($('escMsg'), r.ok ? '✔ time trocado' : 'a escalação desse time ainda não foi montada — monte no painel (aba Escalação)', r.ok);
     await loadState(); paintEsc();
@@ -694,6 +826,7 @@
     $('scAway').textContent = short(st.teams.away);
     $('scScore').textContent = `${st.score.home} × ${st.score.away}`;
     $('scHomeGoal').textContent = `⚽ GOL ${short(st.teams.home)}`;
+    paintGoalBtns();
     $('scAwayGoal').textContent = `⚽ GOL ${short(st.teams.away)}`;
     const c = st.clock;
     const ms = c.baseMs + (c.running ? Date.now() - c.updatedAt : 0);
@@ -718,8 +851,73 @@
     if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [200, 80, 200]);
     loadState();
   };
-  $('scHomeGoal').onclick = () => fire({ kind: 'goal', team: 'home' }, `✔ gol do ${short(st?.teams.home ?? {})}`);
-  $('scAwayGoal').onclick = () => fire({ kind: 'goal', team: 'away' }, `✔ gol do ${short(st?.teams.away ?? {})}`);
+  /* ── jogadores do time: os da escalação do jogo (titulares + reservas, com foto); senão o elenco inteiro ── */
+  let rosters = null;
+  const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  async function playersOf(side) {
+    const ls = st?.lineupStore?.[side] || (st?.lineupBoard?.side === side ? st.lineupBoard : null);
+    if (ls && (ls.starters?.length || ls.reserves?.length)) return { starters: ls.starters || [], reserves: ls.reserves || [] };
+    if (!rosters) { const r = await api('/api/rosters'); rosters = r.ok ? r.teams : []; }
+    const tn = nrm(st?.teams?.[side]?.name);
+    const t = rosters.find((x) => nrm(x.name) === tn || nrm(x.slug) === tn) || rosters.find((x) => tn && (nrm(x.name).includes(tn) || tn.includes(nrm(x.name))));
+    return { starters: (t?.players || []).map((p) => ({ number: p.number, name: p.short || p.name, photo: p.photo })), reserves: [] };
+  }
+  /** cor de texto legível em cima da cor do time */
+  const ink = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff'; const n = parseInt(m[1], 16); const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; return l > 0.6 ? '#111' : '#fff'; };
+  function paintGoalBtns() {
+    if (!st) return;
+    for (const [side, id] of [['home', 'scHomeGoal'], ['away', 'scAwayGoal']]) {
+      const c = st.teams[side].color || '#33e02a';
+      Object.assign($(id).style, { background: c, color: ink(c), borderColor: c });
+    }
+  }
+  /** escolher um jogador (grade com foto): resolve com o jogador ou null */
+  function pickPlayer(title, sub, side, list, sections) {
+    return new Promise((resolve) => {
+      const c = st?.teams?.[side]?.color || '#33e02a';
+      $('pickSheet').style.setProperty('--tc', c);
+      $('pickTitle').textContent = title;
+      $('pickSub').textContent = sub || '';
+      const card = (p, i) => `<button class="pl" data-i="${i}"><span class="ph" style="${p.photo ? `background-image:url('${p.photo}')` : ''}">${p.photo ? '' : (p.number ?? '?')}</span><span class="nm">${p.name || '—'}</span><span class="num">${p.number != null ? 'nº ' + p.number : ''}</span></button>`;
+      let html = '', i = 0;
+      for (const [label, arr] of sections || [['', list]]) {
+        if (!arr.length) continue;
+        if (label) html += `<div class="sec">${label}</div>`;
+        for (const p of arr) html += card(p, i++);
+      }
+      const flat = (sections || [['', list]]).flatMap(([, a]) => a);
+      $('pickGrid').innerHTML = html || '<div class="hint" style="grid-column:1/-1">sem jogadores cadastrados pra esse time — monte a escalação (aba Escalação ⚙)</div>';
+      $('pickSheet').classList.add('on');
+      const done = (v) => { $('pickSheet').classList.remove('on'); resolve(v); };
+      $('pickGrid').querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { b.classList.add('sel'); setTimeout(() => done(flat[Number(b.dataset.i)]), 150); }));
+      $('pickSkip').onclick = () => done(null);
+    });
+  }
+  /** GOL: animação da bola → "quem fez?" → o nome vai pro registro e pra animação do autor (entra depois do replay) */
+  async function goalFlow(side) {
+    const name = short(st?.teams?.[side] ?? {});
+    const r = await api('/api/match/event', { kind: 'goal', team: side });
+    if (!r.ok) { say($('scMsg'), r.error || 'não deu certo', false); return; }
+    if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 200]);
+    const c = st?.teams?.[side]?.color || '#33e02a';
+    $('goalBg').style.background = `radial-gradient(circle, ${c}, #050a07 75%)`;
+    $('goalTeam').textContent = name;
+    $('goalAnim').classList.add('on');
+    loadState();
+    await new Promise((res) => setTimeout(res, 1500));
+    $('goalAnim').classList.remove('on');
+    const pl = await playersOf(side);
+    const p = await pickPlayer(`⚽ Quem fez o gol do ${name}?`, 'o nome entra na animação do autor (logo depois do replay) e na lista de gols', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves]]);
+    if (!p) { say($('scMsg'), '✔ gol marcado — dá pra dizer o autor depois no painel (cartão Autor do gol)', true); return; }
+    // o gol que acabou de entrar na fila do autor (o último desse time)
+    const a = await api('/api/artilheiro');
+    const item = (a.pending || []).filter((x) => x.team === side).pop();
+    if (!item) { say($('scMsg'), `✔ gol de ${p.name} (a animação do autor está desligada no painel)`, true); return; }
+    const u = await api(`/api/artilheiro/${item.id}`, { player: p.name, number: p.number });
+    say($('scMsg'), u.ok ? `✔ gol de ${p.number ? p.number + ' ' : ''}${p.name}` : (u.error || 'não deu certo'), u.ok);
+  }
+  $('scHomeGoal').onclick = () => goalFlow('home');
+  $('scAwayGoal').onclick = () => goalFlow('away');
   $('scHomeMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'home' }, '✔ gol tirado (anulado)');
   $('scAwayMinus').onclick = () => fire({ kind: 'goal_cancel', team: 'away' }, '✔ gol tirado (anulado)');
   // momentos: 1º toque arma (amarelo), 2º toque em até 3 s confirma
@@ -1032,7 +1230,7 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'atem') { atem = m.status; paintTally(); }
-      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); if (tab === 'esc') paintEsc(); }
+      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); if (tab === 'esc') paintEsc(); if (tab === 'sub') paintSub(); }
       else if (m.type?.startsWith('ic:')) ic.handle(m);
     };
   }
