@@ -132,9 +132,23 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     if (!cfg.auto || !changed) return;
     // multiview: só com a bola rolando (para no fim de jogo)
     const mv = recs.multiview;
-    if (rolling && !mv.recording()) await mv.start().catch(() => {});
+    if (rolling && !mv.recording() && (await isCopaCollection())) await mv.start().catch(() => {});
     if (p === 'FT' && !wasFT && mv.recording()) await mv.stop();
   }, 2000);
+
+  let copaAt = 0, copaOk = false;
+  async function isCopaCollection(): Promise<boolean> {
+    if (Date.now() - copaAt < 10_000) return copaOk;
+    copaAt = Date.now();
+    try {
+      const sl = (await (await obsRaw()).call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> };
+      const names = sl.scenes.map((x) => x.sceneName);
+      copaOk = names.includes(deps.liveScene()) && names.some((n) => n.startsWith('[CA] '));
+    } catch {
+      copaOk = false;
+    }
+    return copaOk;
+  }
 
   /* CÂMERA LIMPA: grava SEMPRE que o OBS estiver aberto (antes do jogo, intervalo…) — um replay
      pedido em qualquer hora sai sem placar. Para 15 min depois do fim de jogo; volta quando o placar
@@ -152,6 +166,9 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
       return;
     }
     if (manualStop || ftLong || !obsStatus().connected || vcamWarn()) return;
+    // o OBS pode estar sendo usado pra OUTRA coisa (outra coleção de cenas — aula, reunião…): só grava
+    // sozinho quando a coleção aberta é a da Copa (tem a cena ao vivo e as cenas [CA])
+    if (!(await isCopaCollection())) return;
     // tenta de novo a cada ~10 s se falhar (OBS abrindo, Câmera Virtual ligando)
     if (tries++ % 5 !== 0) return;
     const res = await r.start().catch(() => ({ ok: false }));

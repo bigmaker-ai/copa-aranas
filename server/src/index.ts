@@ -81,6 +81,7 @@ import { registerTabela } from './tabela.js';
 import { registerRede } from './rede.js';
 import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
+import { registerYoutube } from './youtube.js';
 import { registerMelhores } from './melhores.js';
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -1239,9 +1240,13 @@ app.post('/api/match/reset', (_req, res) => {
   broadcastState(store.get());
   res.json({ ok: true });
 });
+/* TRANSMISSÃO NO YOUTUBE: link + chave de cada jogo salvos antes; escolheu o jogo → OBS manda o sinal e abre o Studio */
+const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
+
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,
   onNewMatch: (m) => {
     lances.reset();
+    youtube.onMatch(m.id);
     return folderForMatch(m); // "uma pasta por jogo"
   },
 });

@@ -250,7 +250,7 @@ export function registerIfut(
     get: () => OverlayState;
     patch: (p: any) => void;
     resetGame: () => void;
-    onNewMatch?: (m: { date: string; homeName: string; awayName: string }) => Promise<string | null | void> | void;
+    onNewMatch?: (m: { id: number; date: string; homeName: string; awayName: string }) => Promise<string | null | void> | void;
   },
 ): void {
   // seed: o visual dos times que já estão no placar vira o "lembrado"
@@ -300,7 +300,7 @@ export function registerIfut(
         match: { ifutId: g.id, date: g.date ?? '', round: g.round, field: g.field, homeName: g.home.name, awayName: g.away.name },
       });
       deps.resetGame();
-      const folder = await deps.onNewMatch?.({ date: g.date ?? '', homeName: g.home.name, awayName: g.away.name });
+      const folder = await deps.onNewMatch?.({ id: g.id, date: g.date ?? '', homeName: g.home.name, awayName: g.away.name });
       res.json({
         folder: folder || undefined,
         ok: true,
