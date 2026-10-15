@@ -914,10 +914,10 @@
       toast(`não está gravando o jogo agora: ${why}` + (c ? ' — abri o último vídeo gravado' : ''), true);
       if (!c) return;
     }
-    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); v.play().catch(() => {}); send(); };
+    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 12); v.play().catch(() => {}); send(); };
     if (LiveClip.base(c.id) && LiveClip.base(clipId) === LiveClip.base(c.id)) {
       if (!LiveClip.extend(v, clipId, clips, (id) => { clipId = id; renderList(); toEnd(); }, { force: true })) toEnd();
-    } else loadClip(c.id, { t: -3, play: true });
+    } else loadClip(c.id, { t: -12, play: true });
     if (c.growing) toast('🔴 jogo ao vivo (vai crescendo sozinho)');
   }
   $('btnLiveGame').onclick = goLiveGame;

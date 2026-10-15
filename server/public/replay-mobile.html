@@ -165,10 +165,10 @@
       $('liveWhy').classList.remove('hidden');
       if (!c) return;
     } else $('liveWhy').classList.add('hidden');
-    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); v.play().catch(() => {}); paint(); send(); };
+    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 12); v.play().catch(() => {}); paint(); send(); };
     if (LiveClip.base(c.id) && LiveClip.base(clipId) === LiveClip.base(c.id)) {
       if (!LiveClip.extend(v, clipId, clips, (id) => { extended(id); toEnd(); }, { force: true })) toEnd();
-    } else loadClip(c.id, { t: -3, play: true });
+    } else loadClip(c.id, { t: -12, play: true });
     renderList();
   }
   function renderList() {

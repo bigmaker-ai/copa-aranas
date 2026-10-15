@@ -20,7 +20,26 @@ interface Cfg { auto: boolean; devices: Record<string, string> }
 
 /* ── Câmera Virtual do OBS: precisa mostrar SÓ a câmera (sem placar) ── */
 const OBS_DIR = path.join(process.env.APPDATA ?? '', 'obs-studio');
+/** coleção aberta AGORA, perguntada ao OBS (o user.ini só é atualizado quando o OBS fecha) */
+let liveCollection = '';
+const nameCache = new Map<string, { mt: number; name: string }>();
+function fileOfCollection(name: string): string | null {
+  const dir = path.join(OBS_DIR, 'basic', 'scenes');
+  try {
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+      try {
+        const full = path.join(dir, f);
+        const mt = fs.statSync(full).mtimeMs;
+        let n = nameCache.get(full);
+        if (!n || n.mt !== mt) { n = { mt, name: String(JSON.parse(fs.readFileSync(full, 'utf8')).name ?? '') }; nameCache.set(full, n); }
+        if (n.name === name) return full;
+      } catch { /* arquivo estranho */ }
+    }
+  } catch { /* sem pasta */ }
+  return null;
+}
 function collectionFile(): string | null {
+  if (liveCollection) { const f = fileOfCollection(liveCollection); if (f) return f; }
   try {
     const ini = fs.readFileSync(path.join(OBS_DIR, 'user.ini'), 'utf8');
     const f = /SceneCollectionFile=(.+)/.exec(ini)?.[1]?.trim();
@@ -156,7 +175,9 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     if (Date.now() - copaAt < 10_000) return copaOk;
     copaAt = Date.now();
     try {
-      const sl = (await (await obsRaw()).call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> };
+      const obs = await obsRaw();
+      liveCollection = ((await obs.call('GetSceneCollectionList')) as { currentSceneCollectionName: string }).currentSceneCollectionName;
+      const sl = (await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> };
       const names = sl.scenes.map((x) => x.sceneName);
       copaOk = names.includes(deps.liveScene()) && names.some((n) => n.startsWith('[CA] '));
     } catch {
@@ -180,10 +201,10 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
       if (ftLong) { console.log('[cameras] fim de jogo há 15 min: câmera limpa parada'); await r.stop(); }
       return;
     }
-    if (manualStop || ftLong || !obsStatus().connected || vcamWarn()) return;
+    if (manualStop || ftLong || !obsStatus().connected) return;
     // o OBS pode estar sendo usado pra OUTRA coisa (outra coleção de cenas — aula, reunião…): só grava
     // sozinho quando a coleção aberta é a da Copa (tem a cena ao vivo e as cenas [CA])
-    if (!(await isCopaCollection())) return;
+    if (!(await isCopaCollection()) || vcamWarn()) return;
     // tenta de novo a cada ~10 s se falhar (OBS abrindo, Câmera Virtual ligando)
     if (tries++ % 5 !== 0) return;
     const res = await r.start().catch(() => ({ ok: false }));
