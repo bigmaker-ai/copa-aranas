@@ -52,6 +52,8 @@ export function registerCelcam(
     addTake: (file: string, label: string, camId: string) => void;
     /** replay / melhores momentos no ar → nenhuma câmera entra por cima (devolve o motivo) */
     airLock?: () => Promise<string | null>;
+    /** o OBS já está gravando este celular (plugin)? então a gravação antiga (upload da página) não precisa */
+    obsRecords?: (cam: string) => boolean;
   },
 ) {
   let cams: CelCam[] = [];
@@ -100,6 +102,9 @@ export function registerCelcam(
     const segId = String(req.query.seg ?? '').replace(/[^0-9]/g, '');
     const start = Number(req.query.start) || Date.now();
     if (!cam || !segId || !Buffer.isBuffer(req.body)) return res.status(400).end();
+    // o celular agora é gravado pelo PRÓPRIO OBS (cena "[CA] Cel Nome · gravação", cameras.ts):
+    // a gravação antiga pela página do OBS ficaria duplicada — ignora
+    if (deps.obsRecords?.(cam)) return res.json({ ok: true, ignored: true });
     const key = `${cam}|${segId}`;
     let seg = segs.get(key);
     if (!seg) {
@@ -409,7 +414,8 @@ export function registerCelcam(
         const g = groupIndex(files);
         if (!g) continue;
         const end = sess[0].start + groupSeconds(g) * 1000;
-        const live = segs.size > 0 && [...segs.values()].some((x) => x.cam === d && Date.now() - x.lastAt < 30_000);
+        // só a ÚLTIMA sessão pode estar gravando
+        const live = sess === sessions[sessions.length - 1] && [...segs.values()].some((x) => x.cam === d && Date.now() - x.lastAt < 30_000);
         out.push({ key: `cel~${d}~${sess[0].start}`, label: `📱 ${name} · ${hhmm(sess[0].start)}–${hhmm(end)} (jogo inteiro${live ? ', gravando' : ''})`, files, frags: g.frags.length, startedAt: sess[0].start, seconds: groupSeconds(g), growing: live, cam: d, name });
       }
     }

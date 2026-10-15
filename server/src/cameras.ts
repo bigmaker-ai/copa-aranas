@@ -243,17 +243,13 @@ export function registerCameras(app: Express, deps: {
           listen: obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => ph.source, url: `rtmp://127.0.0.1:${19351 + (phonePort.size)}/live/${id}` }),
         });
       }
-      if (ph.online && copa) {
-        phoneOff.delete(id);
-        if (!r.recording()) {
-          const res = await r.start().catch(() => ({ ok: false }));
-          if (res.ok) console.log(`[cameras] 📱 ${ph.name}: gravando pelo OBS`);
-        }
-      } else if (r.recording()) {
-        // desconectou: espera 1 min (pode ser só a rede piscando) e para
-        const since = phoneOff.get(id) ?? Date.now();
-        phoneOff.set(id, since);
-        if (Date.now() - since > 60_000) { await r.stop(); phoneOff.delete(id); console.log(`[cameras] 📱 ${ph.name}: desconectado — gravação parada`); }
+      // começa quando o celular conecta e NÃO para se ele cair (a rede pisca): fica UMA gravação
+      // contínua por celular no jogo todo (para junto com a câmera limpa, 15 min depois do fim)
+      const ftLong = ftAt > 0 && Date.now() - ftAt > 15 * 60_000;
+      if (ftLong && r.recording()) { await r.stop(); continue; }
+      if (!r.recording() && copa && !ftLong && (ph.online || phoneOff.has(id))) {
+        const res = await r.start().catch(() => ({ ok: false }));
+        if (res.ok) { phoneOff.set(id, Date.now()); console.log(`[cameras] 📱 ${ph.name}: gravando pelo OBS`); }
       }
     }
   }, 5000);
@@ -342,6 +338,16 @@ export function registerCameras(app: Express, deps: {
     cutRaw: async (id: string, from: number, to: number, label: string) => (recs[id]?.recording() ? recs[id].cut(from, to, label).catch(() => null) : null),
     recording: (id: string) => !!recs[id]?.recording(),
     status: (id: string) => recs[id]?.status(),
+    /** recorta [from, to] de cada celular que o OBS está gravando → takes "📸 Nome — rótulo" */
+    cutPhones: async (from: number, to: number, label: string): Promise<number> => {
+      let n = 0;
+      for (const r of Object.values(recs)) {
+        if (!r.id.startsWith('cel-') || !r.recording()) continue;
+        const out = await r.cut(from, to, label).catch(() => null);
+        if (out) { deps.addTake(out, `📸 ${r.label} — ${label}`, r.id); n++; }
+      }
+      return n;
+    },
     studioGroups,
     serveStudio,
     trechosDirs: async () => {

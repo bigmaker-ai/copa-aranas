@@ -313,7 +313,7 @@ async function recordReplay(by = ''): Promise<{ ok: boolean; path?: string; erro
   const r = await p;
   // os celulares e o multiview gravam no PC: o ângulo deles sai mesmo sem o Replay Buffer do OBS
   const hh = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  celcam.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
+  cameras.cutPhones(Date.now() - 20_000, Date.now(), `Lance ${hh}`).catch(() => {});
   cameras.cutTake('multiview', Date.now() - 20_000, Date.now(), `Multiview — Lance ${hh}`).catch(() => {});
   if (r.ok && r.path) {
     const take = addTake({ path: r.path, label: `${r.clean ? '🎥 ' : ''}Lance ${hh}${by ? ` · ${by}` : ''}`, kind: 'buffer' }, r.clean ? undefined : '@program');
@@ -1004,6 +1004,7 @@ app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 
 /* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
 const celcam = registerCelcam(app, {
   airLock,
+  obsRecords: (cam) => !!cameras.status(`cel-${cam}`.toLowerCase().replace(/[^a-z0-9-]/g, ''))?.recording,
   hub,
   port: PORT,
   liveScene: () => loadSettings().replay.liveScene,
@@ -1044,7 +1045,7 @@ const lances = registerLances(app, {
   live: () => goLive(),
   vinhetaFile,
   phoneClips: async (from, to, label) => {
-    const [a, b] = await Promise.all([celcam.cutPhones(from, to, label), cameras.cutTake('multiview', from, to, `Multiview — ${label}`).catch(() => null)]);
+    const [a, b] = await Promise.all([cameras.cutPhones(from, to, label), cameras.cutTake('multiview', from, to, `Multiview — ${label}`).catch(() => null)]);
     return a + (b ? 1 : 0);
   },
 });
