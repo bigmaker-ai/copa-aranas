@@ -416,6 +416,7 @@
       </div>
       <div class="card" style="text-align:center">
         <div class="lbl" style="text-align:left">replay ao vivo — navegar no lance, zoom, câmera lenta</div>
+        <button id="repLiveGame" style="width:100%;font-size:17px;padding:16px 8px;margin-bottom:8px;background:#3a1210;border:2px solid #ff5a4f;color:#ffd9d5">🔴 VER O JOGO AGORA (gravação ao vivo)</button>
         <button id="repStudio" style="width:100%;font-size:17px;padding:16px 8px">🎬 ABRIR O REPLAY (navegar · zoom · lento)</button>
         <p class="hint" style="margin-bottom:0">Vem do PC pelo Wi-Fi (não gasta internet). O que você fizer lá é o que vai pro ar ao apertar ▶ NO AR.</p>
       </div>
@@ -650,6 +651,7 @@
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
+  $('repLiveGame').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile?live=1', '_blank'); else location.href = '/replay-mobile?live=1'; };
   $('repStudio').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile', '_blank'); else location.href = '/replay-mobile'; };
   $('tabTl').onclick = () => showTab('tl');
   $('tabMu').onclick = () => showTab('mu');

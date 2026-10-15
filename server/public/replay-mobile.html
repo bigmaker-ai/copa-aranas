@@ -80,6 +80,7 @@
     </div>
   </div>
 
+  <div style="padding:0 10px 8px"><button id="bLiveGame" style="width:100%;background:#3a1210;border:2px solid #ff5a4f;color:#ffd9d5;font-size:17px;padding:14px 8px">🔴 VER O JOGO AGORA (gravação ao vivo)</button></div>
   <div class="tabs">
     <button id="tLances" class="on">⏺ Lances</button>
     <button id="tFull">🎥 Jogo inteiro</button>
@@ -95,6 +96,7 @@
      O vídeo vem do PC da transmissão pelo Wi-Fi (não gasta internet). */
   const $ = (id) => document.getElementById(id);
   const v = $('v');
+  const LIVE = /[?&]live=1/.test(location.search);
   let clips = [], listTab = 'lances', clipId = null, rate = 1, armed = false, onAir = false;
   const zoom = { s: 1, x: 0.5, y: 0.5 };
   const toast = (t, bad) => { const el = $('toast'); el.textContent = t; el.style.color = bad ? '#ff9b8f' : '#8dff86'; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.display = 'none'), 2400); };
@@ -110,7 +112,7 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       // abriu agora: continua de onde o Studio estava (é o quadro que está na saída)
-      if (m.type === 'studio' && m.s && !gotInitial) { gotInitial = true; if (!armed && m.s.clip) restore(m.s); }
+      if (m.type === 'studio' && m.s && !gotInitial) { gotInitial = true; if (!armed && !LIVE && m.s.clip) restore(m.s); }
     };
     ws.onclose = () => setTimeout(connect, 1000);
     ws.onerror = () => ws.close();
@@ -143,12 +145,16 @@
   function extended(id) { clipId = id; sendT = 0; send(); renderList(); paint(); }
   /** pula pro "agora" da gravação (o fim do que já foi gravado) */
   function goLiveEdge() {
-    const c = clips.find((x) => x.full && x.growing && LiveClip.base(x.id)) || clips.find((x) => x.full && LiveClip.base(x.id));
-    if (!c) return toast('nenhuma gravação do jogo inteiro ainda', true);
-    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); paint(); send(); };
+    const full = clips.filter((x) => x.full && LiveClip.base(x.id));
+    const c = full.find((x) => x.growing && /^g~limpa~/.test(x.id)) || full.find((x) => x.growing) || full.sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (!c) return toast('nenhuma gravação do jogo inteiro ainda — a câmera limpa grava sozinha com o OBS na coleção da Copa', true);
+    listTab = 'full'; $('tFull').classList.add('on'); $('tLances').classList.remove('on');
+    if (!c.growing) toast('não está gravando agora: abri a última gravação do jogo inteiro');
+    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); v.play().catch(() => {}); paint(); send(); };
     if (LiveClip.base(clipId) === LiveClip.base(c.id)) {
       if (!LiveClip.extend(v, clipId, clips, (id) => { extended(id); toEnd(); }, { force: true })) toEnd();
     } else loadClip(c.id, { t: -3, play: true });
+    renderList();
   }
   function renderList() {
     // gravação contínua (o jogo inteiro num vídeo só) primeiro; partes antigas do OBS por último
@@ -266,6 +272,7 @@
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', up);
   $('bEdge').onclick = goLiveEdge;
+  $('bLiveGame').onclick = goLiveEdge;
   $('bZoom0').onclick = () => { zoom.s = 1; zoom.x = zoom.y = 0.5; paintZoom(); send(); };
   window.addEventListener('resize', paintZoom);
 
@@ -294,7 +301,7 @@
   $('btnBack').onclick = (e) => { e.stopPropagation(); if (history.length > 1) history.back(); else { window.close(); location.href = '/movel'; } };
   $('btnBack').addEventListener('pointerdown', (e) => e.stopPropagation());
   connect();
-  refreshClips();
+  refreshClips().then(() => { if (LIVE) goLiveEdge(); });
   pollInfo();
   setInterval(refreshClips, 3000);
   setInterval(pollInfo, 2000);
