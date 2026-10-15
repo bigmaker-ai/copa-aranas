@@ -43,6 +43,18 @@ export function vcamConfig(): { type: number; source?: string; scene?: string } 
     return null;
   }
 }
+/** nome da coleção aberta no OBS se ela NÃO tem a cena ao vivo da Copa (senão null) */
+function otherCollection(liveScene: string): string | null {
+  const f = collectionFile();
+  if (!f) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const has = (j.sources as Array<{ id: string; name: string }>).some((x) => x.id === 'scene' && x.name === liveScene);
+    return has ? null : String(j.name ?? path.basename(f, '.json'));
+  } catch {
+    return null;
+  }
+}
 /** a fonte de câmera (captura) da cena ao vivo, pelo arquivo do OBS */
 function liveCameraSource(liveScene: string): string | null {
   const f = collectionFile();
@@ -96,6 +108,9 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
   const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
 
   const vcamWarn = () => {
+    // OBS aberto numa coleção que não é da Copa (ex.: uma coleção pessoal): não é problema do sistema, só avisa
+    const other = otherCollection(deps.liveScene());
+    if (other) return `o OBS está na coleção "${other}", que não é da Copa — abra a coleção da Copa no OBS e a gravação começa sozinha`;
     const v = vcamConfig();
     if (v && v.type !== 2 && v.type !== 1) return 'a Câmera Virtual do OBS está mostrando o PROGRAMA (com placar) — clique em "CONFIGURAR CÂMERA LIMPA"';
     return '';
