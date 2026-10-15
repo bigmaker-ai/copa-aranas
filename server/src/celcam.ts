@@ -386,8 +386,8 @@ export function registerCelcam(
   setInterval(() => void convertPending(), 15_000);
 
   /** gravações completas: um vídeo por celular por sessão (pedaços seguidos, sem buraco > 2 min) */
-  async function phoneGroups(): Promise<Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; growing: boolean }>> {
-    const out: Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; growing: boolean }> = [];
+  async function phoneGroups(): Promise<Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; seconds: number; growing: boolean; cam: string; name: string }>> {
+    const out: Array<{ key: string; label: string; files: string[]; frags: number; startedAt: number; seconds: number; growing: boolean; cam: string; name: string }> = [];
     let root = '';
     try { root = await recDir(); } catch { return out; }
     const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -410,7 +410,7 @@ export function registerCelcam(
         if (!g) continue;
         const end = sess[0].start + groupSeconds(g) * 1000;
         const live = segs.size > 0 && [...segs.values()].some((x) => x.cam === d && Date.now() - x.lastAt < 30_000);
-        out.push({ key: `cel~${d}~${sess[0].start}`, label: `📱 ${name} · ${hhmm(sess[0].start)}–${hhmm(end)} (jogo inteiro${live ? ', gravando' : ''})`, files, frags: g.frags.length, startedAt: sess[0].start, growing: live });
+        out.push({ key: `cel~${d}~${sess[0].start}`, label: `📱 ${name} · ${hhmm(sess[0].start)}–${hhmm(end)} (jogo inteiro${live ? ', gravando' : ''})`, files, frags: g.frags.length, startedAt: sess[0].start, seconds: groupSeconds(g), growing: live, cam: d, name });
       }
     }
     return out;

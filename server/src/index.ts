@@ -801,6 +801,9 @@ app.get('/api/studio/clips', async (_req, res) => {
     growing: boolean;
     /** gravação do jogo inteiro (partes do backup, celulares, multiview) → aba JOGO INTEIRO */
     full: boolean;
+    /** jogo inteiro contínuo: segundos gravados + nome curto do ângulo (pra trocar de câmera no mesmo instante) */
+    seconds?: number;
+    angle?: string;
   }> = [];
   for (const dir of await studioAllowedDirs()) {
     let names: string[] = [];
@@ -838,12 +841,12 @@ app.get('/api/studio/clips', async (_req, res) => {
   }
   // câmera limpa / multiview: cada gravação = UM vídeo (pedaços juntados no servidor)
   for (const g of await cameras.studioGroups().catch(() => [])) {
-    clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing });
+    clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing, seconds: g.seconds, angle: g.camId === 'limpa' ? '🎥 Câmera limpa' : g.camId === 'multiview' ? '🔲 Multiview' : `🎥 ${g.camId}` });
   }
   for (const g of await celcam.phoneGroups().catch(() => [])) {
     const n = g.growing ? Math.max(1, Math.floor(g.frags / 10) * 10) : g.frags;
     const [, cam, start] = g.key.split('~');
-    clips.push({ full: true, id: `c~${cam}~${start}~${n}`, name: g.label, label: g.label, kind: 'cam', createdAt: g.startedAt, size: 0, growing: g.growing });
+    clips.push({ full: true, id: `c~${cam}~${start}~${n}`, name: g.label, label: g.label, kind: 'cam', createdAt: g.startedAt, size: 0, growing: g.growing, seconds: g.seconds, angle: `📱 ${g.name}` });
   }
   clips.sort((a, b) => b.createdAt - a.createdAt);
   res.json({ ok: true, clips: clips.slice(0, 300) });

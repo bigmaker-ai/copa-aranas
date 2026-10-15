@@ -97,3 +97,31 @@ window.LiveClip.extend = function (v, curId, clips, done, opts) {
   window.LiveClip.swap(v, `/studio-media/${nw.id}`, { t: opts.t }).then((ok) => { if (ok) done(nw.id); });
   return true;
 };
+
+/**
+ * ÂNGULOS: as gravações contínuas (câmera limpa, multiview, cada celular) têm a hora real do 1º
+ * quadro (createdAt). Pra trocar de câmera NO MESMO INSTANTE: hora real = início + posição.
+ * Devolve os outros ângulos que têm aquele instante gravado, com a posição certa em cada um.
+ */
+window.LiveClip.angles = function (clips, curId, curT) {
+  const cur = clips.find((c) => c.id === curId) ||
+    clips.find((c) => window.LiveClip.base(c.id) && window.LiveClip.base(c.id) === window.LiveClip.base(curId));
+  if (!cur || !window.LiveClip.base(cur.id)) return [];
+  const wall = cur.createdAt + (curT || 0) * 1000;
+  const out = [];
+  for (const c of clips) {
+    if (!c.full || !c.angle || !window.LiveClip.base(c.id)) continue;
+    const t = (wall - c.createdAt) / 1000;
+    const len = c.seconds || 0;
+    const has = t >= -2 && (c.growing || t <= len + 2);
+    out.push({ clip: c, t: Math.max(0, t), has, current: window.LiveClip.base(c.id) === window.LiveClip.base(cur.id) });
+  }
+  // um botão por câmera: a gravação que tem o instante (ou a mais nova)
+  const by = new Map();
+  for (const a of out.sort((x, y) => y.clip.createdAt - x.clip.createdAt)) {
+    const k = a.clip.angle;
+    const prev = by.get(k);
+    if (!prev || (!prev.has && a.has) || a.current) by.set(k, a);
+  }
+  return [...by.values()].sort((x, y) => (x.clip.angle > y.clip.angle ? 1 : -1));
+};

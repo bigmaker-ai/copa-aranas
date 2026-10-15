@@ -230,6 +230,7 @@
       <button id="tabFull" title="gravação completa: partes do jogo, celulares e multiview">JOGO INTEIRO</button>
       <button id="tabCampo">CAMPO 3D</button>
     </div>
+    <div id="angles" class="hidden" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 8px 0"></div>
     <button id="btnLiveGame" title="abre a gravação do jogo inteiro no momento atual (vai crescendo sozinha)"
       style="margin:8px;padding:10px;border-radius:10px;border:1px solid #ff5a4f;background:#3a1210;color:#ffd9d5;font-weight:900;letter-spacing:1px;cursor:pointer">🔴 VER O JOGO AGORA (gravação ao vivo)</button>
     <div id="calPanel"></div>
@@ -893,6 +894,41 @@
   $('tabClips').onclick = () => setTab('clips');
   $('tabFull').onclick = () => setTab('full');
   $('tabCampo').onclick = () => setTab('campo');
+
+  /* ── ÂNGULOS: mesma hora do lance em outra câmera (câmera limpa, multiview, celulares) ── */
+  let angSig = '';
+  function renderAngles() {
+    const box = $('angles');
+    const list = clipId ? LiveClip.angles(clips, clipId, v.currentTime || 0) : [];
+    const sig = list.map((a) => `${a.clip.id}${a.has}${a.current}`).join('|');
+    if (sig === angSig) return;
+    angSig = sig;
+    box.classList.toggle('hidden', list.length < 2);
+    box.style.display = list.length < 2 ? 'none' : 'flex';
+    box.innerHTML = '';
+    for (const a of list) {
+      const b = document.createElement('button');
+      b.textContent = a.clip.angle;
+      b.className = a.current ? 'on' : '';
+      b.style.cssText = `flex:1 1 45%;padding:7px 6px;border-radius:8px;border:1px solid ${a.current ? '#33e02a' : '#2e4538'};background:${a.current ? '#173022' : '#14211b'};color:#e8f5ec;font-weight:800;cursor:pointer;opacity:${a.has || a.current ? 1 : 0.35}`;
+      b.disabled = !a.has && !a.current;
+      b.title = a.has ? 'ver este instante nesta câmera' : 'esta câmera não gravou este instante';
+      b.onclick = () => {
+        if (a.current) return;
+        const now = LiveClip.angles(clips, clipId, v.currentTime || 0).find((x) => x.clip.angle === a.clip.angle);
+        if (!now || !now.has) return toast('essa câmera não gravou esse momento', true);
+        switchAngle(now);
+      };
+      box.appendChild(b);
+    }
+  }
+  function switchAngle(a) {
+    const play = !v.paused;
+    setTab('full');
+    loadClip(a.clip.id, { t: a.t, play });
+    toast(`${a.clip.angle} — mesmo momento`);
+  }
+  setInterval(renderAngles, 1000);
   /** abre a gravação contínua do jogo inteiro no "agora" (o fim do que já foi gravado) */
   /** por que a câmera limpa não está gravando (pra explicar no aviso) */
   async function whyNotRecording() {
