@@ -238,6 +238,7 @@
       <button id="tabEq" class="on">🎥 Câmera e intercom</button>
       <button id="tabRep">⏺ Replay</button>
       <button id="tabSc">⚽ Placar</button>
+      <button id="tabTl">📺 Telas</button>
       <button id="tabMu">🎵 Música</button>
       <button id="tabEsc">📋 Escalação</button>
       <button id="tabSub">🔄 Substituição</button>
@@ -292,6 +293,27 @@
           <button class="off" id="lowOff" style="grid-column:1 / -1">✕ tirar a escalação do rodapé</button>
         </div>
       </div>
+    </div>
+
+    <!-- ABA TELAS NO AR -->
+    <div id="paneTl" class="hidden">
+      <div class="card c-tela">
+        <div class="lbl">telas no ar (toque 2 vezes pra trocar)</div>
+        <div class="telas">
+          <button data-tela="inicio">⏳ COMEÇAREMOS EM INSTANTES</button>
+          <button data-tela="intervalo">☕ INTERVALO</button>
+          <button data-tela="patrocinio">🏷️ PATROCÍNIO</button>
+          <button data-tela="outra" disabled style="opacity:.5">📺 <span id="telaOutra">outra cena</span></button>
+          <button data-tela="principal" class="main">🎥 CENA PRINCIPAL (o jogo)</button>
+          <button data-tela="apresentador" class="apres">🎙 CÂMERA DO APRESENTADOR</button>
+        </div>
+        <div class="row" style="margin-top:8px;align-items:center">
+          <span class="hint" style="margin:0;white-space:nowrap">⚙ apresentador na ATEM:</span>
+          <select id="apresIn" style="margin:0"></select>
+        </div>
+        <div class="hint" style="margin-top:8px">🔇 No "Começaremos" e no "Intervalo" o microfone fica mudo sozinho (só o som das propagandas) e volta na cena principal.</div>
+      </div>
+      <div class="msg" id="tlMsg"></div>
     </div>
 
     <!-- ABA MÚSICA -->
@@ -362,22 +384,6 @@
           <div class="lbl">escolha o tempo (aparece no placar com a barrinha do patrocinador)</div>
           <div class="stopRow" id="scStop"></div>
         </div>
-      </div>
-      <div class="card c-tela">
-        <div class="lbl">telas no ar (toque 2 vezes pra trocar)</div>
-        <div class="telas">
-          <button data-tela="inicio">⏳ COMEÇAREMOS EM INSTANTES</button>
-          <button data-tela="intervalo">☕ INTERVALO</button>
-          <button data-tela="patrocinio">🏷️ PATROCÍNIO</button>
-          <button data-tela="outra" disabled style="opacity:.5">📺 <span id="telaOutra">outra cena</span></button>
-          <button data-tela="principal" class="main">🎥 CENA PRINCIPAL (o jogo)</button>
-          <button data-tela="apresentador" class="apres">🎙 CÂMERA DO APRESENTADOR</button>
-        </div>
-        <div class="row" style="margin-top:8px;align-items:center">
-          <span class="hint" style="margin:0;white-space:nowrap">⚙ apresentador na ATEM:</span>
-          <select id="apresIn" style="margin:0"></select>
-        </div>
-        <div class="hint" style="margin-top:8px">🔇 No "Começaremos" e no "Intervalo" o microfone fica mudo sozinho (só o som das propagandas) e volta na cena principal.</div>
       </div>
     </div>
 
@@ -630,12 +636,16 @@
     $('tabEq').classList.toggle('on', t === 'eq');
     $('tabRep').classList.toggle('on', t === 'rep');
     $('tabSc').classList.toggle('on', t === 'sc');
-    if (t === 'sc') { loadState(); loadCena(); }
+    if (t === 'sc') loadState();
+    $('paneTl').classList.toggle('hidden', t !== 'tl');
+    $('tabTl').classList.toggle('on', t === 'tl');
+    if (t === 'tl') loadCena();
     if (t === 'rep') pollRep();
   }
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
+  $('tabTl').onclick = () => showTab('tl');
   $('tabMu').onclick = () => showTab('mu');
   $('tabEsc').onclick = () => showTab('esc');
   $('tabSub').onclick = () => showTab('sub');
@@ -941,8 +951,8 @@
       sel.innerHTML = '<option value="">— escolha —</option>' + ins.map((i) => `<option value="${i.id}"${i.id === r.apresInput ? ' selected' : ''}>${i.name} (entrada ${i.id})</option>`).join('');
     }
   }
-  $('apresIn').onchange = async (e) => { const r = await api('/api/cena/apresentador/cfg', { input: Number(e.target.value) }); say($('scMsg'), r.ok ? `✔ apresentador = entrada ${r.input} da ATEM` : r.error, r.ok); };
-  setInterval(() => { if (tab === 'sc') loadCena(); }, 2000);
+  $('apresIn').onchange = async (e) => { const r = await api('/api/cena/apresentador/cfg', { input: Number(e.target.value) }); say($('tlMsg'), r.ok ? `✔ apresentador = entrada ${r.input} da ATEM` : r.error, r.ok); };
+  setInterval(() => { if (tab === 'tl') loadCena(); }, 2000);
   const TELA_GO = {
     inicio: () => api('/api/telas/air', { tela: 'inicio' }),
     intervalo: () => api('/api/telas/air', { tela: 'intervalo' }),
@@ -970,7 +980,7 @@
       b.classList.remove('armed');
       b.innerHTML = label;
       const r = await TELA_GO[k]();
-      say($('scMsg'), r.ok ? TELA_TXT[k] : (r.error || 'não deu certo'), r.ok);
+      say($('tlMsg'), r.ok ? TELA_TXT[k] : (r.error || 'não deu certo'), r.ok);
       if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [200, 80, 200]);
       setTimeout(loadCena, 600);
     };

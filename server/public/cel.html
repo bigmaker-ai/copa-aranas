@@ -138,6 +138,7 @@
       <div class="t">MENU · a câmera continua mandando imagem</div>
       <button data-go="rep">⏺ Replay</button>
       <button data-go="sc">⚽ Placar</button>
+      <button data-go="tl">📺 Telas no ar</button>
       <button data-go="mu">🎵 Música</button>
       <button data-go="esc">📋 Escalação</button>
       <button data-go="sub">🔄 Substituição</button>
@@ -589,7 +590,7 @@
   /* ── ☰ menu do modo câmera ── */
   const QS = new URLSearchParams(location.search);
   if (QS.get('nome') && !$('name').value) $('name').value = QS.get('nome');
-  const TITLES = { rep: '⏺ Replay', sc: '⚽ Placar', mu: '🎵 Música', esc: '📋 Escalação', sub: '🔄 Substituição' };
+  const TITLES = { rep: '⏺ Replay', sc: '⚽ Placar', tl: '📺 Telas no ar', mu: '🎵 Música', esc: '📋 Escalação', sub: '🔄 Substituição' };
   setInterval(() => document.body.classList.toggle('camOn', !$('step2').classList.contains('hidden')), 500);
   $('menuBtn').onclick = () => $('menuDrawer').classList.add('open');
   $('menuDrawer').onclick = (e) => { if (e.target === $('menuDrawer')) $('menuDrawer').classList.remove('open'); };
