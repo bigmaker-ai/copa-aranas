@@ -80,7 +80,7 @@
     </div>
   </div>
 
-  <div style="padding:0 10px 8px"><button id="bLiveGame" style="width:100%;background:#3a1210;border:2px solid #ff5a4f;color:#ffd9d5;font-size:17px;padding:14px 8px">🔴 VER O JOGO AGORA (gravação ao vivo)</button></div>
+  <div style="padding:0 10px 8px"><button id="bLiveGame" style="width:100%;background:#3a1210;border:2px solid #ff5a4f;color:#ffd9d5;font-size:17px;padding:14px 8px">🔴 VER O JOGO AGORA (gravação ao vivo)</button><div id="liveWhy" class="hidden" style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#3a2a0c;border:1px solid #ffb020;color:#ffe2a8;font-size:13px;font-weight:700"></div></div>
   <div class="tabs">
     <button id="tLances" class="on">⏺ Lances</button>
     <button id="tFull">🎥 Jogo inteiro</button>
@@ -144,14 +144,29 @@
   }
   function extended(id) { clipId = id; sendT = 0; send(); renderList(); paint(); }
   /** pula pro "agora" da gravação (o fim do que já foi gravado) */
-  function goLiveEdge() {
+  /** por que a câmera limpa não está gravando (pra explicar no aviso) */
+  async function whyNotRecording() {
+    try {
+      const r = await fetch('/api/cameras').then((x) => x.json());
+      const c = (r.cams || []).find((x) => x.id === 'limpa');
+      if (c && c.recording) return '';
+      return (c && c.lastError) || 'a câmera limpa não está gravando — ela começa sozinha quando o OBS está aberto na coleção da Copa';
+    } catch { return 'sem conexão com o PC'; }
+  }
+  async function goLiveEdge() {
     const full = clips.filter((x) => x.full && LiveClip.base(x.id));
-    const c = full.find((x) => x.growing && /^g~limpa~/.test(x.id)) || full.find((x) => x.growing) || full.sort((a, b) => b.createdAt - a.createdAt)[0];
-    if (!c) return toast('nenhuma gravação do jogo inteiro ainda — a câmera limpa grava sozinha com o OBS na coleção da Copa', true);
-    listTab = 'full'; $('tFull').classList.add('on'); $('tLances').classList.remove('on');
-    if (!c.growing) toast('não está gravando agora: abri a última gravação do jogo inteiro');
+    // sem gravação contínua: abre o vídeo mais novo do jogo inteiro (partes antigas do OBS) no fim
+    const c = full.find((x) => x.growing && /^g~limpa~/.test(x.id)) || full.find((x) => x.growing) ||
+      full.sort((a, b) => b.createdAt - a.createdAt)[0] || clips.filter((x) => x.full).sort((a, b) => b.createdAt - a.createdAt)[0];
+    listTab = 'full'; $('tFull').classList.add('on'); $('tLances').classList.remove('on'); renderList();
+    if (!c || !c.growing) {
+      const why = await whyNotRecording();
+      $('liveWhy').textContent = `⚠ não está gravando o jogo agora: ${why}.` + (c ? ' Abri o último vídeo gravado.' : '');
+      $('liveWhy').classList.remove('hidden');
+      if (!c) return;
+    } else $('liveWhy').classList.add('hidden');
     const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); v.play().catch(() => {}); paint(); send(); };
-    if (LiveClip.base(clipId) === LiveClip.base(c.id)) {
+    if (LiveClip.base(c.id) && LiveClip.base(clipId) === LiveClip.base(c.id)) {
       if (!LiveClip.extend(v, clipId, clips, (id) => { extended(id); toEnd(); }, { force: true })) toEnd();
     } else loadClip(c.id, { t: -3, play: true });
     renderList();

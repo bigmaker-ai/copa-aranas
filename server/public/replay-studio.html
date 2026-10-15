@@ -894,17 +894,31 @@
   $('tabFull').onclick = () => setTab('full');
   $('tabCampo').onclick = () => setTab('campo');
   /** abre a gravação contínua do jogo inteiro no "agora" (o fim do que já foi gravado) */
+  /** por que a câmera limpa não está gravando (pra explicar no aviso) */
+  async function whyNotRecording() {
+    try {
+      const r = await fetch('/api/cameras').then((x) => x.json());
+      const c = (r.cams || []).find((x) => x.id === 'limpa');
+      if (c && c.recording) return '';
+      return (c && c.lastError) || 'a câmera limpa não está gravando — ela começa sozinha quando o OBS está aberto na coleção da Copa';
+    } catch { return 'sem conexão com o PC'; }
+  }
   async function goLiveGame() {
     await refreshClips();
     const full = clips.filter((c) => c.full && LiveClip.base(c.id));
-    const c = full.find((x) => x.growing && /^g~limpa~/.test(x.id)) || full.find((x) => x.growing) || full.sort((a, b) => b.createdAt - a.createdAt)[0];
-    if (!c) return toast('nenhuma gravação do jogo inteiro ainda — a câmera limpa grava sozinha com o OBS na coleção da Copa', true);
+    const c = full.find((x) => x.growing && /^g~limpa~/.test(x.id)) || full.find((x) => x.growing) ||
+      full.sort((a, b) => b.createdAt - a.createdAt)[0] || clips.filter((x) => x.full).sort((a, b) => b.createdAt - a.createdAt)[0];
     setTab('full');
+    if (!c || !c.growing) {
+      const why = await whyNotRecording();
+      toast(`não está gravando o jogo agora: ${why}` + (c ? ' — abri o último vídeo gravado' : ''), true);
+      if (!c) return;
+    }
     const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); v.play().catch(() => {}); send(); };
-    if (LiveClip.base(clipId) === LiveClip.base(c.id)) {
+    if (LiveClip.base(c.id) && LiveClip.base(clipId) === LiveClip.base(c.id)) {
       if (!LiveClip.extend(v, clipId, clips, (id) => { clipId = id; renderList(); toEnd(); }, { force: true })) toEnd();
     } else loadClip(c.id, { t: -3, play: true });
-    toast(c.growing ? '🔴 jogo ao vivo (vai crescendo sozinho)' : 'abri a última gravação do jogo inteiro (não está gravando agora)');
+    if (c.growing) toast('🔴 jogo ao vivo (vai crescendo sozinho)');
   }
   $('btnLiveGame').onclick = goLiveGame;
 
