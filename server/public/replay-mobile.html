@@ -7,14 +7,15 @@
 <style>
   :root { --bg:#0b120e; --card:#14211b; --line:#23352b; --muted:#8fae9b; --text:#e8f5ec; --green:#33e02a; --red:#ff3b30; --amber:#ffb020; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; overscroll-behavior: none; }
-  body { display: flex; flex-direction: column; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 15px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  /* a página inteira rola (lista de vídeos embaixo); o vídeo fica preso no topo enquanto rola */
+  body { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   button { font: inherit; font-weight: 800; color: var(--text); background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 12px 8px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   button:active { transform: scale(.97); }
   button.on { background: var(--green); color: #052; border-color: var(--green); }
   .hidden { display: none !important; }
   /* vídeo */
-  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; touch-action: none; flex: none; }
+  #stage { position: sticky; top: 0; z-index: 5; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; touch-action: none; }
   #v { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; }
   #hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; pointer-events: none; }
   #hud span { background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; }
@@ -39,7 +40,8 @@
   /* lista */
   .tabs { display: flex; gap: 6px; padding: 0 10px; }
   .tabs button { flex: 1; padding: 10px; }
-  #list { flex: 1; overflow-y: auto; padding: 8px 10px 20px; display: flex; flex-direction: column; gap: 6px; }
+  #list { padding: 8px 10px 40px; display: flex; flex-direction: column; gap: 6px; }
+  .tabs { position: sticky; top: calc(100vw * 9 / 16); z-index: 4; background: var(--bg); padding-top: 6px; padding-bottom: 6px; }
   .clip { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px; }
   .clip.sel { border-color: var(--green); background: #173022; }
   .clip .th { width: 96px; height: 54px; border-radius: 8px; background: #0a0f0c center/cover no-repeat; flex: none; }
@@ -219,7 +221,7 @@
       b.innerHTML = `<span class="th" style="${c.thumb ? `background-image:url('${c.thumb}')` : ''}"></span><span><div class="nm">${c.label.replace(/</g, '&lt;')}</div><div class="mt">${c.growing && LiveClip.base(c.id) ? '<b style="color:#ff6b61">● AO VIVO · cresce sozinho</b> · ' : ''}${new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${c.growing ? ' · gravando' : ''}</div></span>`;
       b.onclick = () => {
         if (onAir && c.id !== clipId && !b.dataset.armed) { b.dataset.armed = '1'; toast('está NO AR: toque de novo pra trocar o lance'); setTimeout(() => delete b.dataset.armed, 2500); return; }
-        loadClip(c.id, { t: 0, play: false });
+        loadClip(c.id, { t: 0, play: false }); window.scrollTo({ top: 0, behavior: 'smooth' });
       };
       $('list').appendChild(b);
     }
