@@ -1,4 +1,5 @@
 import { YoutubeCard } from './YoutubeCard.js';
+import { AtualizarCard } from './AtualizarCard.js';
 import { useCallback, useEffect, useState } from 'react';
 import { httpBase } from './serverAddr.js';
 import { MatchPicker } from './MatchPicker.js';
@@ -94,6 +95,7 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
     <div className="prep">
       <MatchPicker gameRunning={gameRunning} />
       <YoutubeCard />
+      <AtualizarCard />
       <div className={`prep-hero ${pre.ready ? 'ok' : ''}`}>
         {pre.ready ? '✅ TUDO PRONTO PRA TRANSMITIR' : `${pre.fails > 1 ? `Faltam ${pre.fails} passos` : 'Falta 1 passo'} — siga de cima pra baixo`}
       </div>

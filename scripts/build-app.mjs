@@ -11,7 +11,10 @@ const targets = [
   { app: 'overlay', out: 'app-build/overlay', copyPublicDir: false },
   { app: 'control-panel', out: 'app-build/painel', copyPublicDir: true },
 ];
-for (const t of targets) {
+// só uma parte:  node scripts/build-app.mjs painel   (ou overlay) — o overlay novo faz a fonte do
+// OBS recarregar sozinha (o placar pisca), então dá pra publicar só o painel no meio de uma gravação
+const only = process.argv[2];
+for (const t of targets.filter((x) => !only || x.out.endsWith(only))) {
   const root = path.join(ROOT, t.app);
   console.log(`\n== ${t.app} → ${t.out}`);
   await build({

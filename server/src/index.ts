@@ -81,6 +81,7 @@ import { registerTabela } from './tabela.js';
 import { registerRede } from './rede.js';
 import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
+import { registerAtualizar } from './atualizar.js';
 import { registerYoutube } from './youtube.js';
 import { registerMelhores } from './melhores.js';
 
@@ -1257,6 +1258,8 @@ app.post('/api/match/reset', (_req, res) => {
 });
 /* TRANSMISSÃO NO YOUTUBE: link + chave de cada jogo salvos antes; escolheu o jogo → OBS manda o sinal e abre o Studio */
 const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
+/* atualizar o programa pelo painel (baixa do GitHub e religa) */
+registerAtualizar(app);
 
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,
   onNewMatch: (m) => {
