@@ -180,3 +180,16 @@ Precisa do Python (a Parte A instala). Se não tiver Python, use o `INICIAR.bat`
 | Celular não acha o PC | Firewall (rode o setup de novo) ou celular em outro Wi-Fi. |
 | Fotos não aparecem no celular | Abra cada time no app uma vez **no Wi-Fi do PC** pra baixar. |
 | `@aranas/shared` não encontrado | Você moveu a pasta → rode `npm install` de novo. |
+
+## Atualizar o programa (todos os PCs)
+
+1. Neste PC (o do desenvolvimento) as mudanças vão pro GitHub como sempre.
+2. No outro PC: abra o painel (ícone **Copa Aranãs** na área de trabalho) → aba **Preparar** →
+   cartão **🔄 Atualizar o programa** → **⬇ ATUALIZAR AGORA**. Ele baixa, instala o que mudou e
+   religa sozinho (uns segundos sem placar — nunca com a transmissão no ar; o botão recusa).
+3. **Primeira vez num PC novo** (repositório é privado): no mesmo cartão abra
+   "🔑 PC novo" → **CRIAR A CHAVE DESTE PC** → **copiar** → no GitHub, com o seu login:
+   projeto → Settings → **Deploy keys** → **Add deploy key** → cole, **sem** marcar
+   "Allow write access". Essa chave só consegue BAIXAR este projeto; a parte secreta fica só
+   naquele PC (`C:\Users\<usuário>\.ssh\copa-aranas-atualizar`), nada da sua conta fica lá.
+   PC perdido/vendido → apague a chave dele no GitHub.
