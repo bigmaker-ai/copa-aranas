@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Replay · celular</title>
+<style>
+  :root { --bg:#0b120e; --card:#14211b; --line:#23352b; --muted:#8fae9b; --text:#e8f5ec; --green:#33e02a; --red:#ff3b30; --amber:#ffb020; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; }
+  button { font: inherit; font-weight: 800; color: var(--text); background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 12px 8px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  button:active { transform: scale(.97); }
+  button.on { background: var(--green); color: #052; border-color: var(--green); }
+  .hidden { display: none !important; }
+  /* vídeo */
+  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; touch-action: none; flex: none; }
+  #v { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; }
+  #hud { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; pointer-events: none; }
+  #hud span { background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; }
+  #airBadge { position: absolute; right: 8px; top: 8px; background: var(--red); color: #fff; padding: 4px 10px; border-radius: 8px; font-weight: 900; font-size: 13px; letter-spacing: 1px; display: none; }
+  body.onair #airBadge { display: block; animation: p 1s infinite; }
+  @keyframes p { 50% { opacity: .6; } }
+  body.onair #stage { box-shadow: inset 0 0 0 4px var(--red); }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 20px; }
+  /* controles */
+  .ctl { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 6px; }
+  .row > * { flex: 1; }
+  #time { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 700; font-size: 13px; }
+  input[type=range] { width: 100%; height: 34px; accent-color: var(--green); }
+  #btnPlay { font-size: 22px; flex: 1.4; }
+  .air { display: flex; gap: 8px; }
+  #btnAir { flex: 1; background: var(--red); border-color: var(--red); color: #fff; font-size: 18px; padding: 14px 8px; }
+  #btnLive { flex: 1; background: #12301c; border: 2px solid var(--green); color: #c8ffc4; font-size: 18px; padding: 14px 8px; }
+  /* lista */
+  .tabs { display: flex; gap: 6px; padding: 0 10px; }
+  .tabs button { flex: 1; padding: 10px; }
+  #list { flex: 1; overflow-y: auto; padding: 8px 10px 20px; display: flex; flex-direction: column; gap: 6px; }
+  .clip { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px; }
+  .clip.sel { border-color: var(--green); background: #173022; }
+  .clip .th { width: 96px; height: 54px; border-radius: 8px; background: #0a0f0c center/cover no-repeat; flex: none; }
+  .clip .nm { font-weight: 800; font-size: 14px; line-height: 1.25; }
+  .clip .mt { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #111c16; border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; font-weight: 800; display: none; z-index: 9; max-width: 90vw; text-align: center; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <video id="v" playsinline muted preload="metadata"></video>
+    <div id="hud"><span id="hudSpeed">1x</span><span id="hudZoom">zoom 1.0x</span></div>
+    <div id="airBadge">● NO AR</div>
+    <button id="btnBack" style="position:absolute;left:8px;bottom:8px;padding:6px 12px;background:rgba(0,0,0,.6);font-size:13px">◀ voltar</button>
+    <div id="empty">Escolha um lance na lista abaixo<br><span style="font-size:12px">dois dedos = zoom · arrastar = mover · toque duplo = sem zoom</span></div>
+  </div>
+
+  <div class="ctl">
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <div id="time"><span id="tNow">00:00.0</span><span id="tDur">00:00.0</span></div>
+    <div class="row">
+      <button id="b5m">−5s</button>
+      <button id="b1m">−1s</button>
+      <button id="bFm">◂ 1q</button>
+      <button id="btnPlay">▶</button>
+      <button id="bFp">1q ▸</button>
+      <button id="b1p">+1s</button>
+    </div>
+    <div class="row" id="speeds">
+      <button data-r="1" class="on">1x</button>
+      <button data-r="0.5">½x</button>
+      <button data-r="0.25">¼x</button>
+      <button data-r="0.1">0,1x</button>
+      <button id="bZoom0">sem zoom</button>
+    </div>
+    <div class="air">
+      <button id="btnAir">▶ NO AR</button>
+      <button id="btnLive">◀ AO VIVO</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button id="tLances" class="on">⏺ Lances</button>
+    <button id="tFull">🎥 Jogo inteiro</button>
+  </div>
+  <div id="list"><div class="hint">carregando…</div></div>
+  <div id="toast"></div>
+
+<script>
+(() => {
+  /* REPLAY STUDIO NO CELULAR — mexe no mesmo replay da saída do OBS (cena REPLAY MANUAL):
+     o que aparece aqui (posição, pausa, velocidade, zoom) é o que vai pro ar quando estiver NO AR.
+     O vídeo vem do PC da transmissão pelo Wi-Fi (não gasta internet). */
+  const $ = (id) => document.getElementById(id);
+  const v = $('v');
+  let clips = [], listTab = 'lances', clipId = null, rate = 1, armed = false, onAir = false;
+  const zoom = { s: 1, x: 0.5, y: 0.5 };
+  const toast = (t, bad) => { const el = $('toast'); el.textContent = t; el.style.color = bad ? '#ff9b8f' : '#8dff86'; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.display = 'none'), 2400); };
+  const fmt = (s) => { if (!isFinite(s)) s = 0; const m = Math.floor(s / 60); return `${String(m).padStart(2, '0')}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const post = (p, b) => fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b ?? {}) }).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+
+  /* ── espelho → saída do OBS ── */
+  let ws = null, gotInitial = false, sendT = 0, sendPending = false;
+  function connect() {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { ws.send(JSON.stringify({ type: 'studio:sub' })); if (armed) send(); };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      // abriu agora: continua de onde o Studio estava (é o quadro que está na saída)
+      if (m.type === 'studio' && m.s && !gotInitial) { gotInitial = true; if (!armed && m.s.clip) restore(m.s); }
+    };
+    ws.onclose = () => setTimeout(connect, 1000);
+    ws.onerror = () => ws.close();
+  }
+  const state = () => ({ clip: clipId, t: v.currentTime || 0, paused: v.paused, rate, zoom: { ...zoom }, smooth: true, audio: 'normal' });
+  /** manda pro OBS (no máximo ~10 vezes por segundo enquanto arrasta) */
+  function send() {
+    if (!armed || !ws || ws.readyState !== 1) return;
+    const now = performance.now();
+    if (now - sendT < 90) { if (!sendPending) { sendPending = true; setTimeout(() => { sendPending = false; send(); }, 95); } return; }
+    sendT = now;
+    ws.send(JSON.stringify({ type: 'studio', s: state() }));
+  }
+  function restore(s) {
+    rate = s.rate || 1;
+    Object.assign(zoom, s.zoom || { s: 1, x: 0.5, y: 0.5 });
+    loadClip(s.clip, { t: s.t, play: !s.paused, silent: true });
+    armed = true;
+  }
+
+  /* ── clipes ── */
+  async function refreshClips() {
+    try {
+      const r = await fetch('/api/studio/clips').then((x) => x.json());
+      if (r.ok) { const sig = JSON.stringify(r.clips.map((c) => c.id)); if (sig !== refreshClips.sig) { refreshClips.sig = sig; clips = r.clips; renderList(); } }
+    } catch { /* PC fora */ }
+  }
+  function renderList() {
+    const vis = clips.filter((c) => !!c.full === (listTab === 'full'));
+    $('list').innerHTML = vis.length ? '' : `<div class="hint">${listTab === 'full' ? 'nenhuma gravação do jogo inteiro ainda' : 'nenhum lance ainda — aperte ⏺ REPLAY quando acontecer um'}</div>`;
+    for (const c of vis) {
+      const b = document.createElement('button');
+      b.className = 'clip' + (c.id === clipId ? ' sel' : '');
+      b.innerHTML = `<span class="th" style="${c.thumb ? `background-image:url('${c.thumb}')` : ''}"></span><span><div class="nm">${c.label.replace(/</g, '&lt;')}</div><div class="mt">${new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${c.growing ? ' · gravando' : ''}</div></span>`;
+      b.onclick = () => {
+        if (onAir && c.id !== clipId && !b.dataset.armed) { b.dataset.armed = '1'; toast('está NO AR: toque de novo pra trocar o lance'); setTimeout(() => delete b.dataset.armed, 2500); return; }
+        loadClip(c.id, { t: 0, play: false });
+      };
+      $('list').appendChild(b);
+    }
+  }
+  function loadClip(id, opt = {}) {
+    if (!id) return;
+    clipId = id;
+    armed = true;
+    $('empty').classList.add('hidden');
+    v.src = `/studio-media/${id}`;
+    v.playbackRate = rate;
+    v.addEventListener('loadedmetadata', () => {
+      v.currentTime = (opt.t ?? 0) < 0 ? Math.max(0, v.duration + opt.t) : opt.t || 0;
+      if (opt.play) v.play().catch(() => {});
+      paint();
+      if (!opt.silent) send();
+    }, { once: true });
+    paintZoom();
+    renderList();
+  }
+  $('tLances').onclick = () => { listTab = 'lances'; $('tLances').classList.add('on'); $('tFull').classList.remove('on'); renderList(); };
+  $('tFull').onclick = () => { listTab = 'full'; $('tFull').classList.add('on'); $('tLances').classList.remove('on'); renderList(); };
+
+  /* ── tocar / pausar / navegar ── */
+  function paint() {
+    $('btnPlay').textContent = v.paused ? '▶' : '❚❚';
+    $('tNow').textContent = fmt(v.currentTime);
+    $('tDur').textContent = fmt(v.duration);
+    if (!seeking && isFinite(v.duration) && v.duration > 0) $('seek').value = String(Math.round((v.currentTime / v.duration) * 1000));
+    $('hudSpeed').textContent = `${rate === 1 ? '1x' : rate === 0.5 ? '½x' : rate === 0.25 ? '¼x' : rate + 'x'}`;
+    document.querySelectorAll('#speeds [data-r]').forEach((b) => b.classList.toggle('on', Number(b.dataset.r) === rate));
+  }
+  v.addEventListener('timeupdate', paint);
+  v.addEventListener('play', () => { paint(); send(); });
+  v.addEventListener('pause', () => { paint(); send(); });
+  v.addEventListener('ended', () => { paint(); send(); });
+  $('btnPlay').onclick = () => { if (!clipId) return; if (v.paused) { if (v.ended) v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); };
+  const jump = (d) => { if (!clipId) return; v.currentTime = clamp(v.currentTime + d, 0, v.duration || 0); paint(); send(); };
+  $('b5m').onclick = () => jump(-5);
+  $('b1m').onclick = () => jump(-1);
+  $('b1p').onclick = () => jump(1);
+  $('bFm').onclick = () => { v.pause(); jump(-1 / 30); };
+  $('bFp').onclick = () => { v.pause(); jump(1 / 30); };
+  let seeking = false;
+  $('seek').addEventListener('input', () => { if (!clipId || !isFinite(v.duration)) return; seeking = true; v.currentTime = (Number($('seek').value) / 1000) * v.duration; $('tNow').textContent = fmt(v.currentTime); send(); });
+  $('seek').addEventListener('change', () => { seeking = false; send(); });
+  document.querySelectorAll('#speeds [data-r]').forEach((b) => (b.onclick = () => { rate = Number(b.dataset.r); v.playbackRate = rate; paint(); send(); }));
+
+  /* ── zoom: dois dedos (pinça), arrastar com um dedo quando ampliado, toque duplo = sem zoom ── */
+  function paintZoom() {
+    zoom.s = clamp(zoom.s, 1, 6);
+    const half = 0.5 / zoom.s;
+    zoom.x = clamp(zoom.x, half, 1 - half);
+    zoom.y = clamp(zoom.y, half, 1 - half);
+    const st = $('stage');
+    const w = st.clientWidth, h = st.clientHeight;
+    v.style.transform = `translate(${w / 2 - zoom.x * w * zoom.s}px, ${h / 2 - zoom.y * h * zoom.s}px) scale(${zoom.s})`;
+    $('hudZoom').textContent = `zoom ${zoom.s.toFixed(1)}x`;
+  }
+  const pts = new Map();
+  let start = null, lastTap = 0;
+  const stage = $('stage');
+  stage.addEventListener('pointerdown', (e) => {
+    stage.setPointerCapture?.(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      const now = Date.now();
+      if (now - lastTap < 300) { zoom.s = 1; zoom.x = zoom.y = 0.5; paintZoom(); send(); }
+      lastTap = now;
+    }
+    snap();
+  });
+  function snap() {
+    const a = [...pts.values()];
+    const r = stage.getBoundingClientRect();
+    if (a.length === 1) start = { mode: 'pan', p: a[0], z: { ...zoom }, w: r.width, h: r.height };
+    else if (a.length >= 2) start = { mode: 'pinch', d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }, z: { ...zoom }, w: r.width, h: r.height, r };
+  }
+  stage.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const a = [...pts.values()];
+    if (start.mode === 'pan' && a.length === 1 && start.z.s > 1) {
+      zoom.x = start.z.x - (a[0].x - start.p.x) / (start.w * start.z.s);
+      zoom.y = start.z.y - (a[0].y - start.p.y) / (start.h * start.z.s);
+    } else if (start.mode === 'pinch' && a.length >= 2) {
+      const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      const s = clamp(start.z.s * (d / (start.d || 1)), 1, 6);
+      // o ponto entre os dedos fica parado na tela enquanto amplia
+      const mx = (start.m.x - start.r.left) / start.w, my = (start.m.y - start.r.top) / start.h;
+      const fx = start.z.x + (mx - 0.5) / start.z.s, fy = start.z.y + (my - 0.5) / start.z.s;
+      const m2 = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+      const mx2 = (m2.x - start.r.left) / start.w, my2 = (m2.y - start.r.top) / start.h;
+      zoom.s = s;
+      zoom.x = fx - (mx2 - 0.5) / s;
+      zoom.y = fy - (my2 - 0.5) / s;
+    } else return;
+    paintZoom();
+    send();
+  });
+  const up = (e) => { pts.delete(e.pointerId); snap(); if (!pts.size) { start = null; send(); } };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  $('bZoom0').onclick = () => { zoom.s = 1; zoom.x = zoom.y = 0.5; paintZoom(); send(); };
+  window.addEventListener('resize', paintZoom);
+
+  /* ── no ar / ao vivo ── */
+  async function goAir() {
+    if (!clipId) return toast('escolha um lance primeiro', true);
+    armed = true;
+    sendT = 0; send();
+    const r = await post('/api/studio/air', { selo: true });
+    if (!r.ok) return toast(r.error || 'não foi pro ar', true);
+    setOnAir(true);
+    toast('✔ replay NO AR');
+  }
+  async function goLive() {
+    const r = await post('/api/replay/live');
+    if (!r.ok) return toast(r.error || 'falhou', true);
+    setOnAir(false);
+    v.pause();
+    toast('✔ ao vivo');
+  }
+  $('btnAir').onclick = goAir;
+  $('btnLive').onclick = goLive;
+  function setOnAir(b) { onAir = b; document.body.classList.toggle('onair', b); }
+  async function pollInfo() { try { const r = await fetch('/api/studio/info').then((x) => x.json()); setOnAir(!!r.onAir); } catch { /* */ } }
+
+  $('btnBack').onclick = (e) => { e.stopPropagation(); if (history.length > 1) history.back(); else { window.close(); location.href = '/movel'; } };
+  $('btnBack').addEventListener('pointerdown', (e) => e.stopPropagation());
+  connect();
+  refreshClips();
+  pollInfo();
+  setInterval(refreshClips, 4000);
+  setInterval(pollInfo, 2000);
+  paintZoom();
+})();
+</script>
+</body>
+</html>

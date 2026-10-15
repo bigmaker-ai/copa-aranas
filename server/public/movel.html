@@ -414,6 +414,11 @@
         <div class="msg" id="repMsg"></div>
         <p class="hint" id="repHint" style="margin-bottom:0"></p>
       </div>
+      <div class="card" style="text-align:center">
+        <div class="lbl" style="text-align:left">replay ao vivo — navegar no lance, zoom, câmera lenta</div>
+        <button id="repStudio" style="width:100%;font-size:17px;padding:16px 8px">🎬 ABRIR O REPLAY (navegar · zoom · lento)</button>
+        <p class="hint" style="margin-bottom:0">Vem do PC pelo Wi-Fi (não gasta internet). O que você fizer lá é o que vai pro ar ao apertar ▶ NO AR.</p>
+      </div>
       <div class="card">
         <div class="lbl">últimos replays</div>
         <div class="repHist" id="repHist">nenhum ainda</div>
@@ -645,6 +650,7 @@
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
+  $('repStudio').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile', '_blank'); else location.href = '/replay-mobile'; };
   $('tabTl').onclick = () => showTab('tl');
   $('tabMu').onclick = () => showTab('mu');
   $('tabEsc').onclick = () => showTab('esc');

@@ -770,6 +770,7 @@ async function studioAllowedDirs(): Promise<string[]> {
 app.get('/replay-studio', (_req, res) =>
   res.sendFile(path.resolve(process.cwd(), 'public/replay-studio.html')),
 );
+app.get('/replay-mobile', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-mobile.html')));
 app.get('/replay-out', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-out.html')));
 app.get('/offside.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/offside.js')));
 app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/fieldgeo.js')));
