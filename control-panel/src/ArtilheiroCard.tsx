@@ -15,9 +15,9 @@ interface Item {
   number?: number;
   found: boolean;
   minute: string;
-  leftSec: number;
+  leftSec: number | null;
 }
-interface Data { ok: boolean; enabled: boolean; delaySec: number; pending: Item[] }
+interface Data { ok: boolean; enabled: boolean; delaySec: number; afterReplaySec: number; pending: Item[] }
 
 const post = async (p: string, body?: unknown) => {
   try {
@@ -41,7 +41,7 @@ function Row({ it, state, reload }: { it: Item; state: OverlayState; reload: () 
       <input type="number" value={num} placeholder="nº" onChange={(e) => setNum(e.target.value)} style={{ width: 64 }} />
       {changed && <button className="primary" onClick={() => post(`/api/artilheiro/${it.id}`, { player: name, number: num }).then(reload)}>salvar</button>}
       <span className="hint" style={{ margin: 0, whiteSpace: 'nowrap' }}>
-        {it.found ? '📸 com foto' : '✍ só nome'} · {it.leftSec > 0 ? `entra em ${mmss(it.leftSec)}` : 'esperando sair do replay'}
+        {it.found ? '📸 com foto' : '✍ só nome'} · {it.leftSec == null ? '⏳ esperando o próximo replay aparecer' : it.leftSec > 0 ? `entra em ${mmss(it.leftSec)}` : 'esperando sair do replay'}
       </span>
       <button className="ghost" onClick={() => post(`/api/artilheiro/${it.id}`, { now: true }).then(reload)}>▶ agora</button>
       <button className="ghost" onClick={() => post(`/api/artilheiro/${it.id}`, { cancel: true }).then(reload)}>✕</button>
@@ -80,12 +80,12 @@ export function ArtilheiroCard({ state }: { state: OverlayState }) {
         </label>
         <label className="check">
           entra
-          <select value={d.delaySec} onChange={(e) => post('/api/artilheiro/cfg', { delaySec: Number(e.target.value) }).then(load)}>
-            <option value={30}>30 s depois do gol</option>
-            <option value={60}>1 min depois</option>
-            <option value={120}>2 min depois</option>
-            <option value={180}>3 min depois</option>
-            <option value={300}>5 min depois</option>
+          <select value={d.afterReplaySec ?? 20} onChange={(e) => post('/api/artilheiro/cfg', { afterReplaySec: Number(e.target.value) }).then(load)}>
+            <option value={10}>10 s depois que o replay aparecer</option>
+            <option value={20}>20 s depois que o replay aparecer</option>
+            <option value={30}>30 s depois que o replay aparecer</option>
+            <option value={45}>45 s depois que o replay aparecer</option>
+            <option value={60}>1 min depois que o replay aparecer</option>
           </select>
         </label>
       </div>

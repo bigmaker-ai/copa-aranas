@@ -66,10 +66,18 @@ export type GoalStingerProps = {
   assist?: string;
   /** placar novo já formatado (ex.: "2 - 1") — piscado no fim da animação */
   score?: string;
-  /** âncora/escala do placar — a animação ocupa o mesmo canto */
+  /** âncora/escala do placar (versão antiga, não usado mais) */
   offsetX?: number;
   offsetY?: number;
   scale?: number;
+  /** quem fez (o número desse lado pula no placar) + o placar novo */
+  side?: 'home' | 'away';
+  homeShort?: string;
+  awayShort?: string;
+  homeScore?: number;
+  awayScore?: number;
+  /** logo sorteada: depois do gol o card vira a barra OFERECIMENTO com ela */
+  sponsor?: { url: string; tone: 'light' | 'dark' };
 };
 
 export type LowerThirdProps = {

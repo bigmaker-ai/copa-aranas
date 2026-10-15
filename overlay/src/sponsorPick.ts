@@ -25,8 +25,12 @@ export function sponsorFor(cue: object, st: OverlayState): PickedSponsor | undef
   return perCue.get(cue) ?? undefined;
 }
 
-/** card atrás da logo: logo clara → fundo claro; escura → fundo escuro (igual ao placar) */
+/**
+ * CONTRASTE: `tone` é o brilho da PRÓPRIA logo (manifest: "avg"). Logo clara (branca) → card ESCURO;
+ * logo escura/colorida → card CLARO. (Igual ao painel: "card escuro"/"card claro".)
+ */
+export const cardIsLight = (tone?: 'light' | 'dark' | 'none') => tone === 'dark';
 export const sponsorCard = (tone: 'light' | 'dark') => ({
-  background: tone === 'light' ? '#f4f7f4' : '#0c1512',
-  border: `2px solid ${tone === 'light' ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
+  background: cardIsLight(tone) ? '#f4f7f4' : '#0c1512',
+  border: `2px solid ${cardIsLight(tone) ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
 });

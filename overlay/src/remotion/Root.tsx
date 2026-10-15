@@ -3,7 +3,7 @@ import { CANVAS } from '@aranas/shared';
 import { Scoreboard } from './Scoreboard.js';
 import { GameClock, CLOCK_IN, CLOCK_OUT } from './GameClock.js';
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './Lineup.js';
-import { GoalStinger, GOAL_DURATION } from './GoalStinger.js';
+import { GoalStinger, GOAL_DURATION_SPONSOR } from './GoalStinger.js';
 import { ReplaySting, REPLAY_STING_DURATION } from './ReplaySting.js';
 import { LowerThird, LOWER_IN, LOWER_OUT } from './LowerThird.js';
 import { LineupBoard, LINEUPBOARD_IN, LINEUPBOARD_OUT } from './lineup/LineupBoard.js';
@@ -109,7 +109,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="GoalStinger"
         component={GoalStinger}
-        durationInFrames={GOAL_DURATION}
+        durationInFrames={GOAL_DURATION_SPONSOR}
         fps={fps}
         width={width}
         height={height}

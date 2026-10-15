@@ -86,6 +86,8 @@ export function OverlayApp() {
   const vis = state.visibility;
   // acréscimos: o número só muda no placar depois da barrinha do patrocinador (5 s)
   const stop = useStoppageSponsor(state);
+  // animação de gol na tela: o placar do canto sai e volta atualizado no fim
+  const [goalOn, setGoalOn] = useState(false);
 
   // som das animações: gol em outro jogo na hora; tabela no momento em que as linhas deslizam
   const heard = useRef(new Set<string>());
@@ -104,7 +106,7 @@ export function OverlayApp() {
       <PlayerLayer
         component={Scoreboard}
         // tela limpa no replay: o placar sai e volta sozinho
-        visible={!!vis.scoreboard && !state.replay?.active && !state.penalties?.active}
+        visible={!!vis.scoreboard && !state.replay?.active && !state.penalties?.active && !goalOn}
         inFrames={SCOREBOARD_IN}
         outFrames={SCOREBOARD_OUT}
         inputProps={{
@@ -139,7 +141,7 @@ export function OverlayApp() {
         }}
       />
 
-      <StoppageSponsor bar={vis.scoreboard && !state.replay?.active ? stop.bar : null} state={state} />
+      <StoppageSponsor bar={vis.scoreboard && !state.replay?.active && !goalOn ? stop.bar : null} state={state} />
 
       <PlayerLayer
         component={Lineup}
@@ -220,7 +222,7 @@ export function OverlayApp() {
       <OneShotLayer cues={cueLog} state={state} match={isOtherGoal} component={OtherGoal} duration={OTHER_GOAL_DURATION}
         toProps={(c) => ({ home: c.home, away: c.away, homeShort: c.homeShort, awayShort: c.awayShort, homeLogo: c.homeLogo, awayLogo: c.awayLogo, homeScore: c.homeScore, awayScore: c.awayScore, side: c.side })} />
 
-      <GoalLayer event={lastCue} state={state} />
+      <GoalLayer event={lastCue} state={state} onActive={setGoalOn} />
       <ReplayLayer event={lastCue} state={state} />
 
       {!connected && <div className="conn-badge">overlay desconectado — tentando reconectar…</div>}

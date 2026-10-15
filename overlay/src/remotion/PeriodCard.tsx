@@ -126,8 +126,9 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
               <div style={{
                 height: 200, width: 860, borderRadius: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px 40px', marginTop: 14,
                 boxSizing: 'border-box',
-                background: sponsor.tone === 'light' ? '#f4f7f4' : '#0c1512',
-                border: `2px solid ${sponsor.tone === 'light' ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
+                // contraste: logo escura → card claro; logo clara → card escuro
+                background: sponsor.tone === 'dark' ? '#f4f7f4' : '#0c1512',
+                border: `2px solid ${sponsor.tone === 'dark' ? 'rgba(0,0,0,0.12)' : 'rgba(51,224,42,0.5)'}`,
               }}>
                 <img src={asset(sponsor.url)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
               </div>

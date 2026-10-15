@@ -142,7 +142,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     return { half: c.period, minute: `${Math.floor(ms / 60000) + 1}'` };
   }
 
-  function mark(kind: LanceKind, label: string, at = Date.now()): Lance {
+  function mark(kind: LanceKind, label: string, at = Date.now(), opts: { record?: boolean } = {}): Lance {
     // lance repetido (narrador fala duas vezes do mesmo lance) → não duplica
     const dup = data.lances.find((l) => Math.abs(l.at - at) < 8000 && (l.kind === kind || kind === 'chance'));
     if (dup) {
@@ -152,7 +152,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind, label, ...minuteNow() };
     data.lances.push(l);
     save();
-    scheduleSave(at);
+    if (opts.record !== false) scheduleSave(at);
     console.log(`[lances] ${l.minute} ${kind}: ${label}`);
     return l;
   }
@@ -224,18 +224,13 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   }
 
 
+  /**
+   * GOL marcado no placar: só registra o lance (pros melhores momentos). NÃO grava nem põe replay no
+   * ar — o replay do gol é o que o comentarista/diretor mandar (o 1º replay que aparecer depois do gol
+   * usa o mesmo lance, e é ele que libera a animação do autor do gol 20 s depois).
+   */
   function goal(label: string, at: number) {
-    const l = mark('goal', label, at);
-    if (!data.autoGoal) return;
-    // espera a vinheta de gol (~3,6 s) e o salvamento do replay
-    const minAir = Date.now() + 4500;
-    clipReady(l).then(async () => {
-      const wait = minAir - Date.now();
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      if (l.kind !== 'goal') return; // anularam antes do replay ir pro ar
-      const r = await airLance(l, { slow: true });
-      if (!r.ok) console.log('[lances] replay automático do gol:', r.error);
-    });
+    mark('goal', label, at, { record: false });
   }
 
   /* ── melhores momentos ── */

@@ -772,6 +772,14 @@ app.get('/replay-studio', (_req, res) =>
 );
 app.get('/replay-mobile', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-mobile.html')));
 app.get('/replay-out', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-out.html')));
+/** versão da saída do replay (a página no OBS recarrega sozinha quando muda, fora do ar) */
+app.get('/api/replay-out/version', (_req, res) => {
+  let v = '';
+  for (const f of ['replay-out.html', 'liveclip.js', 'offside.js', 'fieldgeo.js']) {
+    try { v += Math.round(fs.statSync(path.resolve(process.cwd(), 'public', f)).mtimeMs).toString(36); } catch { /* */ }
+  }
+  res.json({ v });
+});
 app.get('/liveclip.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/liveclip.js')));
 app.get('/offside.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/offside.js')));
 app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/fieldgeo.js')));

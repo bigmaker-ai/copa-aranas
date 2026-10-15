@@ -1,22 +1,30 @@
 import { Player, type PlayerRef } from '@remotion/player';
 import { useEffect, useRef, useState } from 'react';
 import { CANVAS, type OverlayState } from '@aranas/shared';
-import { GoalStinger, GOAL_DURATION } from './remotion/GoalStinger.js';
+import { GoalStinger, goalDuration } from './remotion/GoalStinger.js';
+import { pickSponsor, type PickedSponsor } from './sponsorPick.js';
 import type { CueEvent } from './useOverlaySocket.js';
 
-/** Camada one-shot: toca a vinheta de gol quando chega um cue `goal`. */
-export function GoalLayer({ event, state }: { event: CueEvent | null; state: OverlayState }) {
+/**
+ * Camada one-shot: toca a animação de gol quando chega um cue `goal`. Enquanto ela está na tela o
+ * placar do canto sai (onActive) e volta já atualizado no fim. Depois do gol vira a barra do
+ * patrocinador (logo sorteada do rodízio), se houver.
+ */
+export function GoalLayer({ event, state, onActive }: { event: CueEvent | null; state: OverlayState; onActive?: (on: boolean) => void }) {
   const ref = useRef<PlayerRef>(null);
   const lastId = useRef<string>('');
-  const [data, setData] = useState<{ side: 'home' | 'away'; player?: string; assist?: string } | null>(
-    null,
-  );
+  const [data, setData] = useState<{ side: 'home' | 'away'; player?: string; assist?: string; sponsor?: PickedSponsor; key: number } | null>(null);
 
   useEffect(() => {
     if (!event || event.cue.name !== 'goal' || event.id === lastId.current) return;
     lastId.current = event.id;
-    setData({ side: event.cue.team, player: event.cue.player, assist: event.cue.assist });
+    // cue velho (overlay reconectou): não repete o gol
+    if (Date.now() - event.ts > 8000) return;
+    setData({ side: event.cue.team, player: event.cue.player, assist: event.cue.assist, sponsor: pickSponsor(state), key: Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event]);
+
+  useEffect(() => { onActive?.(!!data); }, [data, onActive]);
 
   useEffect(() => {
     const p = ref.current;
@@ -33,10 +41,10 @@ export function GoalLayer({ event, state }: { event: CueEvent | null; state: Ove
   }, [data]);
 
   const team = state.teams[data?.side ?? 'home'];
-  const score = `${state.score.home} - ${state.score.away}`;
 
   return (
     <Player
+      key={data?.key ?? 0}
       ref={ref}
       className="overlay-layer"
       component={GoalStinger}
@@ -44,10 +52,14 @@ export function GoalLayer({ event, state }: { event: CueEvent | null; state: Ove
         team,
         player: data?.player,
         assist: data?.assist,
-        score,
-        scale: state.scoreboardScale ?? 0.28,
+        side: data?.side ?? 'home',
+        homeShort: state.teams.home.shortName || state.teams.home.name.slice(0, 3),
+        awayShort: state.teams.away.shortName || state.teams.away.name.slice(0, 3),
+        homeScore: state.score.home,
+        awayScore: state.score.away,
+        sponsor: data?.sponsor,
       }}
-      durationInFrames={GOAL_DURATION}
+      durationInFrames={goalDuration(!!data?.sponsor)}
       compositionWidth={CANVAS.width}
       compositionHeight={CANVAS.height}
       fps={CANVAS.fps}

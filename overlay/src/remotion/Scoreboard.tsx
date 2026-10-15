@@ -844,17 +844,18 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                         maxHeight: BAR_H - 44,
                         padding: centerSponsorTone === 'none' ? 0 : '10px 22px',
                         borderRadius: 14,
+                        // contraste: tone = brilho da LOGO → logo escura ganha card claro e vice-versa
                         background:
-                          centerSponsorTone === 'light'
+                          centerSponsorTone === 'dark'
                             ? '#f4f7f4'
-                            : centerSponsorTone === 'dark'
+                            : centerSponsorTone === 'light'
                               ? '#0c1512'
                               : 'transparent',
                         border:
                           centerSponsorTone === 'none'
                             ? 'none'
                             : `2px solid ${
-                                centerSponsorTone === 'light'
+                                centerSponsorTone === 'dark'
                                   ? 'rgba(0,0,0,0.12)'
                                   : 'rgba(51,224,42,0.5)'
                               }`,

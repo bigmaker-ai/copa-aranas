@@ -104,7 +104,7 @@
 
   /* ───────── laço: segue o Studio a cada quadro ───────── */
   let last = performance.now();
-  function frame(now) {
+  function frame(now, once) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (S && ready && !swapping && S.clip === loadedClip) {
@@ -141,7 +141,7 @@
     v.style.transform =
       `translate(${(0.5 - s * zoom.x) * 100}%, ${(0.5 - s * zoom.y) * 100}%) scale(${s})`;
     drawLines(now);
-    requestAnimationFrame(frame);
+    if (!once) requestAnimationFrame(frame);
   }
 
   /* linha de impedimento: só com o vídeo pausado (é a foto do lance) */
@@ -154,6 +154,35 @@
     if (!linesOnAt) linesOnAt = now;
     Offside.draw(ctx, { W, H: Hh, video: v, zoom, lines: L, reveal: (now - linesOnAt) / 450 });
   }
+
+  /* OBS ESCONDE a página quando a cena do replay não está no ar (o Chromium para de desenhar o
+     vídeo). Ao aparecer: redesenha o quadro na hora (um "seek" no mesmo ponto) — sem isso o replay
+     pausado entrava PRETO. */
+  let lastShow = 0;
+  function wake() {
+    if (performance.now() - lastShow < 300) return;
+    lastShow = performance.now();
+    last = performance.now();
+    if (!v.src || !ready || swapping) return;
+    const t = S ? targetTime(performance.now()) : v.currentTime;
+    try { v.currentTime = Math.max(0, t - 0.001); } catch { /* */ }
+    if (S && !S.paused) v.play().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+  window.addEventListener('obsSourceVisibleChanged', (e) => { if (e.detail?.visible) wake(); });
+  window.addEventListener('obsSourceActiveChanged', (e) => { if (e.detail?.active) wake(); });
+  // com a página escondida o requestAnimationFrame para: um relógio de reserva segue o Studio mesmo assim
+  setInterval(() => { if (document.visibilityState === 'hidden') frame(performance.now(), true); }, 250);
+
+  /* versão nova da página no servidor → recarrega sozinha, só enquanto NÃO está no ar (escondida) */
+  let ver = null;
+  setInterval(async () => {
+    try {
+      const r = await fetch('/api/replay-out/version', { cache: 'no-store' }).then((x) => x.json());
+      if (ver == null) ver = r.v;
+      else if (r.v !== ver && document.visibilityState === 'hidden') location.reload();
+    } catch { /* servidor reiniciando */ }
+  }, 15000);
 
   connect();
   requestAnimationFrame(frame);

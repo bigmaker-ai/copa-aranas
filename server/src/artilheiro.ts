@@ -16,7 +16,8 @@ import { norm, rosterOf } from './match.js';
 const CFG_FILE = path.resolve(process.cwd(), 'artilheiro.json');
 const GAP_MS = 9_000; // um de cada vez (a animação dura 8 s)
 
-interface Cfg { enabled: boolean; delaySec: number }
+/** afterReplaySec = quantos segundos depois que o PRÓXIMO replay aparece na tela o autor do gol entra */
+interface Cfg { enabled: boolean; delaySec: number; afterReplaySec: number }
 interface Pending {
   id: string;
   team: Side;
@@ -26,6 +27,10 @@ interface Pending {
   found: boolean;
   minute: string;
   dueAt: number;
+  /** feito em (o replay que libera tem que aparecer DEPOIS disso) */
+  at: number;
+  /** ainda esperando o próximo replay aparecer na tela */
+  waitReplay: boolean;
 }
 
 export function registerArtilheiro(
@@ -39,7 +44,7 @@ export function registerArtilheiro(
     rename?: (team: Side, minute: string, player: string, number?: number) => void;
   },
 ) {
-  let cfg: Cfg = { enabled: true, delaySec: 180 };
+  let cfg: Cfg = { enabled: true, delaySec: 180, afterReplaySec: 20 };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
   } catch {
@@ -73,7 +78,7 @@ export function registerArtilheiro(
     return st.clock.period === 'PRE' ? '' : `${m}' ${PERIOD_SHORT[st.clock.period] ?? ''}`.trim();
   }
 
-  function make(team: Side, player?: string, number?: number, dueAt = Date.now()): Pending {
+  function make(team: Side, player?: string, number?: number, dueAt = Date.now(), waitReplay = false): Pending {
     const r = lookup(team, player, number);
     return {
       id: `a${Date.now().toString(36)}${++seq}`,
@@ -84,15 +89,19 @@ export function registerArtilheiro(
       found: !!r,
       minute: minuteNow(),
       dueAt,
+      at: Date.now(),
+      waitReplay,
     };
   }
 
   /** gol confirmado → agenda */
   function goal(team: Side, player?: string, number?: number, at = Date.now()) {
     if (!cfg.enabled) return;
-    const p = make(team, player, number, at + cfg.delaySec * 1000);
+    // REGRA: o autor do gol só entra X s (padrão 20) depois que o PRÓXIMO replay aparecer na tela
+    const p = make(team, player, number, Infinity, true);
+    p.at = at;
     pending.push(p);
-    console.log(`[artilheiro] ${p.player || '(sem nome)'}${p.number ? ` nº ${p.number}` : ''} ${p.found ? '(cadastro, com foto)' : '(nome do narrador)'} — entra em ${cfg.delaySec}s`);
+    console.log(`[artilheiro] ${p.player || '(sem nome)'}${p.number ? ` nº ${p.number}` : ''} ${p.found ? '(cadastro, com foto)' : '(nome do narrador)'} — entra ${cfg.afterReplaySec}s depois do próximo replay`);
   }
   /** gol anulado → tira o último pendente desse time */
   function cancel(team: Side) {
@@ -104,6 +113,18 @@ export function registerArtilheiro(
     lastShown = Date.now();
     deps.cue({ name: 'scorer', team: p.team, player: p.player, number: p.number, photo: p.photo, minute: p.minute, found: p.found });
   };
+
+  // replay apareceu na tela (subida do "replay no ar") → libera quem estava esperando
+  let wasReplay = false;
+  setInterval(() => {
+    const on = deps.replayActive();
+    if (on && !wasReplay) {
+      const now = Date.now();
+      for (const p of pending) if (p.waitReplay && p.at <= now) { p.waitReplay = false; p.dueAt = now + cfg.afterReplaySec * 1000; }
+      if (pending.some((p) => p.dueAt === now + cfg.afterReplaySec * 1000)) console.log(`[artilheiro] replay na tela — autor do gol entra em ${cfg.afterReplaySec}s`);
+    }
+    wasReplay = on;
+  }, 250);
 
   let busy = false;
   setInterval(async () => {
@@ -130,11 +151,12 @@ export function registerArtilheiro(
     res.json({
       ok: true,
       ...cfg,
-      pending: pending.map((p) => ({ ...p, leftSec: Math.max(0, Math.ceil((p.dueAt - Date.now()) / 1000)) })),
+      pending: pending.map((p) => ({ ...p, dueAt: p.waitReplay ? null : p.dueAt, leftSec: p.waitReplay ? null : Math.max(0, Math.ceil((p.dueAt - Date.now()) / 1000)) })),
     }),
   );
   app.post('/api/artilheiro/cfg', (req, res) => {
     if (typeof req.body?.enabled === 'boolean') cfg.enabled = req.body.enabled;
+    if (Number.isFinite(Number(req.body?.afterReplaySec))) cfg.afterReplaySec = Math.min(300, Math.max(0, Number(req.body.afterReplaySec)));
     if (Number.isFinite(Number(req.body?.delaySec))) cfg.delaySec = Math.min(900, Math.max(0, Number(req.body.delaySec)));
     save();
     res.json({ ok: true });
@@ -163,10 +185,10 @@ export function registerArtilheiro(
       const old = pending[i];
       const player = 'player' in b ? String(b.player ?? '') : old.player;
       const number = 'number' in b ? Number(b.number) || undefined : old.number;
-      pending[i] = { ...make(old.team, player, number, old.dueAt), id: old.id, minute: old.minute };
+      pending[i] = { ...make(old.team, player, number, old.dueAt, old.waitReplay), id: old.id, minute: old.minute, at: old.at };
       deps.rename?.(old.team, old.minute, pending[i].player, pending[i].number);
     }
-    if (b.now) pending[i].dueAt = 0;
+    if (b.now) { pending[i].dueAt = 0; pending[i].waitReplay = false; }
     res.json({ ok: true, item: pending[i] });
   });
   return { goal, cancel };
