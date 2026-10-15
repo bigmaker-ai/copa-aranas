@@ -425,5 +425,5 @@ export function registerCelcam(
     return true;
   }
 
-  return { onCel, cutPhones, recordingDirs, phoneGroups, serveStudio };
+  return { onCel, cutPhones, recordingDirs, phoneGroups, serveStudio, list: () => cams.map((c) => ({ id: c.id, name: c.name, source: c.source, online: online(c.id) })) };
 }

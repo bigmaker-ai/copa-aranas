@@ -841,7 +841,7 @@ app.get('/api/studio/clips', async (_req, res) => {
   }
   // câmera limpa / multiview: cada gravação = UM vídeo (pedaços juntados no servidor)
   for (const g of await cameras.studioGroups().catch(() => [])) {
-    clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing, seconds: g.seconds, angle: g.camId === 'limpa' ? '🎥 Câmera limpa' : g.camId === 'multiview' ? '🔲 Multiview' : `🎥 ${g.camId}` });
+    clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing, seconds: g.seconds, angle: g.angle });
   }
   for (const g of await celcam.phoneGroups().catch(() => [])) {
     const n = g.growing ? Math.max(1, Math.floor(g.frags / 10) * 10) : g.frags;
@@ -1020,6 +1020,7 @@ const cameras = registerCameras(app, {
     addTake({ path: file, label, kind: camId === 'limpa' ? 'buffer' : 'cam', camId });
   },
   hdmiMultiview: () => atem.hdmiMultiview(),
+  phones: () => celcam.list(),
 });
 app.post('/api/multiview/hdmi', async (_req, res) => res.json(await atem.hdmiMultiview()));
 /** pastas de gravação completa listadas soltas no Studio — nenhuma: câmeras e celulares viram UM vídeo cada (vídeo virtual) */
@@ -1271,12 +1272,12 @@ registerPreflight(app, {
   counts: () => hub.counts(),
   resetGame,
   extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene)), ...(await musica.setup(apply))],
+  // câmera limpa = o OBS grava a cena "[CA] Câmera limpa · gravação" (plugin Source Record) — sem Câmera Virtual
   cleanCam: () => {
-    const v = vcamConfig();
-    if (!v) return { ok: true, detail: 'não consegui ler a config do OBS — confira a Câmera Virtual (Tipo de saída: Fonte → a câmera)' };
-    return v.type === 2 || v.type === 1
-      ? { ok: true, detail: `a Câmera Virtual do OBS mostra só ${v.source ? `"${v.source}"` : `a cena "${v.scene}"`} — os replays saem sem placar` }
-      : { ok: false, detail: 'hoje a Câmera Virtual mostra o PROGRAMA (com placar). Feche o OBS e clique em CONFIGURAR (ou no OBS: ⚙ da Câmera Virtual → Tipo de saída: Fonte → a câmera)' };
+    const s = cameras.status('limpa');
+    return s?.recording
+      ? { ok: true, detail: 'o OBS grava a cena "[CA] Câmera limpa · gravação" (só a câmera, sem placar) — os replays saem dela' }
+      : { ok: true, detail: s?.lastError || 'começa sozinha com o OBS aberto na coleção da Copa (precisa do plugin Source Record)' };
   },
   cleanCamFix: () => vcamFix(loadSettings().replay.liveScene),
   disk: () => disco.info(),

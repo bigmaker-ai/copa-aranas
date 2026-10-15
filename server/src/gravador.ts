@@ -25,6 +25,18 @@ export interface RecorderOpts {
   beforeStart?: () => Promise<void>;
   /** diz por que não dá pra gravar agora (ex.: a Câmera Virtual mostra o programa com placar) */
   warn?: () => string;
+  /**
+   * RECEBE DO OBS em vez de abrir um dispositivo: o plugin Source Record transmite a cena (só a
+   * câmera) pra este endereço RTMP local e o ffmpeg só COPIA (sem recodificar) pros pedaços.
+   * afterSpawn = liga a transmissão no OBS (depois que o ffmpeg já está ouvindo); onStop = desliga;
+   * snap = foto do "agora" (pelo OBS, sem decodificar o vídeo aqui).
+   */
+  listen?: {
+    url: string;
+    afterSpawn: () => Promise<void>;
+    onStop: () => Promise<void>;
+    snap?: (file: string) => Promise<void>;
+  };
 }
 
 interface Session { dir: string; stamp: string; wall0: number }
@@ -126,7 +138,15 @@ export function createRecorder(o: RecorderOpts) {
     stderrTail = '';
     // pedaços de 1 min em MP4 fragmentado (fragmento = 1 s, cada um começa com quadro-chave):
     // dá pra recortar o lance 2–3 s depois de acontecer. 2ª saída: foto a cada 2 s pro painel.
-    const args = [
+    const L = o.listen;
+    const args = L ? [
+      '-hide_banner', '-loglevel', 'error', '-y', '-progress', 'pipe:1', '-stats_period', '0.5',
+      '-listen', '1', '-f', 'flv', '-i', L.url,
+      '-map', '0:v', '-c:v', 'copy',
+      '-f', 'segment', '-segment_time', String(SEG_SEC), '-reset_timestamps', '1',
+      '-segment_format', 'mp4', '-segment_format_options', 'movflags=+frag_keyframe+empty_moov+default_base_moof',
+      path.join(sd, 'p-%04d.mp4'),
+    ] : [
       '-hide_banner', '-loglevel', 'error', '-y', '-progress', 'pipe:1', '-stats_period', '0.5',
       '-f', 'dshow', '-rtbufsize', '300M', ...(o.inputArgs ?? ['-video_size', '1920x1080', '-framerate', '30']), '-i', `video=${device}`,
       '-map', '0:v', '-r', '30', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', String(o.crf), '-threads', '2',
@@ -169,15 +189,26 @@ export function createRecorder(o: RecorderOpts) {
       if (proc !== p) return;
       proc = null;
       try { fs.writeFileSync(path.join(sd, 'sessao.json'), JSON.stringify({ wall0: sess.wall0, device })); } catch { /* */ }
+      if (L) void L.onStop().catch(() => {});
       if (code && !stopping) {
         lastError = /Could not find|I\/O error|Could not run graph|Could not enumerate/i.test(stderrTail)
           ? `não consegui abrir "${device}" — ${o.id === 'limpa' ? 'a Câmera Virtual do OBS está ligada?' : 'a placa está no USB? (ou outro programa está usando ela)'}`
+          : L ? `a imagem do OBS parou de chegar (${o.label}) — tentando de novo`
           : `a gravação (${o.label}) parou: ${stderrTail.trim().split('\n').pop() ?? code}`;
         console.log(`[gravador:${o.id}]`, lastError);
       }
       stopping = false;
     });
-    console.log(`[gravador:${o.id}] gravando ${o.label} (${device})`);
+    if (L) {
+      // o ffmpeg já está ouvindo: liga a transmissão da cena no OBS + foto do "agora" a cada 2 s
+      await sleep(600);
+      try { await L.afterSpawn(); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
+      const snapT = setInterval(() => {
+        if (proc !== p) return clearInterval(snapT);
+        void L.snap?.(snapFile()).catch(() => {});
+      }, 2000);
+    }
+    console.log(`[gravador:${o.id}] gravando ${o.label} (${L ? 'pelo OBS' : device})`);
     return { ok: true };
   }
 
@@ -272,6 +303,8 @@ export function createRecorder(o: RecorderOpts) {
 
   return {
     id: o.id,
+    label: o.label,
+    emoji: o.emoji,
     start,
     stop,
     cut,

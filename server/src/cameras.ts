@@ -5,6 +5,7 @@ import type { Express } from 'express';
 import type { OverlayState } from '@aranas/shared';
 import { createRecorder, type Recorder } from './gravador.js';
 import { serveGroup } from './fmp4.js';
+import { obsRecListen } from './obsrec.js';
 import { obsRaw, obsStatus } from './obs.js';
 
 /**
@@ -111,7 +112,11 @@ export function vcamFix(liveScene: string): { ok: boolean; error?: string; sourc
   }
 }
 
-export function registerCameras(app: Express, deps: { get: () => OverlayState; liveScene: () => string; addTake: (file: string, label: string, camId: string) => void; hdmiMultiview?: () => Promise<unknown> }) {
+export function registerCameras(app: Express, deps: {
+  get: () => OverlayState; liveScene: () => string; addTake: (file: string, label: string, camId: string) => void; hdmiMultiview?: () => Promise<unknown>;
+  /** celulares cadastrados (câmera do celular): cada um ganha a própria gravação pelo OBS */
+  phones?: () => Array<{ id: string; name: string; source: string; online: boolean }>;
+}) {
   let cfg: Cfg = { auto: true, devices: { limpa: 'OBS Virtual Camera', multiview: 'Cam Link 4K' } };
   try {
     const j = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
@@ -130,20 +135,24 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     // OBS aberto numa coleção que não é da Copa (ex.: uma coleção pessoal): não é problema do sistema, só avisa
     const other = otherCollection(deps.liveScene());
     if (other) return `o OBS está na coleção "${other}", que não é da Copa — abra a coleção da Copa no OBS e a gravação começa sozinha`;
-    const v = vcamConfig();
-    if (v && v.type !== 2 && v.type !== 1) return 'a Câmera Virtual do OBS está mostrando o PROGRAMA (com placar) — clique em "CONFIGURAR CÂMERA LIMPA"';
     return '';
   };
+  /** a câmera da cena ao vivo (fonte de captura), perguntando ao OBS */
+  async function liveCamSource(): Promise<string | null> {
+    try {
+      const obs = await obsRaw();
+      const items = ((await obs.call('GetSceneItemList', { sceneName: deps.liveScene() })) as unknown as { sceneItems: Array<{ sourceName: string; inputKind?: string }> }).sceneItems;
+      return items.find((i) => /dshow_input|decklink|av_capture|v4l2|ndi/.test(i.inputKind ?? ''))?.sourceName ?? liveCameraSource(deps.liveScene());
+    } catch {
+      return liveCameraSource(deps.liveScene());
+    }
+  }
   const recs: Record<string, Recorder> = {
+    // CÂMERA LIMPA: o próprio OBS grava (plugin Source Record) uma cena só com a câmera — sem
+    // placar, sem precisar da Câmera Virtual
     limpa: createRecorder({
-      id: 'limpa', label: 'Câmera limpa', emoji: '🎥', device: cfg.devices.limpa, crf: 22, warn: vcamWarn,
-      inputArgs: [], // a Câmera Virtual manda no formato do OBS (1080p a 60): grava a 30
-      // a Câmera Virtual precisa estar ligada no OBS pra existir imagem
-      beforeStart: async () => {
-        const obs = await obsRaw();
-        const st = (await obs.call('GetVirtualCamStatus')) as { outputActive: boolean };
-        if (!st.outputActive) { await obs.call('StartVirtualCam'); await new Promise((r) => setTimeout(r, 1500)); }
-      },
+      id: 'limpa', label: 'Câmera limpa', emoji: '🎥', device: 'OBS · cena [CA] Câmera limpa · gravação', crf: 22, warn: vcamWarn,
+      listen: obsRecListen({ scene: '[CA] Câmera limpa · gravação', source: liveCamSource, url: 'rtmp://127.0.0.1:19350/live/limpa' }),
     }),
     multiview: createRecorder({
       id: 'multiview', label: 'Multiview', emoji: '🔲', device: cfg.devices.multiview, crf: 26,
@@ -215,6 +224,40 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
   setInterval(() => { const p = deps.get().clock.period; if (p !== lastPeriod) { lastPeriod = p; manualStop = false; } }, 2000);
   process.on('exit', () => { for (const r of Object.values(recs)) void r.stop(); });
 
+  /* CELULARES: cada celular cadastrado ganha uma cena "[CA] Cel Nome · gravação" (só a imagem dele) gravada
+     pelo OBS enquanto ele está conectado. Além de gravar o jogo todo do celular (troca de ângulo no
+     replay ao vivo), a fonte fica "visível" pro OBS e a imagem não congela fora do ar. */
+  const phoneOff = new Map<string, number>();
+  const phonePort = new Map<string, number>();
+  setInterval(async () => {
+    if (!cfg.auto || !deps.phones || !obsStatus().connected) return;
+    const list = deps.phones();
+    const copa = await isCopaCollection();
+    for (const ph of list) {
+      const id = `cel-${ph.id}`.toLowerCase().replace(/[^a-z0-9-]/g, '');
+      let r = recs[id];
+      if (!r) {
+        phonePort.set(id, phonePort.size);
+        r = recs[id] = createRecorder({
+          id, label: ph.name, emoji: '📱', device: `OBS · cena [CA] Cel ${ph.name} · gravação`, crf: 22,
+          listen: obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => ph.source, url: `rtmp://127.0.0.1:${19351 + (phonePort.size)}/live/${id}` }),
+        });
+      }
+      if (ph.online && copa) {
+        phoneOff.delete(id);
+        if (!r.recording()) {
+          const res = await r.start().catch(() => ({ ok: false }));
+          if (res.ok) console.log(`[cameras] 📱 ${ph.name}: gravando pelo OBS`);
+        }
+      } else if (r.recording()) {
+        // desconectou: espera 1 min (pode ser só a rede piscando) e para
+        const since = phoneOff.get(id) ?? Date.now();
+        phoneOff.set(id, since);
+        if (Date.now() - since > 60_000) { await r.stop(); phoneOff.delete(id); console.log(`[cameras] 📱 ${ph.name}: desconectado — gravação parada`); }
+      }
+    }
+  }, 5000);
+
   /** recorta [from, to] de uma câmera e põe na lista de takes (`label` aparece no Studio) */
   async function cutTake(id: string, from: number, to: number, label: string): Promise<string | null> {
     const r = recs[id];
@@ -276,14 +319,14 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
       for (const g of await r.groups()) {
         // fotografia em múltiplos de 10 fragmentos (o id muda a cada ~10 s; o player troca sem emenda)
         const n = g.growing ? Math.max(1, Math.floor(g.frags / 10) * 10) : g.frags;
-        out.push({ id: `g~${g.key}~${n}`, label: g.label, createdAt: g.startedAt, seconds: g.seconds, growing: g.growing, camId: r.id });
+        out.push({ id: `g~${g.key}~${n}`, label: g.label, createdAt: g.startedAt, seconds: g.seconds, growing: g.growing, camId: r.id, angle: `${r.emoji} ${r.label}` });
       }
     }
     return out;
   }
   /** /studio-media/g~… → entrega o vídeo virtual (true = tratou) */
   async function serveStudio(id: string, req: Parameters<typeof serveGroup>[0], res: Parameters<typeof serveGroup>[1]): Promise<boolean> {
-    const m = /^g~([a-z]+)~(\d{8}-\d{6})~(\d+)$/.exec(id);
+    const m = /^g~([a-z0-9-]+)~(\d{8}-\d{6})~(\d+)$/.exec(id);
     if (!m) return false;
     const files = await recs[m[1]]?.filesOf(m[2]);
     if (!files?.length) { res.status(404).end(); return true; }
@@ -298,6 +341,7 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     /** recorta sem pôr na lista (quem chama decide o rótulo) */
     cutRaw: async (id: string, from: number, to: number, label: string) => (recs[id]?.recording() ? recs[id].cut(from, to, label).catch(() => null) : null),
     recording: (id: string) => !!recs[id]?.recording(),
+    status: (id: string) => recs[id]?.status(),
     studioGroups,
     serveStudio,
     trechosDirs: async () => {

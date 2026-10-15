@@ -28,7 +28,7 @@ const post = async (p: string, body?: unknown) => {
 interface Cam { id: string; label: string; device: string; recording: boolean; sec: number; snapAt: number; lastError: string }
 interface Cams { ok: boolean; auto: boolean; vcam: { type: number; source?: string; scene?: string } | null; cams: Cam[] }
 const CAM_INFO: Record<string, string> = {
-  limpa: 'a câmera da ATEM SEM placar (Câmera Virtual do OBS). Os replays saem daqui — ● GRAVAR REPLAY, celular dos comentaristas e os lances.',
+  limpa: 'a câmera SEM placar — o próprio OBS grava a cena "[CA] Câmera limpa · gravação" (plugin Source Record, fora do ar). Os replays saem daqui — ● GRAVAR REPLAY, celular dos comentaristas e os lances.',
   multiview: 'a saída HDMI da ATEM pela placa de captura: todas as câmeras juntas (qualidade baixa) — dê zoom na câmera que pegou o lance polêmico.',
 };
 
@@ -115,7 +115,7 @@ export function GravacaoCard() {
           {cams.cams.map((c) => (
             <div key={c.id} style={{ borderTop: '1px solid #1f2d26', paddingTop: 10, marginTop: 6 }}>
               <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <b>{c.id === 'limpa' ? '🎥' : '🔲'} {c.label}</b>
+                <b>{c.id === 'limpa' ? '🎥' : c.id.startsWith('cel-') ? '📱' : '🔲'} {c.label}</b>
                 <span className="pill">
                   <span className={`dot ${c.recording ? 'on' : 'off'}`} />
                   {c.recording ? `🔴 gravando · ${mmss(c.sec)}` : 'parado'}
@@ -130,7 +130,7 @@ export function GravacaoCard() {
                   <button className="primary" onClick={() => act('/api/cameras/vcam-fix', {}, '✔ Câmera Virtual configurada — abra o OBS de novo')}>CONFIGURAR CÂMERA LIMPA</button>
                 )}
               </div>
-              <p className="hint" style={{ margin: '4px 0' }}>{CAM_INFO[c.id] ?? ''} <span style={{ opacity: 0.7 }}>({c.device})</span></p>
+              <p className="hint" style={{ margin: '4px 0' }}>{CAM_INFO[c.id] ?? (c.id.startsWith('cel-') ? 'câmera de celular — o OBS grava a imagem dele o jogo todo enquanto ele está conectado (troca de ângulo no replay ao vivo)' : '')} <span style={{ opacity: 0.7 }}>({c.device})</span></p>
               {c.recording && c.snapAt > 0 && (
                 <img src={`${httpBase()}/api/cameras/${c.id}/snap?t=${c.snapAt}`} alt={`${c.label} agora`} style={{ width: 320, borderRadius: 6, border: '1px solid #333' }} />
               )}
