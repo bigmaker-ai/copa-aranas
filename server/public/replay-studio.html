@@ -331,6 +331,7 @@
 
 <script src="/fieldgeo.js"></script>
 <script src="/offside.js"></script>
+<script src="/liveclip.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -410,7 +411,7 @@
     };
   }
   function send() {
-    if (!armed || !ws || ws.readyState !== 1) return;
+    if (!armed || !ws || ws.readyState !== 1 || LiveClip.busy()) return;
     ws.send(JSON.stringify({ type: 'studio', s: state() }));
   }
   function restore(s) {
@@ -460,6 +461,8 @@
       const r = await fetch('/api/studio/clips').then((x) => x.json());
       const sig = JSON.stringify(r.clips);
       if (r.ok && sig !== lastSig) { lastSig = sig; clips = r.clips; renderList(); }
+      // jogo inteiro gravando: o vídeo aberto vai crescendo sozinho (sem emenda)
+      if (r.ok) LiveClip.extend(v, clipId, r.clips, (id) => { clipId = id; send(); renderList(); });
     } catch { /* servidor caiu — tenta de novo no próximo ciclo */ }
   }
   function visibleClips() {
@@ -472,9 +475,9 @@
     const list = $('list');
     const vis = visibleClips();
     if (!vis.length && listTab === 'full') {
-      list.innerHTML = `<div id="empty">Nenhuma gravação do jogo inteiro ainda.<br>Ela começa sozinha quando a bola rola
-        (painel → 🎥 Replay e gravação do jogo). Cada parte pronta aparece aqui, junto com a gravação
-        completa de cada celular e do 🔲 multiview.</div>`;
+      list.innerHTML = `<div id="empty">Nenhuma gravação do jogo inteiro ainda.<br>A câmera limpa grava o jogo
+        todo sozinha quando o OBS está aberto na coleção da Copa — vira UM vídeo só, que vai crescendo enquanto
+        grava (dá pra voltar em qualquer momento do jogo). Aqui também aparecem os celulares e o 🔲 multiview.</div>`;
       return;
     }
     if (!vis.length) {
@@ -1338,7 +1341,7 @@
   loadCalib();
   refreshClips();
   pollInfo();
-  setInterval(refreshClips, 4000);
+  setInterval(refreshClips, 3000);
   setInterval(pollInfo, 1500);
   requestAnimationFrame(frame);
 })();

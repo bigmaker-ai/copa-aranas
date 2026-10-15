@@ -72,6 +72,7 @@
       <button data-r="0.25">¼x</button>
       <button data-r="0.1">0,1x</button>
       <button id="bZoom0">sem zoom</button>
+      <button id="bEdge" title="ir pro momento atual da gravação">⏩ agora</button>
     </div>
     <div class="air">
       <button id="btnAir">▶ NO AR</button>
@@ -86,6 +87,7 @@
   <div id="list"><div class="hint">carregando…</div></div>
   <div id="toast"></div>
 
+<script src="/liveclip.js"></script>
 <script>
 (() => {
   /* REPLAY STUDIO NO CELULAR — mexe no mesmo replay da saída do OBS (cena REPLAY MANUAL):
@@ -116,7 +118,7 @@
   const state = () => ({ clip: clipId, t: v.currentTime || 0, paused: v.paused, rate, zoom: { ...zoom }, smooth: true, audio: 'normal' });
   /** manda pro OBS (no máximo ~10 vezes por segundo enquanto arrasta) */
   function send() {
-    if (!armed || !ws || ws.readyState !== 1) return;
+    if (!armed || !ws || ws.readyState !== 1 || LiveClip.busy()) return;
     const now = performance.now();
     if (now - sendT < 90) { if (!sendPending) { sendPending = true; setTimeout(() => { sendPending = false; send(); }, 95); } return; }
     sendT = now;
@@ -134,15 +136,29 @@
     try {
       const r = await fetch('/api/studio/clips').then((x) => x.json());
       if (r.ok) { const sig = JSON.stringify(r.clips.map((c) => c.id)); if (sig !== refreshClips.sig) { refreshClips.sig = sig; clips = r.clips; renderList(); } }
+      // jogo inteiro gravando: o vídeo aberto vai crescendo sozinho, sem emenda
+      if (r.ok) LiveClip.extend(v, clipId, r.clips, extended);
     } catch { /* PC fora */ }
   }
+  function extended(id) { clipId = id; sendT = 0; send(); renderList(); paint(); }
+  /** pula pro "agora" da gravação (o fim do que já foi gravado) */
+  function goLiveEdge() {
+    const c = clips.find((x) => x.full && x.growing && LiveClip.base(x.id)) || clips.find((x) => x.full && LiveClip.base(x.id));
+    if (!c) return toast('nenhuma gravação do jogo inteiro ainda', true);
+    const toEnd = () => { v.currentTime = Math.max(0, (v.duration || 0) - 3); paint(); send(); };
+    if (LiveClip.base(clipId) === LiveClip.base(c.id)) {
+      if (!LiveClip.extend(v, clipId, clips, (id) => { extended(id); toEnd(); }, { force: true })) toEnd();
+    } else loadClip(c.id, { t: -3, play: true });
+  }
   function renderList() {
-    const vis = clips.filter((c) => !!c.full === (listTab === 'full'));
-    $('list').innerHTML = vis.length ? '' : `<div class="hint">${listTab === 'full' ? 'nenhuma gravação do jogo inteiro ainda' : 'nenhum lance ainda — aperte ⏺ REPLAY quando acontecer um'}</div>`;
+    // gravação contínua (o jogo inteiro num vídeo só) primeiro; partes antigas do OBS por último
+    const rank = (c) => (c.growing && LiveClip.base(c.id) ? 0 : LiveClip.base(c.id) ? 1 : 2);
+    const vis = clips.filter((c) => !!c.full === (listTab === 'full')).sort((a, b) => listTab === 'full' ? rank(a) - rank(b) || b.createdAt - a.createdAt : 0);
+    $('list').innerHTML = vis.length ? '' : `<div class="hint">${listTab === 'full' ? 'nenhuma gravação do jogo inteiro ainda — a câmera limpa grava o jogo todo sozinha quando o OBS está aberto na coleção da Copa' : 'nenhum lance ainda — aperte ⏺ REPLAY quando acontecer um'}</div>`;
     for (const c of vis) {
       const b = document.createElement('button');
       b.className = 'clip' + (c.id === clipId ? ' sel' : '');
-      b.innerHTML = `<span class="th" style="${c.thumb ? `background-image:url('${c.thumb}')` : ''}"></span><span><div class="nm">${c.label.replace(/</g, '&lt;')}</div><div class="mt">${new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${c.growing ? ' · gravando' : ''}</div></span>`;
+      b.innerHTML = `<span class="th" style="${c.thumb ? `background-image:url('${c.thumb}')` : ''}"></span><span><div class="nm">${c.label.replace(/</g, '&lt;')}</div><div class="mt">${c.growing && LiveClip.base(c.id) ? '<b style="color:#ff6b61">● AO VIVO · cresce sozinho</b> · ' : ''}${new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}${c.growing ? ' · gravando' : ''}</div></span>`;
       b.onclick = () => {
         if (onAir && c.id !== clipId && !b.dataset.armed) { b.dataset.armed = '1'; toast('está NO AR: toque de novo pra trocar o lance'); setTimeout(() => delete b.dataset.armed, 2500); return; }
         loadClip(c.id, { t: 0, play: false });
@@ -249,6 +265,7 @@
   const up = (e) => { pts.delete(e.pointerId); snap(); if (!pts.size) { start = null; send(); } };
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', up);
+  $('bEdge').onclick = goLiveEdge;
   $('bZoom0').onclick = () => { zoom.s = 1; zoom.x = zoom.y = 0.5; paintZoom(); send(); };
   window.addEventListener('resize', paintZoom);
 
@@ -279,7 +296,7 @@
   connect();
   refreshClips();
   pollInfo();
-  setInterval(refreshClips, 4000);
+  setInterval(refreshClips, 3000);
   setInterval(pollInfo, 2000);
   paintZoom();
 })();

@@ -772,6 +772,7 @@ app.get('/replay-studio', (_req, res) =>
 );
 app.get('/replay-mobile', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-mobile.html')));
 app.get('/replay-out', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/replay-out.html')));
+app.get('/liveclip.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/liveclip.js')));
 app.get('/offside.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/offside.js')));
 app.get('/fieldgeo.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/fieldgeo.js')));
 
@@ -832,7 +833,7 @@ app.get('/api/studio/clips', async (_req, res) => {
     clips.push({ full: true, id: g.id, name: g.label, label: g.label, kind: 'cam', createdAt: g.createdAt, size: 0, growing: g.growing });
   }
   for (const g of await celcam.phoneGroups().catch(() => [])) {
-    const n = g.growing ? Math.max(1, Math.floor(g.frags / 30) * 30) : g.frags;
+    const n = g.growing ? Math.max(1, Math.floor(g.frags / 10) * 10) : g.frags;
     const [, cam, start] = g.key.split('~');
     clips.push({ full: true, id: `c~${cam}~${start}~${n}`, name: g.label, label: g.label, kind: 'cam', createdAt: g.startedAt, size: 0, growing: g.growing });
   }

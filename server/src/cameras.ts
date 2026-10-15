@@ -238,8 +238,8 @@ export function registerCameras(app: Express, deps: { get: () => OverlayState; l
     const out = [];
     for (const r of Object.values(recs)) {
       for (const g of await r.groups()) {
-        // fotografia em múltiplos de 30 fragmentos (o id muda a cada ~30 s, não a cada segundo)
-        const n = g.growing ? Math.max(1, Math.floor(g.frags / 30) * 30) : g.frags;
+        // fotografia em múltiplos de 10 fragmentos (o id muda a cada ~10 s; o player troca sem emenda)
+        const n = g.growing ? Math.max(1, Math.floor(g.frags / 10) * 10) : g.frags;
         out.push({ id: `g~${g.key}~${n}`, label: g.label, createdAt: g.startedAt, seconds: g.seconds, growing: g.growing, camId: r.id });
       }
     }

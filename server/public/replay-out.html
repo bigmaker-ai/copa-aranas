@@ -29,6 +29,7 @@
 <div id="dbg"></div>
 <script src="/fieldgeo.js"></script>
 <script src="/offside.js"></script>
+<script src="/liveclip.js"></script>
 <script>
 (() => {
   const v = document.getElementById('v');
@@ -41,6 +42,7 @@
   let loadedClip = null;
   let ready = false;
   let pendingSeek = null;
+  let swapping = false;
   const zoom = { s: 1, x: 0.5, y: 0.5 }; // zoom que está NA TELA (anda até o alvo)
   const cv = document.getElementById('lines');
   const ctx = cv.getContext('2d');
@@ -57,7 +59,15 @@
       S = m.s;
       gotAt = performance.now();
       if (!S.smooth) Object.assign(zoom, S.zoom); // zoom seco: corta na hora
-      if (S.clip !== loadedClip) loadClip(S.clip);
+      if (S.clip !== loadedClip) {
+        // mesma gravação do jogo inteiro, só que maior: troca sem emenda (congela o quadro e volta no mesmo ponto)
+        if (ready && LiveClip.base(S.clip) && LiveClip.base(S.clip) === LiveClip.base(loadedClip)) {
+          const id = S.clip;
+          loadedClip = id;
+          swapping = true;
+          LiveClip.swap(v, `/studio-media/${id}`, { t: v.currentTime, play: !v.paused }).then(() => { swapping = false; });
+        } else loadClip(S.clip);
+      }
     };
     ws.onclose = () => setTimeout(connect, 1000);
     ws.onerror = () => ws.close();
@@ -97,7 +107,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (S && ready && S.clip === loadedClip) {
+    if (S && ready && !swapping && S.clip === loadedClip) {
       const target = targetTime(now);
       const drift = target - v.currentTime;
       if (S.paused) {

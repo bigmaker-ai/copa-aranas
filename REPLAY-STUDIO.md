@@ -202,6 +202,10 @@ com o ffmpeg (x264 leve, sem passar pelo OBS), em partes de 5 min, na pasta `mul
 - **Um vídeo por câmera** no Replay Studio (aba JOGO INTEIRO): câmera limpa, multiview e cada
   celular. Por baixo são pedaços de 1 min; o servidor junta tudo num vídeo só com índice
   (`fmp4.ts`) — abre na hora e pula pra qualquer ponto, mesmo gravando.
+- **Ao vivo, sem emenda**: enquanto grava, a lista oferece uma versão maior do mesmo vídeo a cada
+  ~10 s (id `g~câmera~sessão~N`). Studio, celular (`/replay-mobile`) e a saída do OBS trocam pra
+  versão maior sozinhos (`liveclip.js`: congela o quadro, troca, volta no mesmo ponto) — pausado é
+  invisível; tocando, ~0,1 s de quadro segurado. No celular, **⏩ agora** pula pro momento atual.
 - **Celular dos comentaristas** (app da equipe → aba ⏺ Replay): conta até 5 depois do lance e
   aperta; o replay entra no ar sozinho X s depois (painel → Replay: "📱 replay do celular vai pro ar").
 - **Áudio**: o MONTAR TUDO muta o som dos vídeos de replay; fica só o áudio ao vivo (Mic/Aux + o
