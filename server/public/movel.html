@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <meta name="theme-color" content="#0c1512" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Copa Aranãs" />
+<!-- ícone na tela inicial do celular (abre direto, sem QR code) -->
+<link rel="manifest" href="/movel.webmanifest" />
+<link rel="apple-touch-icon" href="/app-icon/apple-touch-icon.png" />
+<link rel="icon" href="/app-icon/icon-192.png" />
 <title>Copa Aranãs — Equipe</title>
 <!--
   CELULAR DA EQUIPE: "PÔR MINHA CÂMERA NO AR" (ATEM ou câmera sem fio no OBS), VOLTAR,
@@ -213,6 +220,14 @@
     <span id="dot" class="dot"></span>
     <h1>COPA ARANÃS · EQUIPE</h1>
     <div class="who" id="who"></div>
+    <button id="btnInstall" class="hidden" style="margin-left:6px;padding:6px 10px;font-size:12px;border-radius:10px">📲 pôr na tela</button>
+  </div>
+
+  <!-- como pôr o ícone na tela inicial (Android / iPhone) -->
+  <div id="installSheet" class="card hidden" style="border-color:#33e02a">
+    <div class="lbl">📲 Ícone na tela inicial — abre direto, sem QR code</div>
+    <div id="installHow" class="hint" style="font-size:14px;line-height:1.5"></div>
+    <button id="installOk" style="width:100%;margin-top:8px">entendi</button>
   </div>
 
   <div id="httpWarn" class="warn hidden">
@@ -1276,6 +1291,27 @@
     clearTimeout(window.__lockT);
     window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
   }
+
+/* ── 📲 ÍCONE NA TELA INICIAL: o celular guarda o endereço do PC → abre direto, sem QR code ── */
+(() => {
+  const el = (id) => document.getElementById(id);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (standalone || /[?&]embed=1/.test(location.search)) return; // já está aberto como app (ou dentro da câmera)
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+  el('btnInstall').classList.remove('hidden');
+  el('btnInstall').onclick = async () => {
+    if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; return; }
+    el('installHow').innerHTML = ios
+      ? 'No <b>Safari</b>: toque em <b>Compartilhar</b> (o quadrado com a seta ↑, embaixo) → <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.'
+      : 'No <b>Chrome</b>: toque nos <b>⋮</b> (canto de cima) → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) → <b>Adicionar</b>.<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.';
+    el('installHow').innerHTML += '<br><br><small>O ícone guarda o endereço deste PC (<b>' + location.host + '</b>). Se o PC da transmissão mudar de endereço na rede, escaneie o QR de novo e refaça o ícone — pra não acontecer, peça pra fixar o IP do PC no roteador.</small>';
+    el('installSheet').classList.remove('hidden');
+    el('installSheet').scrollIntoView({ behavior: 'smooth' });
+  };
+  el('installOk').onclick = () => el('installSheet').classList.add('hidden');
+})();
 </script>
 </body>
 </html>

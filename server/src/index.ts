@@ -1001,6 +1001,20 @@ const equipe = registerEquipe(app, {
   liveScene: () => loadSettings().replay.liveScene,
 });
 app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/movel.html')));
+/* app da equipe como ÍCONE na tela inicial do celular (Android/iPhone): abre direto em /movel, sem QR code */
+app.get('/movel.webmanifest', (_req, res) => {
+  res.setHeader('content-type', 'application/manifest+json');
+  res.json({
+    name: 'Copa Aranãs · Equipe', short_name: 'Copa Aranãs', description: 'Replay, placar, telas, música, escalação e intercom da transmissão.',
+    start_url: '/movel', scope: '/', display: 'standalone', orientation: 'portrait',
+    background_color: '#0c1512', theme_color: '#0c1512',
+    icons: [
+      { src: '/app-icon/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/app-icon/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+    ],
+  });
+});
+app.use('/app-icon', express.static(path.resolve(process.cwd(), '../control-panel/public')));
 app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/intercom.js')));
 /* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
 const celcam = registerCelcam(app, {
