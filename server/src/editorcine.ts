@@ -75,7 +75,7 @@ async function miniatura(file: string) {
   await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(Math.min(1.5, d / 3)), '-i', file, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', t]);
 }
 
-interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; startedAt: number }
+interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; outs?: Array<{ formato: 'h' | 'v'; url: string }>; startedAt: number }
 
 export function registerEditorCine(app: Express) {
   fs.mkdirSync(TRILHAS, { recursive: true });
@@ -186,7 +186,8 @@ export function registerEditorCine(app: Express) {
       media: Math.min(10, Math.max(0.4, Number(b.media) || 2)),
       variacao: Math.min(0.9, Math.max(0, (Number(b.variacao) || 0) / 100)),
       duracao: Math.max(0, Number(b.duracao) || 0),
-      vertical: b.formato === 'v',
+      // 'ambos' (padrão): horizontal E vertical com os MESMOS cortes e a mesma trilha
+      formatos: b.formato === 'h' ? ['h'] : b.formato === 'v' ? ['v'] : ['h', 'v'],
       batida: b.batida !== false,
       trilha,
     }).catch((e) => {
@@ -202,7 +203,7 @@ export function registerEditorCine(app: Express) {
   app.get('/editor-cine', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/editor-cine.html')));
 }
 
-interface Opts { media: number; variacao: number; duracao: number; vertical: boolean; batida: boolean; trilha: string | null }
+interface Opts { media: number; variacao: number; duracao: number; formatos: Array<'h' | 'v'>; batida: boolean; trilha: string | null }
 
 async function batidas(trilha: string): Promise<{ bpm: number; beats: number[] }> {
   const r = await run('python', ['-W', 'ignore', SCRIPT_BATIDAS, trilha]);
@@ -214,9 +215,6 @@ async function batidas(trilha: string): Promise<{ bpm: number; beats: number[] }
 }
 
 async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
-  const W = o.vertical ? 1080 : 1920;
-  const H = o.vertical ? 1920 : 1080;
-  const FPS = 30;
   const outroDur = fs.existsSync(OUTRO) ? await duracao(OUTRO) : 0;
   const durs = await Promise.all(clipes.map(duracao));
   const total = durs.reduce((a, b) => a + b, 0);
@@ -264,25 +262,47 @@ async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
   }
   L = plano.reduce((a, p) => a + p.d, 0);
 
-  const tmp = path.join(dir, '.edicao-' + job.id);
+  const T = L + outroDur;
+  const outs: Array<{ formato: 'h' | 'v'; url: string }> = [];
+  const nF = o.formatos.length;
+  for (let k = 0; k < nF; k++) {
+    const fmt = o.formatos[k];
+    const faixa = 100 / nF;
+    outs.push({ formato: fmt, url: await renderizar(job, dir, plano, L, outroDur, o, fmt, fmt === 'v' ? 'vertical' : 'horizontal', k * faixa, faixa) });
+  }
+  job.pct = 100;
+  job.outs = outs;
+  job.out = outs[0]?.url;
+  job.state = 'pronto';
+  job.msg = `pronto: ${nF > 1 ? 'horizontal + vertical, ' : ''}${plano.length} cortes${bt.bpm ? ` na batida (${Math.round(bt.bpm)} BPM)` : ''}, ${T.toFixed(1)} s`;
+}
+
+/** monta UM formato a partir do plano de cortes (os dois formatos saem com os mesmos cortes) */
+async function renderizar(job: Job, dir: string, plano: Array<{ file: string; ss: number; d: number }>, L: number, outroDur: number, o: Opts,
+  fmt: 'h' | 'v', rotulo: string, p0: number, faixa: number): Promise<string> {
+  const FPS = 30;
+  const tmp = path.join(dir, `.edicao-${job.id}-${fmt}`);
   fs.mkdirSync(tmp, { recursive: true });
+  const vertical = fmt === 'v';
+  const W = vertical ? 1080 : 1920;
+  const H = vertical ? 1920 : 1080;
   const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${FPS},format=yuv420p`;
   const enc = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
   const lista: string[] = [];
   for (let i = 0; i < plano.length; i++) {
     const p = plano[i];
-    job.msg = `cortando os clipes (${i + 1}/${plano.length})…`;
-    job.pct = Math.round((i / plano.length) * 75);
+    job.msg = `${rotulo}: cortando os clipes (${i + 1}/${plano.length})…`;
+    job.pct = Math.round(p0 + (i / plano.length) * 0.8 * faixa);
     const out = path.join(tmp, `c${String(i).padStart(3, '0')}.mp4`);
     const r = await run('ffmpeg', ['-y', '-v', 'error', '-ss', p.ss.toFixed(3), '-i', p.file, '-t', p.d.toFixed(3), '-vf', vf, '-an', ...enc, out]);
     if (r.code !== 0) throw new Error('ffmpeg (corte): ' + r.err.slice(-300));
     lista.push(`file '${out.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
   }
   if (outroDur) {
-    job.msg = 'preparando a animação da logo…';
+    job.msg = `${rotulo}: animação da logo…`;
     const out = path.join(tmp, 'outro.mp4');
     // na vertical a logo (16:9) fica no meio, com o próprio vídeo desfocado atrás
-    const vo = o.vertical
+    const vo = vertical
       ? `split[a][b];[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=30:2[bg];[b]scale=${W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=${FPS},format=yuv420p`
       : vf;
     const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', OUTRO, '-filter_complex', vo, '-an', ...enc, out]);
@@ -291,12 +311,12 @@ async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
   }
   fs.writeFileSync(path.join(tmp, 'lista.txt'), lista.join('\n'));
 
-  job.msg = 'juntando com a trilha…';
-  job.pct = 80;
+  job.msg = `${rotulo}: juntando com a trilha…`;
+  job.pct = Math.round(p0 + 0.85 * faixa);
   const outDir = path.join(dir, 'edições');
   fs.mkdirSync(outDir, { recursive: true });
-  const d = new Date();
-  const nome = `edição-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}${o.vertical ? '-vertical' : ''}.mp4`;
+  const d = new Date(job.startedAt); // mesmo nome-base nos dois formatos
+  const nome = `edição-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}${vertical ? '-vertical' : '-horizontal'}.mp4`;
   const final = path.join(outDir, nome);
   const T = L + outroDur;
   const args = ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'lista.txt')];
@@ -324,9 +344,6 @@ async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
   const r = await run('ffmpeg', args);
   fs.rmSync(tmp, { recursive: true, force: true });
   if (r.code !== 0) throw new Error('ffmpeg (final): ' + r.err.slice(-400));
-  job.pct = 100;
-  job.state = 'pronto';
-  job.msg = `pronto: ${plano.length} cortes${bt.bpm ? ` na batida (${Math.round(bt.bpm)} BPM)` : ''}, ${T.toFixed(1)} s`;
-  job.out = `/cine-arquivos/${encodeURIComponent(path.basename(dir))}/${encodeURIComponent('edições')}/${encodeURIComponent(nome)}`;
   console.log('[cine] edição pronta:', final);
+  return `/cine-arquivos/${encodeURIComponent(path.basename(dir))}/${encodeURIComponent('edições')}/${encodeURIComponent(nome)}`;
 }
