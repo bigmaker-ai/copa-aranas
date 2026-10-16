@@ -82,6 +82,7 @@ import { registerRede } from './rede.js';
 import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
 import { registerAtualizar } from './atualizar.js';
+import { MDNS_NAME, startMdns } from './mdns.js';
 import { registerYoutube } from './youtube.js';
 import { registerMelhores } from './melhores.js';
 
@@ -113,6 +114,9 @@ app.get('/api/state', (_req, res) => res.json(store.get()));
 
 /** IPs da máquina na rede local — o painel usa p/ gerar o QR code de pareamento. */
 const PANEL_PORT = Number(process.env.PANEL_PORT ?? 5174);
+/* nome fixo na rede (copa-aranas.local → IP atual): o ícone do app no celular abre em qualquer Wi-Fi */
+const mdns = startMdns();
+app.get('/api/mdns', (_req, res) => { const s = mdns.status(); res.json({ ok: true, name: MDNS_NAME, running: s.ok, error: s.error, answered: s.answered }); });
 app.get('/api/netinfo', (_req, res) => {
   const ifaces = os.networkInterfaces();
   const ips: string[] = [];
@@ -125,7 +129,7 @@ app.get('/api/netinfo', (_req, res) => {
   // prioriza faixas domésticas (192.168 / 10 / 172.16-31)
   const priv = (ip: string) => /^192\.168\./.test(ip) || /^10\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
   ips.sort((a, b) => Number(priv(b)) - Number(priv(a)));
-  res.json({ ok: true, ips, apiPort: PORT, panelPort: PANEL_PORT });
+  res.json({ ok: true, ips, apiPort: PORT, panelPort: PANEL_PORT, fixedName: MDNS_NAME, fixedUrl: `https://${MDNS_NAME}:${HTTPS_PORT}/movel` });
 });
 
 // espelha as logos de patrocinador (o painel :5174 usa isto pra pré-visualizar)

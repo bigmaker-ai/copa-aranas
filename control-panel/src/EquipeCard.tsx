@@ -167,6 +167,10 @@ export function EquipeCard() {
           <div className="qr-sub">pra quem opera câmera no ATEM ou só fala no intercom</div>
           {eq && <Qr text={eq.url} size={170} />}
           <p className="hint">PÔR MINHA CÂMERA NO AR (ATEM), VOLTAR, luz de no ar, MARCAR LANCE e intercom (fone + segure pra falar).</p>
+          <p className="hint">
+            📲 <b>Ícone no celular (sem QR da próxima vez):</b> no app, botão <b>“📲 pôr na tela”</b>. Ele abre pelo endereço fixo
+            <b> copa-aranas.local</b> — o ícone acha este PC sozinho em <b>qualquer Wi-Fi</b> (o sistema precisa estar ligado e o celular na mesma rede).
+          </p>
           {eq && eq.peers.length > 0 && (
             <p className="hint">🎧 no intercom agora: {eq.peers.map((p) => (p.talking ? `🎙${p.name}` : p.name)).join(', ')}</p>
           )}

@@ -1292,25 +1292,54 @@
     window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
   }
 
-/* ── 📲 ÍCONE NA TELA INICIAL: o celular guarda o endereço do PC → abre direto, sem QR code ── */
+/* ── 📲 ÍCONE NA TELA INICIAL: o ícone guarda o NOME FIXO do PC (copa-aranas.local), não o número —
+   em outro Wi-Fi o PC muda de número, mas o nome continua achando ele (o próprio sistema responde
+   esse nome na rede). Então: 1º abre pelo nome fixo, 2º põe o ícone de lá. ── */
 (() => {
   const el = (id) => document.getElementById(id);
+  const FIXO = 'copa-aranas.local';
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (standalone || /[?&]embed=1/.test(location.search)) return; // já está aberto como app (ou dentro da câmera)
+  const qs = new URLSearchParams(location.search);
+  // chegou do número pro nome fixo: traz junto quem é a pessoa (cada endereço guarda o seu)
+  if (qs.get('me')) {
+    try { localStorage.setItem('aranas.equipe.me', decodeURIComponent(escape(atob(qs.get('me'))))); } catch { /* */ }
+    history.replaceState(null, '', location.pathname + (qs.get('instalar') ? '?instalar=1' : ''));
+    location.reload();
+    return;
+  }
+  if (standalone || qs.get('embed') === '1') return; // já está aberto como app (ou dentro da câmera)
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const byNumber = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
   let deferred = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
-  el('btnInstall').classList.remove('hidden');
-  el('btnInstall').onclick = async () => {
+  const how = () => (ios
+    ? 'No <b>Safari</b>: toque em <b>Compartilhar</b> (o quadrado com a seta ↑, embaixo) → <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.'
+    : 'No <b>Chrome</b>: toque nos <b>⋮</b> (canto de cima) → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) → <b>Adicionar</b>.')
+    + '<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.';
+  function sheet(html) { el('installHow').innerHTML = html; el('installSheet').classList.remove('hidden'); el('installSheet').scrollIntoView({ behavior: 'smooth' }); }
+  async function install() {
     if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; return; }
-    el('installHow').innerHTML = ios
-      ? 'No <b>Safari</b>: toque em <b>Compartilhar</b> (o quadrado com a seta ↑, embaixo) → <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.'
-      : 'No <b>Chrome</b>: toque nos <b>⋮</b> (canto de cima) → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) → <b>Adicionar</b>.<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.';
-    el('installHow').innerHTML += '<br><br><small>O ícone guarda o endereço deste PC (<b>' + location.host + '</b>). Se o PC da transmissão mudar de endereço na rede, escaneie o QR de novo e refaça o ícone — pra não acontecer, peça pra fixar o IP do PC no roteador.</small>';
-    el('installSheet').classList.remove('hidden');
-    el('installSheet').scrollIntoView({ behavior: 'smooth' });
+    sheet(how() + (byNumber
+      ? '<br><br><small>⚠ Este ícone vai guardar o NÚMERO do PC (' + location.host + '): em outro Wi-Fi ele não abre e precisa refazer pelo QR.</small>'
+      : '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho (o PC precisa estar com o sistema ligado e na mesma rede).</small>'));
+  }
+  el('btnInstall').classList.remove('hidden');
+  el('btnInstall').onclick = () => {
+    if (!byNumber) return install();
+    // passo 1: abrir pelo nome fixo (o ícone criado de lá funciona em qualquer Wi-Fi)
+    let me = '';
+    try { me = btoa(unescape(encodeURIComponent(localStorage.getItem('aranas.equipe.me') || ''))); } catch { /* */ }
+    const port = location.protocol === 'https:' ? location.port || '443' : '4443';
+    const url = `https://${FIXO}:${port}/movel?instalar=1${me ? '&me=' + encodeURIComponent(me) : ''}`;
+    sheet('<b>Passo 1:</b> abra o app pelo <b>endereço fixo</b> — assim o ícone funciona em qualquer Wi-Fi.<br>'
+      + `<a href="${url}" style="display:block;margin:10px 0;padding:14px;border-radius:12px;background:#33e02a;color:#052;font-weight:900;text-align:center;text-decoration:none">ABRIR PELO ENDEREÇO FIXO</a>`
+      + '<small>Se aparecer "conexão não é particular": <b>Avançado → Continuar</b> (é o PC da transmissão). Lá vai aparecer o passo 2.</small><br><br>'
+      + '<small>Não abriu nada? Alguns celulares/redes não aceitam o endereço fixo — <a href="#" id="installHere">pôr o ícone com este endereço mesmo</a> (aí em outro Wi-Fi precisa refazer pelo QR).</small>');
+    el('installHere').onclick = (e) => { e.preventDefault(); install(); };
   };
   el('installOk').onclick = () => el('installSheet').classList.add('hidden');
+  // chegou pelo endereço fixo pra instalar: já mostra o passo 2
+  if (!byNumber && qs.get('instalar')) setTimeout(() => sheet('<b>Passo 2:</b> ' + how() + '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho.</small>'), 800);
 })();
 </script>
 </body>

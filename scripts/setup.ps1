@@ -84,8 +84,10 @@ if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue
   $nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
   if ($nodeExe) {
     try {
+      # Private + Public: Wi-Fi novo (de evento/campo) costuma vir marcado como "Público" no Windows —
+      # sem isso os celulares não conectam nem acham o endereço fixo copa-aranas.local
       New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Program $nodeExe `
-        -Action Allow -Profile Private -ErrorAction Stop | Out-Null
+        -Action Allow -Profile Private,Public -ErrorAction Stop | Out-Null
       Write-Host "[ok] regra de firewall criada (Node liberado na rede local)"
     } catch {
       Write-Host "[!!] não consegui criar a regra de firewall (precisa rodar como Administrador)." -ForegroundColor Yellow
@@ -93,6 +95,8 @@ if (-not (Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue
     }
   }
 } else {
+  # regra antiga (só rede Privada): passa a valer também em rede Pública
+  try { Set-NetFirewallRule -DisplayName $fwName -Profile Private,Public -ErrorAction Stop } catch { }
   Write-Host "[ok] regra de firewall já existe"
 }
 
