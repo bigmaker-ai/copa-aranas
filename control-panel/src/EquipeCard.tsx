@@ -19,7 +19,7 @@ interface Equipe {
   ok: boolean;
   postos: Posto[];
   atemMain: number;
-  url: string;
+  url: string; qrTeam?: string; qrCam?: string;
   urlHttp: string;
   larix: Record<string, { link: string; srt: string }>;
   peers: Array<{ id: string; name: string; talking: boolean }>;
@@ -156,7 +156,7 @@ export function EquipeCard() {
         <div className="qr-box cam">
           <div className="qr-title">📸 CÂMERA DE CELULAR</div>
           <div className="qr-sub">pra quem vai FILMAR com o celular</div>
-          {eq && <Qr text={eq.url.replace('/movel', '/cel')} size={170} />}
+          {eq && <Qr text={eq.qrCam ?? eq.url.replace('/movel', '/cel')} size={170} />}
           <p className="hint">
             Escaneou → digita o nome → o sistema <b>cria a cena “[CA] Cel — Nome” no OBS</b> com a imagem do celular, sem fio.
             <b> O mesmo QR serve pra quantas câmeras quiser</b>: cada celular vira uma câmera.
@@ -165,11 +165,11 @@ export function EquipeCard() {
         <div className="qr-box crew">
           <div className="qr-title">🎧 EQUIPE / INTERCOM</div>
           <div className="qr-sub">pra quem opera câmera no ATEM ou só fala no intercom</div>
-          {eq && <Qr text={eq.url} size={170} />}
+          {eq && <Qr text={eq.qrTeam ?? eq.url} size={170} />}
           <p className="hint">PÔR MINHA CÂMERA NO AR (ATEM), VOLTAR, luz de no ar, MARCAR LANCE e intercom (fone + segure pra falar).</p>
           <p className="hint">
-            📲 <b>Ícone no celular (sem QR da próxima vez):</b> no app, botão <b>“📲 pôr na tela”</b>. Ele abre pelo endereço fixo
-            <b> copa-aranas.local</b> — o ícone acha este PC sozinho em <b>qualquer Wi-Fi</b> (o sistema precisa estar ligado e o celular na mesma rede).
+            📲 <b>Escaneou uma vez, virou app:</b> o QR já abre pelo endereço fixo <b>copa-aranas.local</b> (se o celular aceitar) e pede pra pôr o
+            ícone na tela inicial. Depois é só tocar no ícone — ele acha este PC sozinho em <b>qualquer Wi-Fi</b> (sistema ligado, mesmo Wi-Fi).
           </p>
           {eq && eq.peers.length > 0 && (
             <p className="hint">🎧 no intercom agora: {eq.peers.map((p) => (p.talking ? `🎙${p.name}` : p.name)).join(', ')}</p>

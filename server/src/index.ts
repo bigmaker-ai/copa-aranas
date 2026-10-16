@@ -1019,6 +1019,30 @@ app.get('/movel.webmanifest', (_req, res) => {
   });
 });
 app.use('/app-icon', express.static(path.resolve(process.cwd(), '../control-panel/public')));
+/**
+ * ENTRADA DO QR: o celular cai aqui (http, sem aviso de segurança) e a página testa sozinha se ele
+ * acha o PC pelo endereço fixo (copa-aranas.local). Achou → vai pra lá (o ícone criado de lá funciona
+ * em qualquer Wi-Fi); não achou → usa o número do PC. A pessoa não escolhe nada.
+ */
+app.get('/entrar', (req, res) => {
+  const para = req.query.para === 'cel' ? 'cel' : 'movel';
+  const extra = para === 'movel' ? '?instalar=1' : '';
+  res.setHeader('cache-control', 'no-store');
+  res.type('html').send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Copa Aranãs</title><style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0c1512;color:#e8f5ec;font:600 17px system-ui,sans-serif;text-align:center}
+.s{width:46px;height:46px;border:5px solid #23352b;border-top-color:#33e02a;border-radius:50%;animation:r 1s linear infinite;margin:0 auto 16px}@keyframes r{to{transform:rotate(360deg)}}small{color:#8fae9b}</style></head>
+<body><div><div class="s"></div>Conectando no PC da transmissão…<br><small>só um instante</small></div><script>
+(function(){
+  var FIXO='${MDNS_NAME}', HP=${HTTPS_PORT}, P=${PORT}, path='/${para}${extra}', done=false;
+  function go(host){ if(done) return; done=true; location.replace('https://'+host+':'+HP+path); }
+  var img=new Image();
+  img.onload=function(){ go(FIXO); };
+  img.onerror=function(){ go(location.hostname); };
+  img.src='http://'+FIXO+':'+P+'/app-icon/icon-192.png?t='+Date.now();
+  setTimeout(function(){ go(location.hostname); }, 6000); // a 1ª busca pelo nome leva uns 1–3 s
+})();
+</script></body></html>`);
+});
 app.get('/intercom.js', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/intercom.js')));
 /* câmera de celular sem app: /cel (celular) → cena "[CA] Cel — Nome" no OBS (/cel-view) */
 const celcam = registerCelcam(app, {

@@ -1311,7 +1311,17 @@
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const byNumber = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
   let deferred = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+  let autoShown = false;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); deferred = e;
+    if (autoShown) showBig();
+  });
+  // o Android deixou instalar com 1 toque: um botão grande no lugar do passo a passo
+  function showBig() {
+    sheet('<button id="bigInstall" style="width:100%;padding:18px;font-size:19px;font-weight:900;border-radius:14px;background:#33e02a;color:#052;border:0">📲 INSTALAR O APP</button>'
+      + '<br><small>O ícone <b>Copa Aranãs</b> vai pra tela inicial — da próxima vez é só tocar nele.</small>');
+    document.getElementById('bigInstall').onclick = install;
+  }
   const how = () => (ios
     ? 'No <b>Safari</b>: toque em <b>Compartilhar</b> (o quadrado com a seta ↑, embaixo) → <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.'
     : 'No <b>Chrome</b>: toque nos <b>⋮</b> (canto de cima) → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) → <b>Adicionar</b>.')
@@ -1338,8 +1348,14 @@
     el('installHere').onclick = (e) => { e.preventDefault(); install(); };
   };
   el('installOk').onclick = () => el('installSheet').classList.add('hidden');
-  // chegou pelo endereço fixo pra instalar: já mostra o passo 2
-  if (!byNumber && qs.get('instalar')) setTimeout(() => sheet('<b>Passo 2:</b> ' + how() + '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho.</small>'), 800);
+  // chegou pelo QR (página de entrada): já mostra como pôr o ícone, sem a pessoa procurar o botão
+  if (qs.get('instalar')) setTimeout(() => {
+    autoShown = true;
+    if (deferred) return showBig();
+    sheet('📲 <b>Ponha o app na tela inicial</b> (só desta vez):<br>' + how()
+      + (byNumber ? '<br><br><small>⚠ Este celular/rede não achou o endereço fixo: o ícone guarda o NÚMERO do PC (' + location.host + ') — em outro Wi-Fi, escaneie o QR de novo.</small>'
+        : '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho (sistema ligado, mesmo Wi-Fi).</small>'));
+  }, 900);
 })();
 </script>
 </body>

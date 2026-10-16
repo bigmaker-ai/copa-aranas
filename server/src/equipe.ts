@@ -126,6 +126,9 @@ export function registerEquipe(
       // https: o celular só libera o microfone (intercom) em conexão segura
       url: `https://${ip}:${deps.httpsPort}/movel`,
       urlHttp: `http://${ip}:${deps.port}/movel`,
+      // QR: página de entrada que escolhe sozinha o endereço fixo (copa-aranas.local) ou o número
+      qrTeam: `http://${ip}:${deps.port}/entrar`,
+      qrCam: `http://${ip}:${deps.port}/entrar?para=cel`,
       larix: Object.fromEntries(cfg.postos.filter((p) => p.kind === 'sem-fio').map((p) => [p.id, { link: larixLink(ip, p), srt: `srt://${ip}:${p.srtPort}` }])),
       peers: peers(),
     });
