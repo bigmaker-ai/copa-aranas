@@ -237,6 +237,11 @@
 
   <!-- 1ª vez: quem sou eu -->
   <div id="setup" class="card hidden">
+    <div id="knownBox" class="hidden" style="margin-bottom:14px">
+      <div class="lbl">Você é…? (toque no seu nome)</div>
+      <div id="knownList" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div>
+      <div class="hint" style="margin-top:8px">ou, se for a primeira vez:</div>
+    </div>
     <div class="lbl">Quem é você?</div>
     <input type="text" id="name" placeholder="seu nome (ex: Pedro)" maxlength="30">
     <select id="posto"></select>
@@ -539,6 +544,8 @@
   const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
 
   try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { me = null; }
+  // quem já está cadastrado neste celular entra na lista do PC (aparece pra escolher no endereço novo)
+  if (me?.name) api('/api/equipe/eu', me);
 
   async function loadCfg() {
     cfg = await api('/api/equipe');
@@ -548,9 +555,22 @@
       $('httpsLink').href = cfg.url;
     }
     const sel = $('posto');
-    sel.innerHTML = '<option value="atem">📷 Opero uma câmera ligada na ATEM</option>'
-      + cfg.postos.filter((p) => p.kind !== 'nenhum').map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('')
-      + '<option value="">Só intercom (sem câmera)</option>';
+    // padrão = equipe sem câmera (placar, replay, telas, intercom); câmera é a exceção
+    sel.innerHTML = '<option value="">📋 Equipe (placar, replay, telas, intercom) — sem câmera</option>'
+      + '<option value="atem">📷 Opero uma câmera ligada na ATEM</option>'
+      + cfg.postos.filter((p) => p.kind !== 'nenhum').map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('');
+    // quem já entrou antes (em qualquer endereço): um toque e entra
+    const kn = (cfg.known || []);
+    $('knownBox').classList.toggle('hidden', !kn.length);
+    $('knownList').innerHTML = kn.map((k, i) => `<button data-k="${i}" style="padding:12px 16px;font-size:16px;font-weight:800">${k.name.replace(/</g, '&lt;')}</button>`).join('');
+    $('knownList').querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => {
+      const k = kn[Number(b.dataset.k)];
+      me = { name: k.name, posto: k.posto || '', atemInput: k.atemInput || 2 };
+      localStorage.setItem(KEY, JSON.stringify(me));
+      api('/api/equipe/eu', me);
+      render();
+      if (ic.joined) ic.reconnected();
+    }));
     if (me) sel.value = me.posto ?? '';
     fillInputs();
     sel.onchange = () => $('atemRow').classList.toggle('hidden', sel.value !== 'atem');
@@ -612,6 +632,7 @@
     if (!name) return $('name').focus();
     me = { name, posto: $('posto').value || '', atemInput: Number($('atemIn').value) || 2 };
     localStorage.setItem(KEY, JSON.stringify(me));
+    api('/api/equipe/eu', me);
     render();
     if (ic.joined) ic.reconnected();
   };

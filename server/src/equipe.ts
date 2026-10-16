@@ -115,6 +115,20 @@ export function registerEquipe(
     }
   }
 
+  /* ── quem já entrou no app (o celular que abrir por outro endereço — ex.: o fixo copa-aranas.local —
+     não lembra quem é: mostra esses nomes pra tocar e entrar direto) ── */
+  const KNOWN_FILE = path.resolve(process.cwd(), 'equipe-pessoas.json');
+  let known: Array<{ name: string; posto: string; atemInput?: number; lastAt: number }> = [];
+  try { known = JSON.parse(fs.readFileSync(KNOWN_FILE, 'utf8')); } catch { /* ninguém ainda */ }
+  app.post('/api/equipe/eu', (req, res) => {
+    const name = String(req.body?.name ?? '').trim().slice(0, 30);
+    if (!name) return res.json({ ok: false });
+    const item = { name, posto: String(req.body?.posto ?? ''), atemInput: Number(req.body?.atemInput) || undefined, lastAt: Date.now() };
+    known = [item, ...known.filter((k) => k.name.toLowerCase() !== name.toLowerCase())].slice(0, 30);
+    try { fs.writeFileSync(KNOWN_FILE, JSON.stringify(known, null, 1)); } catch { /* */ }
+    res.json({ ok: true });
+  });
+
   /* ── rotas ── */
   app.get('/api/equipe', (_req, res) => {
     const ips = lanIps();
@@ -131,6 +145,7 @@ export function registerEquipe(
       qrCam: `http://${ip}:${deps.port}/entrar?para=cel`,
       larix: Object.fromEntries(cfg.postos.filter((p) => p.kind === 'sem-fio').map((p) => [p.id, { link: larixLink(ip, p), srt: `srt://${ip}:${p.srtPort}` }])),
       peers: peers(),
+      known: known.slice(0, 12),
     });
   });
 
