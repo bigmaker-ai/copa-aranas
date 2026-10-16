@@ -1556,6 +1556,69 @@ export async function obsSetupWireless(name: string, port: number): Promise<ObsR
   }
 }
 
+/**
+ * Cena "[CA] Drone" com uma Fonte de Mídia lendo o repasse LOCAL do drone (UDP/MPEG-TS, sem buffer).
+ * O sistema recebe o RTMP do app do drone e repassa pra cá sem recodificar (drone.ts). Placar por cima.
+ */
+export const DRONE_SCENE = `${MARK}Drone`;
+export async function obsSetupDrone(udpUrl: string): Promise<ObsResult & { scene?: string; created?: boolean }> {
+  const scene = DRONE_SCENE;
+  const source = DRONE_SOURCE;
+  try {
+    await ensure();
+    const scenes = await listObsScenes();
+    const inputs = (await listObsInputs()).map((i) => i.name);
+    const settings = {
+      is_local_file: false,
+      input: udpUrl,
+      input_format: 'mpegts',
+      ffmpeg_options: 'fflags=nobuffer',
+      reconnect_delay_sec: 1,
+      buffering_mb: 0,
+      hw_decode: true,
+      clear_on_media_end: false,
+      close_when_inactive: false,
+      restart_on_activate: false,
+    };
+    const created = !scenes.includes(scene);
+    if (created) await obs.call('CreateScene', { sceneName: scene });
+    if (!inputs.includes(source)) {
+      await obs.call('CreateInput', { sceneName: scene, inputName: source, inputKind: 'ffmpeg_source', inputSettings: settings as any });
+      await fillCanvas(scene, source).catch(() => {});
+    } else {
+      await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
+      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+    }
+    const ovs = await overlayInputs();
+    if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
+    return { ok: true, scene, created };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+/** a fonte de mídia está tocando no OBS? (OBS_MEDIA_STATE_PLAYING = imagem chegando lá) */
+export async function obsMediaPlaying(input: string): Promise<boolean | null> {
+  try {
+    await ensure();
+    const r = (await obs.call('GetMediaInputStatus', { inputName: input })) as { mediaState?: string };
+    return r.mediaState === 'OBS_MEDIA_STATE_PLAYING';
+  } catch {
+    return null; // OBS fechado / fonte não existe
+  }
+}
+export const DRONE_SOURCE = `${MARK}Drone (imagem)`;
+
+/** a cena do drone está no ar agora? */
+export async function obsIsOnAir(scene: string): Promise<boolean> {
+  try {
+    await ensure();
+    return (await currentProgramScene()) === scene;
+  } catch {
+    return false;
+  }
+}
+
 /* ─────────────── pasta onde o OBS salva os replays (e gravações) ─────────────── */
 
 export async function getRecordDir(): Promise<string> {

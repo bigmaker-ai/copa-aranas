@@ -68,6 +68,29 @@
   [data-ic="camera"] { --m: url(/ui/icons/camera.svg); }
   [data-ic="live"] { --m: url(/ui/icons/radio.svg); }
   [data-ic="film"] { --m: url(/ui/icons/clapperboard.svg); }
+  [data-ic="drone"] { --m: url(/ui/icons/drone.svg); }
+  [data-ic="copy"] { --m: url(/ui/icons/copy.svg); }
+  [data-ic="pip"] { --m: url(/ui/icons/picture-in-picture-2.svg); }
+  /* ── DRONE ── */
+  .dHealth { display: flex; align-items: center; gap: 12px; }
+  .dHealth .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); flex: none; }
+  .dHealth.ok .dot { background: var(--green); box-shadow: 0 0 12px var(--green); }
+  .dHealth.fraca .dot { background: var(--amber); box-shadow: 0 0 12px var(--amber); }
+  .dHealth b { font: 400 22px/1.1 var(--disp); letter-spacing: .5px; display: block; }
+  .dHealth small { color: var(--muted); font-size: 13px; }
+  .dNums { margin-left: auto; text-align: right; font: 400 20px/1.1 var(--disp); }
+  .dNums + .dNums { margin-left: 10px; }
+  .dNums small { display: block; font: 600 11px 'Inter'; color: var(--muted); }
+  .dUrl { display: flex; gap: 8px; align-items: center; background: var(--s2); border-radius: 12px; padding: 10px 12px; font: 600 14px ui-monospace, Consolas, monospace; word-break: break-all; }
+  .dUrl span { flex: 1; }
+  .dUrl button { flex: none; width: auto; min-height: 40px; padding: 0 12px; }
+  .dBig { width: 100%; min-height: 74px !important; font: 400 26px var(--disp) !important; letter-spacing: 1px; }
+  .dBig.air { background: var(--red); border-color: var(--red); color: #fff; }
+  .dBig.air.on { background: var(--s3); border-color: var(--line2); color: var(--text); }
+  .dBig.rec.on { background: var(--red-d); border-color: var(--red); color: #ffb3ad; }
+  .dBig:disabled { opacity: .4; }
+  .dHint { color: var(--muted); font-size: 13px; margin-top: 8px; line-height: 1.45; }
+  #paneDr input[type=text] { width: 100%; background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 12px; font: 500 14px 'Inter'; }
   [data-ic="down"] { --m: url(/ui/icons/arrow-down.svg); }
   [data-ic="up"] { --m: url(/ui/icons/arrow-up.svg); }
   [data-ic="bench"] { --m: url(/ui/icons/armchair.svg); }
@@ -374,8 +397,35 @@
       <button id="tabMu" data-ic="musica">Música</button>
       <button id="tabEsc" data-ic="esc">Escalação</button>
       <button id="tabSub" data-ic="trocas">Trocas</button>
+      <button id="tabDr" data-ic="drone">Drone</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
+
+    <!-- DRONE: recebe o RTMP do app do drone, cena no OBS, no ar / gravar, botão flutuante (por cima do app do drone) -->
+    <div id="paneDr" class="hidden">
+      <div class="card">
+        <div class="dHealth" id="dHealth"><span class="dot"></span><div><b id="dHealthT">SEM IMAGEM</b><small id="dHealthW">recepção desligada</small></div>
+          <div class="dNums"><span id="dFps">–</span><small>QPS</small></div><div class="dNums"><span id="dMbps">–</span><small>MBPS</small></div></div>
+      </div>
+      <button id="dAir" class="dBig air" disabled>PÔR NO AR</button>
+      <button id="dRec" class="dBig rec" style="margin-top:10px">GRAVAR</button>
+      <div class="msg" id="dMsg"></div>
+      <div class="card" style="margin-top:12px">
+        <div class="lbl" data-ic="drone">Ligar o drone</div>
+        <div class="dHint" style="margin:0 0 8px">No app do drone: <b>Transmissão ao vivo → RTMP</b> e cole este link:</div>
+        <div class="dUrl"><span id="dUrl">…</span><button id="dCopy" data-ic="copy" title="copiar"></button></div>
+        <div class="dHint">ou cole aqui um link pra puxar (rtmp / rtsp / srt de outro lugar):</div>
+        <input type="text" id="dPull" placeholder="opcional" autocomplete="off" />
+        <div class="row" style="margin-top:10px"><button id="dOn" class="primary">LIGAR E CRIAR A CENA</button><button id="dOff" style="flex:0 0 120px">DESLIGAR</button></div>
+      </div>
+      <div class="card">
+        <div class="lbl" data-ic="pip">Botão flutuante</div>
+        <button id="dFloat" style="margin-top:8px">ATIVAR E IR PRO APP DO DRONE</button>
+        <div class="dHint">Uma janelinha fica por cima do app do drone: <b>⏯ = pôr no ar / voltar</b> · <b>⏭ = gravar / parar</b>. Ela some quando você sai da aba Drone.</div>
+      </div>
+      <canvas id="dCv" width="480" height="270" style="display:none"></canvas>
+      <video id="dPip" muted playsinline autopictureinpicture style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0"></video>
+    </div>
 
     <!-- TROCAS -->
     <div id="paneSub" class="hidden">
@@ -783,6 +833,9 @@
     $('paneMu').classList.toggle('hidden', t !== 'mu');
     $('paneEsc').classList.toggle('hidden', t !== 'esc');
     $('paneSub').classList.toggle('hidden', t !== 'sub');
+    $('paneDr').classList.toggle('hidden', t !== 'dr');
+    $('tabDr').classList.toggle('on', t === 'dr');
+    if (t === 'dr') droneOpen(); else droneClose();
     $('tabSub').classList.toggle('on', t === 'sub');
     if (t === 'sub') loadState().then(paintSub);
     $('tabEsc').classList.toggle('on', t === 'esc');
@@ -1488,6 +1541,105 @@
     clearInterval(t);
   }, 700);
 })();
+
+  /* ══════════ DRONE ══════════ */
+  var dr = null; // último status (var: a aba pode abrir antes deste trecho carregar)
+  var drPoll = 0;
+  const fmtS = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+  const HTXT = { ok: 'IMAGEM BOA', fraca: 'IMAGEM FRACA', sem: 'SEM IMAGEM' };
+  function paintDr(s) {
+    if (!s) return;
+    dr = s;
+    $('dHealth').className = `dHealth ${s.health}`;
+    $('dHealthT').textContent = HTXT[s.health] || '';
+    $('dHealthW').textContent = s.error && s.health !== 'ok' ? s.error : s.healthWhy;
+    $('dFps').textContent = s.fps || '–';
+    $('dMbps').textContent = s.kbps ? (s.kbps / 1000).toFixed(1) : '–';
+    $('dUrl').textContent = s.pushUrl;
+    const air = $('dAir');
+    air.classList.toggle('on', !!s.onAir);
+    air.textContent = s.onAir ? 'VOLTAR PRO JOGO' : 'PÔR NO AR';
+    // imagem ruim: NÃO deixa pôr no ar (voltar sempre pode)
+    air.disabled = !s.onAir && s.health === 'sem';
+    $('dRec').classList.toggle('on', !!s.recording);
+    $('dRec').textContent = s.recording ? `PARAR · ${fmtS(s.recSec)}` : 'GRAVAR';
+    $('dOn').textContent = s.on ? (s.receiving ? '✔ RECEBENDO' : 'ESPERANDO O DRONE…') : 'LIGAR E CRIAR A CENA';
+    drawPip();
+  }
+  async function droneTick() { paintDr(await api('/api/drone')); }
+  function droneOpen() { droneTick(); clearInterval(drPoll); drPoll = setInterval(droneTick, 1000); }
+  function droneClose() { clearInterval(drPoll); drPoll = 0; pipOff(); }
+  $('dCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('dUrl').textContent); say($('dMsg'), '✔ link copiado — cole no app do drone', true); }
+    catch { say($('dMsg'), 'segure o link pra copiar'); }
+  };
+  $('dOn').onclick = async () => { const r = await api('/api/drone/ligar', { url: $('dPull').value.trim() }); paintDr(r); say($('dMsg'), r.obs || r.error, !r.error); };
+  $('dOff').onclick = async () => { paintDr(await api('/api/drone/desligar', {})); };
+  async function toggleAir() {
+    const r = await api('/api/drone/ar', { on: !dr?.onAir });
+    paintDr(r);
+    if (!r.ok) say($('dMsg'), r.error); else say($('dMsg'), r.onAir ? '✔ drone NO AR' : '✔ voltou pro jogo', true);
+  }
+  async function toggleRec() {
+    const r = await api('/api/drone/gravar', { on: !dr?.recording });
+    paintDr(r);
+    if (!r.ok) say($('dMsg'), r.error);
+  }
+  $('dAir').onclick = toggleAir;
+  $('dRec').onclick = toggleRec;
+
+  /* ── BOTÃO FLUTUANTE: vídeo "picture-in-picture" desenhado aqui (fica por cima do app do drone).
+     Os botões da janelinha (⏯ e ⏭ do próprio celular) viram NO AR e GRAVAR. Só existe na aba Drone. ── */
+  var pv = $('dPip');
+  var cv = $('dCv');
+  var pipStream = null;
+  function drawPip() {
+    if (!pipStream) return;
+    const c = cv.getContext('2d');
+    const s = dr || {};
+    c.fillStyle = s.onAir ? '#c4231b' : '#101513';
+    c.fillRect(0, 0, 480, 270);
+    c.fillStyle = { ok: '#3be33b', fraca: '#ffb020', sem: '#ff453a' }[s.health] || '#ff453a';
+    c.beginPath(); c.arc(40, 42, 14, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.font = '600 26px Inter, sans-serif'; c.textBaseline = 'middle';
+    c.fillText(`DRONE · ${HTXT[s.health] || '…'}`, 66, 43);
+    c.font = '400 92px Anton, Impact, sans-serif'; c.textAlign = 'center';
+    c.fillText(s.onAir ? 'NO AR' : 'FORA DO AR', 240, 140);
+    c.font = '600 26px Inter, sans-serif';
+    c.fillStyle = s.recording ? '#ffb3ad' : 'rgba(255,255,255,.55)';
+    c.fillText(s.recording ? `● GRAVANDO ${fmtS(s.recSec || 0)}` : '⏯ no ar   ·   ⏭ gravar', 240, 228);
+    c.textAlign = 'start';
+  }
+  async function pipOn() {
+    if (!document.pictureInPictureEnabled || !pv.requestPictureInPicture) {
+      say($('dMsg'), 'este celular não abre janela flutuante pelo navegador — use os botões aqui');
+      return false;
+    }
+    if (!pipStream) { pipStream = cv.captureStream(4); pv.srcObject = pipStream; }
+    drawPip();
+    await pv.play().catch(() => {});
+    if ('mediaSession' in navigator) {
+      const ms = navigator.mediaSession;
+      try { ms.metadata = new MediaMetadata({ title: 'Drone — Copa Aranãs', artist: '⏯ no ar · ⏭ gravar' }); } catch { /* */ }
+      const keep = () => pv.play().catch(() => {});
+      try { ms.setActionHandler('play', () => { toggleAir(); keep(); }); } catch { /* */ }
+      try { ms.setActionHandler('pause', () => { toggleAir(); keep(); }); } catch { /* */ }
+      try { ms.setActionHandler('nexttrack', () => toggleRec()); } catch { /* */ }
+      try { ms.setActionHandler('previoustrack', () => toggleRec()); } catch { /* */ }
+    }
+    try { await pv.requestPictureInPicture(); return true; } catch (e) { say($('dMsg'), 'não consegui abrir a janelinha: ' + (e?.message || e)); return false; }
+  }
+  function pipOff() {
+    if (document.pictureInPictureElement === pv) document.exitPictureInPicture().catch(() => {});
+    if (pipStream) { pipStream.getTracks().forEach((t) => t.stop()); pipStream = null; pv.srcObject = null; }
+  }
+  $('dFloat').onclick = async () => { if (await pipOn()) say($('dMsg'), '✔ janelinha aberta — agora abra o app do drone', true); };
+  // saiu do app ESTANDO na aba Drone → tenta abrir a janelinha sozinho (alguns celulares deixam com o vídeo tocando)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && tab === 'dr' && pipStream && document.pictureInPictureElement !== pv) pv.requestPictureInPicture().catch(() => {});
+  });
+  // em segundo plano o navegador deixa os relógios lentos — com a janelinha aberta atualiza a cada 1 s mesmo assim
+  setInterval(() => { if (pipStream && document.hidden) droneTick(); }, 1000);
 </script>
 </body>
 </html>
