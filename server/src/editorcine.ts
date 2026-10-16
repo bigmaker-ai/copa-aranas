@@ -1,0 +1,332 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { type Express } from 'express';
+
+/**
+ * EDITOR DO CINEGRAFISTA (roda no PC da transmissão)
+ *  - o celular do cinegrafista grava (com pausa) e, quando para, manda o vídeo pra cá pela rede local
+ *    (em pedaços, continua de onde parou; nunca enquanto a câmera dele está no ar)
+ *  - galeria por cinegrafista: só os vídeos que ELE gravou pelo app
+ *  - edição automática: clipes escolhidos na ordem, trechos aleatórios de cada um, duração média
+ *    por clipe (com variação) e os cortes encaixados na BATIDA da trilha; no fim, a animação da logo da Copa
+ */
+
+const ARQ = path.resolve(process.cwd(), '../../00 - Arquivos');
+const ROOT = path.join(ARQ, '08 - Cinegrafistas');
+const TRILHAS = path.join(ROOT, '_trilhas');
+const OUTRO = path.join(ARQ, '06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
+const MUSIC_DIRS = [TRILHAS, path.join(ARQ, '07 - Músicas'), path.join(ARQ, '06 - Vinhetas transmissão', '01 - Música da copa')];
+const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
+const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
+const SCRIPT_BATIDAS = path.resolve(process.cwd(), '../scripts/batidas.py');
+
+const safe = (s: string) => String(s ?? '').replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^\.+/, '').trim().slice(0, 80);
+
+function run(cmd: string, args: string[], onErr?: (s: string) => void): Promise<{ code: number; out: string; err: string }> {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, args, { windowsHide: true });
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (b) => (out += b));
+    p.stderr.on('data', (b) => {
+      err = (err + b).slice(-4000);
+      onErr?.(String(b));
+    });
+    p.on('close', (code) => resolve({ code: code ?? 1, out, err }));
+    p.on('error', (e) => resolve({ code: 1, out, err: String(e) }));
+  });
+}
+
+async function duracao(file: string): Promise<number> {
+  const r = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
+  const d = parseFloat(r.out);
+  return Number.isFinite(d) ? d : 0;
+}
+
+/** webm do celular às vezes vem sem duração no cabeçalho → remux rápido pra mp4 (sem recodificar) */
+async function finalizar(file: string): Promise<string> {
+  let f = file;
+  if (/\.webm$/i.test(file) || !(await duracao(file))) {
+    const mp4 = file.replace(/\.\w+$/, '') + '.mp4';
+    const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', file, '-c', 'copy', '-movflags', '+faststart', mp4]);
+    if (r.code === 0 && (await duracao(mp4)) > 0) {
+      fs.rmSync(file, { force: true });
+      f = mp4;
+    } else {
+      // codec que não cabe em mp4 → recodifica
+      const r2 = await run('ffmpeg', ['-y', '-v', 'error', '-i', file, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', mp4]);
+      if (r2.code === 0) {
+        fs.rmSync(file, { force: true });
+        f = mp4;
+      }
+    }
+  }
+  await miniatura(f);
+  return f;
+}
+
+const thumbOf = (file: string) => path.join(path.dirname(file), '.thumbs', path.basename(file) + '.jpg');
+async function miniatura(file: string) {
+  const t = thumbOf(file);
+  if (fs.existsSync(t)) return;
+  fs.mkdirSync(path.dirname(t), { recursive: true });
+  const d = await duracao(file);
+  await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(Math.min(1.5, d / 3)), '-i', file, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', t]);
+}
+
+interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; startedAt: number }
+
+export function registerEditorCine(app: Express) {
+  fs.mkdirSync(TRILHAS, { recursive: true });
+  const jobs = new Map<string, Job>();
+  const dirOf = (who: string) => path.join(ROOT, safe(who) || 'sem-nome');
+
+  /* ── upload do celular: pedaços crus, continua do tamanho que já está no disco ── */
+  app.get('/api/cine/upload', (req, res) => {
+    const f = path.join(dirOf(String(req.query.who)), '.enviando', safe(String(req.query.name)));
+    const done = fs.existsSync(path.join(dirOf(String(req.query.who)), safe(String(req.query.name)).replace(/\.\w+$/, '.mp4')));
+    let size = 0;
+    try { size = fs.statSync(f).size; } catch { /* nada ainda */ }
+    res.json({ ok: true, size, done });
+  });
+  app.post('/api/cine/upload', express.raw({ type: '*/*', limit: '16mb' }), (req, res) => {
+    const dir = path.join(dirOf(String(req.query.who)), '.enviando');
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, safe(String(req.query.name)));
+    let size = 0;
+    try { size = fs.statSync(f).size; } catch { /* novo */ }
+    const offset = Number(req.query.offset) || 0;
+    if (offset !== size) return res.json({ ok: false, size }); // fora de ordem → o celular reenvia daqui
+    fs.appendFileSync(f, req.body as Buffer);
+    res.json({ ok: true, size: size + (req.body as Buffer).length });
+  });
+  app.post('/api/cine/upload/fim', async (req, res) => {
+    const who = String(req.query.who);
+    const name = safe(String(req.query.name));
+    const tmp = path.join(dirOf(who), '.enviando', name);
+    if (!fs.existsSync(tmp)) return res.json({ ok: false, error: 'arquivo não encontrado' });
+    const dest = path.join(dirOf(who), name);
+    fs.renameSync(tmp, dest);
+    const f = await finalizar(dest);
+    console.log('[cine] vídeo recebido:', who, path.basename(f));
+    res.json({ ok: true, file: path.basename(f) });
+  });
+
+  /* ── galeria ── */
+  app.use('/cine-arquivos', express.static(ROOT, { dotfiles: 'allow' }));
+  app.get('/api/cine/pessoas', (_req, res) => {
+    let pessoas: Array<{ who: string; videos: number }> = [];
+    try {
+      pessoas = fs.readdirSync(ROOT, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
+        .map((d) => ({ who: d.name, videos: fs.readdirSync(path.join(ROOT, d.name)).filter((f) => VIDEO.test(f)).length }));
+    } catch { /* vazio */ }
+    res.json({ ok: true, pessoas });
+  });
+  app.get('/api/cine/clipes', async (req, res) => {
+    const dir = dirOf(String(req.query.who));
+    let files: string[] = [];
+    try { files = fs.readdirSync(dir).filter((f) => VIDEO.test(f)); } catch { /* */ }
+    const who = path.basename(dir);
+    const clipes = await Promise.all(files.map(async (f) => {
+      const full = path.join(dir, f);
+      await miniatura(full);
+      const st = fs.statSync(full);
+      return { file: f, dur: await duracao(full), size: st.size, at: st.mtimeMs, url: `/cine-arquivos/${encodeURIComponent(who)}/${encodeURIComponent(f)}`, thumb: `/cine-arquivos/${encodeURIComponent(who)}/.thumbs/${encodeURIComponent(f)}.jpg` };
+    }));
+    clipes.sort((a, b) => a.at - b.at);
+    let edicoes: Array<{ file: string; url: string; at: number }> = [];
+    try {
+      edicoes = fs.readdirSync(path.join(dir, 'edições')).filter((f) => VIDEO.test(f))
+        .map((f) => ({ file: f, url: `/cine-arquivos/${encodeURIComponent(who)}/${encodeURIComponent('edições')}/${encodeURIComponent(f)}`, at: fs.statSync(path.join(dir, 'edições', f)).mtimeMs }))
+        .sort((a, b) => b.at - a.at);
+    } catch { /* nenhuma ainda */ }
+    res.json({ ok: true, clipes, edicoes });
+  });
+
+  /* ── trilhas ── */
+  app.get('/api/cine/trilhas', (_req, res) => {
+    const out: Array<{ id: string; name: string }> = [];
+    const walk = (d: string, depth: number) => {
+      let ents: fs.Dirent[] = [];
+      try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory() && depth < 3) walk(full, depth + 1);
+        else if (AUDIO.test(e.name)) out.push({ id: Buffer.from(full).toString('base64url'), name: e.name.replace(AUDIO, '') });
+      }
+    };
+    MUSIC_DIRS.forEach((d) => walk(d, 0));
+    res.json({ ok: true, trilhas: out });
+  });
+  app.post('/api/cine/trilhas', express.raw({ type: '*/*', limit: '60mb' }), (req, res) => {
+    const name = safe(String(req.query.name)) || `trilha-${Date.now()}.mp3`;
+    if (!AUDIO.test(name)) return res.json({ ok: false, error: 'mande um áudio (mp3, wav, m4a…)' });
+    const f = path.join(TRILHAS, name);
+    fs.writeFileSync(f, req.body as Buffer);
+    res.json({ ok: true, id: Buffer.from(f).toString('base64url') });
+  });
+  const trilhaPath = (id: string) => {
+    const f = path.resolve(Buffer.from(String(id), 'base64url').toString());
+    return MUSIC_DIRS.some((d) => f.toLowerCase().startsWith(path.resolve(d).toLowerCase() + path.sep)) && fs.existsSync(f) ? f : null;
+  };
+
+  /* ── render ── */
+  app.post('/api/cine/editar', express.json(), (req, res) => {
+    const b = req.body ?? {};
+    const who = String(b.who ?? '');
+    const dir = dirOf(who);
+    const clipes: string[] = (Array.isArray(b.clipes) ? b.clipes : []).map((f: string) => path.join(dir, safe(f))).filter((f: string) => fs.existsSync(f));
+    if (!clipes.length) return res.json({ ok: false, error: 'escolha pelo menos um clipe' });
+    const trilha = b.trilha ? trilhaPath(b.trilha) : null;
+    const job: Job = { id: Date.now().toString(36), who, state: 'rodando', pct: 0, msg: 'começando…', startedAt: Date.now() };
+    jobs.set(job.id, job);
+    editar(job, dir, clipes, {
+      media: Math.min(10, Math.max(0.4, Number(b.media) || 2)),
+      variacao: Math.min(0.9, Math.max(0, (Number(b.variacao) || 0) / 100)),
+      duracao: Math.max(0, Number(b.duracao) || 0),
+      vertical: b.formato === 'v',
+      batida: b.batida !== false,
+      trilha,
+    }).catch((e) => {
+      job.state = 'erro';
+      job.msg = String(e?.message ?? e);
+    });
+    res.json({ ok: true, job: job.id });
+  });
+  app.get('/api/cine/job/:id', (req, res) => {
+    const j = jobs.get(req.params.id);
+    res.json(j ? { ok: true, ...j } : { ok: false, error: 'não achei' });
+  });
+  app.get('/editor-cine', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/editor-cine.html')));
+}
+
+interface Opts { media: number; variacao: number; duracao: number; vertical: boolean; batida: boolean; trilha: string | null }
+
+async function batidas(trilha: string): Promise<{ bpm: number; beats: number[] }> {
+  const r = await run('python', ['-W', 'ignore', SCRIPT_BATIDAS, trilha]);
+  try {
+    return JSON.parse(r.out);
+  } catch {
+    return { bpm: 0, beats: [] };
+  }
+}
+
+async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
+  const W = o.vertical ? 1080 : 1920;
+  const H = o.vertical ? 1920 : 1080;
+  const FPS = 30;
+  const outroDur = fs.existsSync(OUTRO) ? await duracao(OUTRO) : 0;
+  const durs = await Promise.all(clipes.map(duracao));
+  const total = durs.reduce((a, b) => a + b, 0);
+  const musDur = o.trilha ? await duracao(o.trilha) : 0;
+  // tamanho da parte dos clipes: o pedido; senão a música (menos o final da logo); senão ~ 30 s
+  let L = o.duracao || (musDur ? Math.max(5, musDur - outroDur) : 30);
+  if (musDur) L = Math.min(L, Math.max(3, musDur - outroDur));
+  L = Math.min(L, Math.max(3, total));
+
+  job.msg = 'achando a batida da trilha…';
+  const bt = o.trilha && o.batida ? await batidas(o.trilha) : { bpm: 0, beats: [] };
+  const beats = bt.beats.filter((t) => t > 0.15);
+
+  // ── plano de cortes: duração média ± variação, fim do corte na batida mais próxima
+  const plano: Array<{ file: string; ss: number; d: number }> = [];
+  const usados = new Map<string, Array<[number, number]>>();
+  let t = 0;
+  let k = 0;
+  while (t < L - 0.25 && plano.length < 400) {
+    let d = o.media * (1 + (Math.random() * 2 - 1) * o.variacao);
+    let fim = Math.min(L, t + d);
+    if (beats.length) {
+      const near = beats.reduce((best, b) => (Math.abs(b - fim) < Math.abs(best - fim) ? b : best), beats[0]);
+      if (near > t + 0.35 && near <= L + 0.01) fim = near;
+    }
+    if (L - fim < Math.max(0.5, o.media * 0.35)) fim = L; // não deixa um pedacinho no fim
+    d = fim - t;
+    const i = k % clipes.length;
+    const file = clipes[i];
+    const cd = durs[i];
+    const dd = Math.min(d, Math.max(0.3, cd - 0.05));
+    // trecho aleatório, evitando repetir o mesmo pedaço do clipe
+    let ss = 0;
+    const livre = Math.max(0, cd - dd - 0.05);
+    const u = usados.get(file) ?? [];
+    for (let tent = 0; tent < 12; tent++) {
+      ss = Math.random() * livre;
+      if (!u.some(([a, b]) => ss < b && ss + dd > a)) break;
+    }
+    u.push([ss, ss + dd]);
+    usados.set(file, u);
+    plano.push({ file, ss, d: dd });
+    t += dd;
+    k++;
+  }
+  L = plano.reduce((a, p) => a + p.d, 0);
+
+  const tmp = path.join(dir, '.edicao-' + job.id);
+  fs.mkdirSync(tmp, { recursive: true });
+  const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${FPS},format=yuv420p`;
+  const enc = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
+  const lista: string[] = [];
+  for (let i = 0; i < plano.length; i++) {
+    const p = plano[i];
+    job.msg = `cortando os clipes (${i + 1}/${plano.length})…`;
+    job.pct = Math.round((i / plano.length) * 75);
+    const out = path.join(tmp, `c${String(i).padStart(3, '0')}.mp4`);
+    const r = await run('ffmpeg', ['-y', '-v', 'error', '-ss', p.ss.toFixed(3), '-i', p.file, '-t', p.d.toFixed(3), '-vf', vf, '-an', ...enc, out]);
+    if (r.code !== 0) throw new Error('ffmpeg (corte): ' + r.err.slice(-300));
+    lista.push(`file '${out.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
+  }
+  if (outroDur) {
+    job.msg = 'preparando a animação da logo…';
+    const out = path.join(tmp, 'outro.mp4');
+    // na vertical a logo (16:9) fica no meio, com o próprio vídeo desfocado atrás
+    const vo = o.vertical
+      ? `split[a][b];[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=30:2[bg];[b]scale=${W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=${FPS},format=yuv420p`
+      : vf;
+    const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', OUTRO, '-filter_complex', vo, '-an', ...enc, out]);
+    if (r.code !== 0) throw new Error('ffmpeg (logo): ' + r.err.slice(-300));
+    lista.push(`file '${out.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
+  }
+  fs.writeFileSync(path.join(tmp, 'lista.txt'), lista.join('\n'));
+
+  job.msg = 'juntando com a trilha…';
+  job.pct = 80;
+  const outDir = path.join(dir, 'edições');
+  fs.mkdirSync(outDir, { recursive: true });
+  const d = new Date();
+  const nome = `edição-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}${o.vertical ? '-vertical' : ''}.mp4`;
+  const final = path.join(outDir, nome);
+  const T = L + outroDur;
+  const args = ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'lista.txt')];
+  const fc: string[] = [];
+  let mix = '';
+  if (o.trilha) {
+    args.push('-i', o.trilha);
+    fc.push(`[1:a]atrim=0:${T.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=out:st=${Math.max(0, T - 2.5).toFixed(3)}:d=2.5,volume=0.9[m]`);
+    mix = '[m]';
+  }
+  if (outroDur) {
+    args.push('-i', OUTRO);
+    const oi = o.trilha ? 2 : 1;
+    fc.push(`[${oi}:a]adelay=${Math.round(L * 1000)}|${Math.round(L * 1000)},volume=0.9[o]`);
+    if (mix) {
+      fc.push(`${mix}[o]amix=inputs=2:duration=first:normalize=0[a]`);
+    } else {
+      fc.push(`[o]apad=whole_dur=${T.toFixed(3)}[a]`);
+    }
+    mix = '[a]';
+  }
+  if (fc.length) args.push('-filter_complex', fc.join(';'), '-map', '0:v', '-map', mix);
+  else args.push('-map', '0:v');
+  args.push('-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', T.toFixed(3), '-movflags', '+faststart', final);
+  const r = await run('ffmpeg', args);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (r.code !== 0) throw new Error('ffmpeg (final): ' + r.err.slice(-400));
+  job.pct = 100;
+  job.state = 'pronto';
+  job.msg = `pronto: ${plano.length} cortes${bt.bpm ? ` na batida (${Math.round(bt.bpm)} BPM)` : ''}, ${T.toFixed(1)} s`;
+  job.out = `/cine-arquivos/${encodeURIComponent(path.basename(dir))}/${encodeURIComponent('edições')}/${encodeURIComponent(nome)}`;
+  console.log('[cine] edição pronta:', final);
+}

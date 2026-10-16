@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#090c0b" />
+<link rel="icon" href="/app-icon/icon-192.png" />
+<title>Editor do Cinegrafista</title>
+<!--
+  EDITOR DO CINEGRAFISTA (abre no PC da transmissão: /editor-cine)
+  1) escolhe o cinegrafista → só os vídeos que ele gravou pelo app
+  2) toca nos clipes na ordem que quer (número aparece no canto)
+  3) segundos por clipe + variação + trilha → GERAR. Os cortes caem na batida; no fim entra a logo da Copa.
+-->
+<style>
+  @font-face { font-family: 'Anton'; src: url(/ui/fonts/anton.woff2) format('woff2'); font-display: swap; }
+  @font-face { font-family: 'Inter'; src: url(/ui/fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg:#090c0b; --s1:#101513; --s2:#151c19; --s3:#1b2420; --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+    --text:#edf3ef; --muted:#7f8e86; --green:#3be33b; --green-d:#0f2a12; --red:#ff453a; --amber:#ffb020;
+    --disp: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 500 15px/1.4 'Inter', 'Segoe UI', system-ui, sans-serif; }
+  body { padding: 20px 24px 40px; }
+  h1 { font: 400 34px/1 var(--disp); letter-spacing: .5px; margin: 0 0 4px; }
+  h1 b { color: var(--green); font-weight: 400; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .wrap { display: grid; grid-template-columns: 1fr 360px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--s1); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+  .card h2 { font: 400 20px/1 var(--disp); letter-spacing: .4px; margin: 0 0 12px; color: var(--muted); }
+  .pessoas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .pessoas button, .btn { background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 14px; font: 600 14px 'Inter'; cursor: pointer; }
+  .pessoas button.on { background: var(--green); color: #041004; border-color: var(--green); }
+  .pessoas small { opacity: .65; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .clip { position: relative; border-radius: 14px; overflow: hidden; background: var(--s2); border: 2px solid transparent; cursor: pointer; }
+  .clip img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
+  .clip .meta { display: flex; justify-content: space-between; padding: 7px 10px; font-size: 12px; color: var(--muted); }
+  .clip.sel { border-color: var(--green); }
+  .clip .n { position: absolute; top: 8px; left: 8px; min-width: 30px; height: 30px; border-radius: 15px; background: var(--green); color: #041004;
+    font: 400 18px/30px var(--disp); text-align: center; display: none; }
+  .clip.sel .n { display: block; }
+  .clip .ver { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.65); color: #fff; border: 0; border-radius: 10px; padding: 5px 9px; font: 600 12px 'Inter'; cursor: pointer; }
+  label { display: block; color: var(--muted); font-size: 13px; margin: 14px 0 6px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+  .val { font: 400 22px/1 var(--disp); min-width: 64px; text-align: right; }
+  select, input[type=number] { width: 100%; background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font: 500 14px 'Inter'; }
+  .seg { display: flex; background: var(--s2); border-radius: 12px; padding: 4px; gap: 4px; }
+  .seg button { flex: 1; background: none; border: 0; color: var(--muted); padding: 9px; border-radius: 9px; font: 600 14px 'Inter'; cursor: pointer; }
+  .seg button.on { background: var(--s3); color: var(--text); }
+  .go { width: 100%; margin-top: 18px; background: var(--green); color: #041004; border: 0; border-radius: 14px; padding: 16px; font: 400 22px/1 var(--disp); letter-spacing: .6px; cursor: pointer; }
+  .go:disabled { opacity: .45; cursor: default; }
+  .bar { height: 8px; background: var(--s3); border-radius: 4px; overflow: hidden; margin-top: 12px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .4s; }
+  .msg { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 18px; }
+  .ordem { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 230px; overflow: auto; }
+  .ordem div { display: flex; align-items: center; gap: 8px; background: var(--s2); border-radius: 10px; padding: 5px 8px; font-size: 13px; }
+  .ordem img { width: 56px; height: 32px; object-fit: cover; border-radius: 6px; }
+  .ordem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ordem button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 2px 5px; }
+  video { width: 100%; border-radius: 14px; background: #000; margin-top: 12px; }
+  .edicoes a { display: block; color: var(--green); margin-top: 6px; font-size: 13px; }
+  .vazio { color: var(--muted); padding: 30px 0; text-align: center; }
+  dialog { background: var(--s1); color: var(--text); border: 1px solid var(--line2); border-radius: 18px; padding: 12px; width: min(900px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.7); }
+</style>
+</head>
+<body>
+  <h1>EDITOR DO <b>CINEGRAFISTA</b></h1>
+  <p class="sub">Toque nos clipes na ordem que quer. Os cortes saem aleatórios, no ritmo da trilha, e no fim entra a logo da Copa.</p>
+  <div class="pessoas" id="pessoas"></div>
+  <div class="wrap">
+    <div class="card"><h2>GALERIA</h2><div class="grid" id="grid"><div class="vazio">escolha o cinegrafista</div></div></div>
+    <div class="card">
+      <h2>EDIÇÃO</h2>
+      <label>Clipes na ordem (<span id="nSel">0</span>)</label>
+      <div class="ordem" id="ordem"></div>
+      <label>Segundos por clipe (média)</label>
+      <div class="row"><input type="range" id="media" min="0.4" max="6" step="0.1" value="1.8" /><span class="val" id="mediaV"></span></div>
+      <label>Variação (cortes mais rápidos e mais lentos)</label>
+      <div class="row"><input type="range" id="variacao" min="0" max="80" step="5" value="40" /><span class="val" id="variacaoV"></span></div>
+      <label>Trilha sonora</label>
+      <select id="trilha"></select>
+      <div class="row" style="margin-top:8px"><button class="btn" id="enviarTrilha" style="flex:1">⬆ enviar uma música</button><input type="file" id="arqTrilha" accept="audio/*" hidden /></div>
+      <label class="row" style="color:var(--text)"><input type="checkbox" id="batida" checked /> cortar na batida da música</label>
+      <label>Duração dos clipes (s) — 0 = a música inteira</label>
+      <input type="number" id="duracao" min="0" max="600" value="30" />
+      <label>Formato</label>
+      <div class="seg" id="formato"><button data-v="h" class="on">Horizontal 16:9</button><button data-v="v">Vertical 9:16</button></div>
+      <button class="go" id="go" disabled>GERAR VÍDEO</button>
+      <div class="bar"><i id="pct"></i></div>
+      <div class="msg" id="msg"></div>
+      <video id="res" controls class="hidden" style="display:none"></video>
+      <div class="edicoes" id="edicoes"></div>
+    </div>
+  </div>
+  <dialog id="dlg"><video id="dlgV" controls autoplay></video></dialog>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  let who = new URLSearchParams(location.search).get('quem') || '';
+  let clipes = [];
+  let sel = [];
+  let formato = 'h';
+
+  const paintVals = () => { $('mediaV').textContent = `${(+$('media').value).toFixed(1)}s`; $('variacaoV').textContent = `±${$('variacao').value}%`; };
+  $('media').oninput = paintVals; $('variacao').oninput = paintVals; paintVals();
+  $('formato').querySelectorAll('button').forEach((b) => (b.onclick = () => { formato = b.dataset.v; $('formato').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); }));
+
+  async function pessoas() {
+    const r = await (await fetch('/api/cine/pessoas')).json();
+    const box = $('pessoas');
+    box.innerHTML = '';
+    if (!r.pessoas.length) box.innerHTML = '<span class="sub">Nenhum vídeo recebido ainda — o cinegrafista grava pelo app (⏺ GRAVAR NO CELULAR) e o vídeo chega aqui sozinho quando ele para.</span>';
+    for (const p of r.pessoas) {
+      const b = document.createElement('button');
+      b.innerHTML = `${p.who}<small>${p.videos}</small>`;
+      b.classList.toggle('on', p.who === who);
+      b.onclick = () => { who = p.who; history.replaceState(null, '', `?quem=${encodeURIComponent(who)}`); sel = []; pessoas(); galeria(); };
+      box.appendChild(b);
+    }
+  }
+  async function galeria() {
+    if (!who) return;
+    const r = await (await fetch(`/api/cine/clipes?who=${encodeURIComponent(who)}`)).json();
+    clipes = r.clipes;
+    sel = sel.filter((f) => clipes.some((c) => c.file === f));
+    const g = $('grid');
+    g.innerHTML = clipes.length ? '' : '<div class="vazio">nenhum vídeo deste cinegrafista</div>';
+    for (const c of clipes) {
+      const d = document.createElement('div');
+      d.className = 'clip';
+      d.dataset.file = c.file;
+      d.innerHTML = `<img loading="lazy" src="${c.thumb}" /><span class="n"></span><button class="ver">▶</button><div class="meta"><span>${new Date(c.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><span>${fmt(c.dur)}</span></div>`;
+      d.onclick = (e) => {
+        if (e.target.classList.contains('ver')) { $('dlgV').src = c.url; $('dlg').showModal(); return; }
+        sel = sel.includes(c.file) ? sel.filter((f) => f !== c.file) : [...sel, c.file];
+        paintSel();
+      };
+      g.appendChild(d);
+    }
+    $('edicoes').innerHTML = r.edicoes.length ? '<label>Edições prontas</label>' + r.edicoes.slice(0, 8).map((e) => `<a href="${e.url}" download>⬇ ${e.file}</a>`).join('') : '';
+    paintSel();
+  }
+  function paintSel() {
+    document.querySelectorAll('.clip').forEach((d) => {
+      const i = sel.indexOf(d.dataset.file);
+      d.classList.toggle('sel', i >= 0);
+      d.querySelector('.n').textContent = i + 1;
+    });
+    $('nSel').textContent = sel.length;
+    const o = $('ordem');
+    o.innerHTML = '';
+    sel.forEach((f, i) => {
+      const c = clipes.find((x) => x.file === f);
+      const row = document.createElement('div');
+      row.innerHTML = `<b>${i + 1}</b><img src="${c?.thumb}" /><span>${fmt(c?.dur || 0)} · ${f}</span><button title="subir">↑</button><button title="descer">↓</button><button title="tirar">✕</button>`;
+      const [up, down, rm] = row.querySelectorAll('button');
+      up.onclick = () => { if (i) { [sel[i - 1], sel[i]] = [sel[i], sel[i - 1]]; paintSel(); } };
+      down.onclick = () => { if (i < sel.length - 1) { [sel[i + 1], sel[i]] = [sel[i], sel[i + 1]]; paintSel(); } };
+      rm.onclick = () => { sel.splice(i, 1); paintSel(); };
+      o.appendChild(row);
+    });
+    $('go').disabled = !sel.length;
+  }
+  $('dlg').onclick = (e) => { if (e.target === $('dlg')) { $('dlgV').pause(); $('dlg').close(); } };
+
+  async function trilhas(pick) {
+    const r = await (await fetch('/api/cine/trilhas')).json();
+    $('trilha').innerHTML = '<option value="">— sem música —</option>' + r.trilhas.map((t) => `<option value="${t.id}">${t.name}</option>`).join('');
+    if (pick) $('trilha').value = pick;
+    else if (r.trilhas[0]) $('trilha').value = r.trilhas[0].id;
+  }
+  $('enviarTrilha').onclick = () => $('arqTrilha').click();
+  $('arqTrilha').onchange = async () => {
+    const f = $('arqTrilha').files[0];
+    if (!f) return;
+    $('msg').textContent = 'enviando a música…';
+    const r = await (await fetch(`/api/cine/trilhas?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f })).json();
+    $('msg').textContent = r.ok ? '✔ música adicionada' : r.error;
+    if (r.ok) trilhas(r.id);
+  };
+
+  $('go').onclick = async () => {
+    $('go').disabled = true;
+    $('res').style.display = 'none';
+    const r = await (await fetch('/api/cine/editar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      who, clipes: sel, media: +$('media').value, variacao: +$('variacao').value, trilha: $('trilha').value, batida: $('batida').checked,
+      duracao: +$('duracao').value, formato }) })).json();
+    if (!r.ok) { $('msg').textContent = r.error; $('go').disabled = false; return; }
+    const tick = async () => {
+      const j = await (await fetch(`/api/cine/job/${r.job}`)).json();
+      $('pct').style.width = `${j.pct}%`;
+      $('msg').textContent = j.msg;
+      if (j.state === 'rodando') return setTimeout(tick, 700);
+      $('go').disabled = !sel.length;
+      if (j.state === 'pronto') { $('res').src = j.out; $('res').style.display = 'block'; galeria(); }
+    };
+    tick();
+  };
+
+  pessoas(); galeria(); trilhas();
+  setInterval(() => { pessoas(); }, 15000);
+</script>
+</body>
+</html>

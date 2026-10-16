@@ -92,6 +92,10 @@
   .guide i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgba(255,255,255,.6); border-radius: 50%; }
   .recBtn { background: #2a1416; border: 2px solid #ff3b30; color: #ffb3ad; }
   .recBtn.on { background: #ff3b30; color: #fff; animation: recp 1.2s infinite; }
+  .recBtn.paused { background: #2b2108; border-color: #ffb020; color: #ffd27a; animation: none; }
+  .recRow .recBtn { flex: 1 1 auto; }
+  .pauseBtn { flex: 0 0 132px; background: #2b2108; border: 2px solid #ffb020; color: #ffd27a; }
+  .saved .up { display: block; margin-top: 4px; color: #9fd3a9; font-size: 12px; }
   @keyframes recp { 50% { opacity: .75; } }
   .saved { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
   .saved .it { background: #0f1a15; border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 13px; }
@@ -174,7 +178,10 @@
       </div>
       <div class="msg" id="msg2" style="margin-top:0"></div>
 
-      <button id="btnRec" class="recBtn">⏺ GRAVAR NO CELULAR</button>
+      <div class="row recRow">
+        <button id="btnRec" class="recBtn">⏺ GRAVAR NO CELULAR</button>
+        <button id="btnPause" class="pauseBtn hidden">⏸ PAUSAR</button>
+      </div>
       <div class="hint" id="recInfo" style="margin:4px 0 0">grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar</div>
       <div class="saved" id="saved"></div>
       <div class="row">
@@ -530,7 +537,7 @@
     const dir = await opfs();
     try { await navigator.storage?.persist?.(); } catch { /* */ }
     if (dir) { try { handle = await dir.getFileHandle(name, { create: true }); writable = await handle.createWritable(); } catch { writable = null; handle = null; } }
-    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}` };
+    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}`, pausedMs: 0, pauseAt: 0 };
     mr.ondataavailable = (e) => {
       if (!e.data?.size) return;
       rec.bytes += e.data.size;
@@ -554,11 +561,24 @@
     paintRec();
   }
   function stopRec() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); $('btnFlip').disabled = false; $('quality').disabled = false; }
+  /** tempo gravado (sem contar as pausas) */
+  const recSecs = () => (Date.now() - rec.t0 - rec.pausedMs - (rec.pauseAt ? Date.now() - rec.pauseAt : 0)) / 1000;
   function paintRec() {
     const b = $('btnRec');
-    b.classList.toggle('on', !!rec);
-    b.textContent = rec ? `⏹ PARAR GRAVAÇÃO · ${fmtT((Date.now() - rec.t0) / 1000)} · ${fmtMB(rec.bytes)}` : '⏺ GRAVAR NO CELULAR';
+    const paused = !!rec?.pauseAt;
+    b.classList.toggle('on', !!rec && !paused);
+    b.classList.toggle('paused', paused);
+    b.textContent = rec ? `⏹ PARAR · ${fmtT(recSecs())} · ${fmtMB(rec.bytes)}` : '⏺ GRAVAR NO CELULAR';
+    $('btnPause').classList.toggle('hidden', !rec);
+    $('btnPause').textContent = paused ? '▶ CONTINUAR' : '⏸ PAUSAR';
   }
+  /* PAUSAR / CONTINUAR: o mesmo arquivo continua (igual à câmera do celular) — vira UM vídeo só */
+  $('btnPause').onclick = () => {
+    if (!rec) return;
+    if (rec.mr.state === 'recording') { rec.mr.pause(); rec.pauseAt = Date.now(); }
+    else if (rec.mr.state === 'paused') { rec.mr.resume(); rec.pausedMs += Date.now() - rec.pauseAt; rec.pauseAt = 0; }
+    paintRec();
+  };
   setInterval(() => { if (rec) paintRec(); }, 1000);
   $('btnRec').onclick = () => (rec ? stopRec() : startRec());
 
@@ -588,8 +608,47 @@
       del.onclick = async () => { try { await (await opfs())?.removeEntry(file.name); } catch { /* */ } URL.revokeObjectURL(url); it.remove(); };
       row.appendChild(del);
     }
+    const up = document.createElement('span');
+    up.className = 'up';
+    it.appendChild(up);
     $('saved').prepend(it);
-    say($('msg2'), '✔ gravação pronta — salve na galeria ou baixe', true);
+    say($('msg2'), '✔ gravação pronta — indo pro computador (editor) · também dá pra salvar na galeria', true);
+    enviarPC(file, up);
+  }
+
+  /* ── ENVIAR PRO COMPUTADOR (editor do cinegrafista): pedaços de 4 MB pela rede local, um vídeo por vez,
+     continua de onde parou; PAUSA enquanto esta câmera está no ar (não disputa a rede com a imagem ao vivo) ── */
+  let fila = Promise.resolve();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function enviarPC(file, st) {
+    st.textContent = '💻 na fila pro computador…';
+    fila = fila.then(() => enviar(file, st)).catch(() => {});
+  }
+  async function enviar(file, st) {
+    while (!me?.name) await sleep(1000);
+    const base = `who=${encodeURIComponent(me.name)}&name=${encodeURIComponent(file.name)}`;
+    let pos = 0;
+    for (;;) {
+      try {
+        const r = await (await fetch(`/api/cine/upload?${base}`)).json();
+        if (r.done) { st.textContent = '✔ já está no computador'; return; }
+        pos = r.size; break;
+      } catch { st.textContent = 'sem conexão com o computador — tentando de novo…'; await sleep(5000); }
+    }
+    while (pos < file.size) {
+      if (document.body.classList.contains('onair')) { st.textContent = '⏸ envio pausado: sua câmera está no ar'; await sleep(3000); continue; }
+      try {
+        const r = await (await fetch(`/api/cine/upload?${base}&offset=${pos}`, { method: 'POST', body: file.slice(pos, pos + 4e6) })).json();
+        pos = r.size;
+      } catch { st.textContent = 'sem conexão — tentando de novo…'; await sleep(4000); continue; }
+      st.textContent = `💻 enviando pro computador · ${Math.floor((pos / file.size) * 100)}%`;
+      await sleep(120);
+    }
+    st.textContent = '💻 finalizando no computador…';
+    try {
+      const r = await (await fetch(`/api/cine/upload/fim?${base}`, { method: 'POST' })).json();
+      st.textContent = r.ok ? '✔ no computador (editor do cinegrafista)' : `⚠ ${r.error}`;
+    } catch { st.textContent = '⚠ não consegui finalizar — abra o app de novo que ele tenta outra vez'; }
   }
   // gravações que ficaram guardadas (página fechou antes de salvar)
   (async () => {
