@@ -206,17 +206,30 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
     if (s === side) return;
     saveJson(`${DRAFT_KEY}.${side}`, draftNow());
     saveJson(SIDE_KEY, s);
-    const d = loadJson<Draft>(`${DRAFT_KEY}.${s}`);
-    setTeamSlug(d?.teamSlug ?? (s === 'away' ? 'aston-villa' : 'aranas'));
+    loadSide(s);
+    setMsg('');
+    setSideRaw(s);
+  }
+  /** abre o rascunho do lado — se ele for de OUTRO time (jogo de outro dia), começa do time de hoje */
+  function loadSide(s: Side) {
+    const today = state.teams?.[s]?.slug;
+    let d = loadJson<Draft>(`${DRAFT_KEY}.${s}`);
+    if (today && d?.teamSlug && d.teamSlug !== today) d = null;
+    setTeamSlug(d?.teamSlug ?? today ?? (s === 'away' ? 'aston-villa' : 'aranas'));
     setFormation(d?.formation ?? '4-2-3-1');
     setStarters(d?.starters ?? Array(11).fill(null));
     setReserves(d?.reserves ?? []);
     setCoach(d?.coach ?? '');
     setAutoBench(d?.autoBench ?? true);
     setPending(d?.pending ?? null);
-    setMsg('');
-    setSideRaw(s);
   }
+  // o jogo de hoje chegou/mudou: o lado aberto mostra o time certo (casa = time da casa do placar)
+  const todayKey = `${state.teams?.home?.slug ?? ''}|${state.teams?.away?.slug ?? ''}`;
+  useEffect(() => {
+    const today = state.teams?.[side]?.slug;
+    if (today && teamSlug !== today) loadSide(side);
+    // eslint-disable-next-line
+  }, [todayKey]);
 
   useEffect(() => {
     fetch(`${HTTP}/api/rosters`)

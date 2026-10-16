@@ -110,11 +110,22 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     await playFile('jogo', f);
     return { ok: true };
   }
-  async function media(action: 'PAUSE' | 'PLAY' | 'STOP') {
-    if (!now) return { ok: true };
+  /**
+   * SILÊNCIO: para as duas fontes E tira o arquivo delas. O OBS guarda a última música na fonte e,
+   * quando abre de novo, começa a tocar sozinho — música só toca quando alguém manda pelo app.
+   */
+  async function silence(only?: string) {
     const obs = await obsRaw();
+    for (const src of only ? [only] : [MUS_LIVE, MUS_PC]) {
+      await obs.call('TriggerMediaInputAction', { inputName: src, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP' }).catch(() => {});
+      await obs.call('SetInputSettings', { inputName: src, inputSettings: { local_file: '' } as any }).catch(() => {});
+    }
+  }
+  async function media(action: 'PAUSE' | 'PLAY' | 'STOP') {
+    if (!now) { if (action === 'STOP') await silence().catch(() => {}); return { ok: true }; }
+    const obs = await obsRaw();
+    if (action === 'STOP') { const src = now.src; now = null; queue = []; await silence(src).catch(() => {}); return { ok: true }; }
     await obs.call('TriggerMediaInputAction', { inputName: now.src, mediaAction: `OBS_WEBSOCKET_MEDIA_INPUT_ACTION_${action}` }).catch(() => {});
-    if (action === 'STOP') now = null;
     return { ok: true };
   }
 
@@ -127,8 +138,10 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
       watching = true;
       obs.on('MediaInputPlaybackEnded', (ev: any) => {
         if (ev?.inputName === MUS_PC && now?.kind === 'jogo') void next().catch(() => {});
-        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) now = null;
+        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) { now = null; void silence(MUS_LIVE).catch(() => {}); }
       });
+      // acabou de conectar (OBS abriu): ninguém mandou tocar → cala as duas fontes
+      if (!now) void silence().catch(() => {});
       obs.on('ConnectionClosed', () => { watching = false; });
     } catch {
       watching = false;

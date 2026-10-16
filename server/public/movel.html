@@ -97,7 +97,7 @@
     overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { flex: 1 1 0; min-width: 0; width: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; border-radius: 0;
-    padding: 9px 2px 10px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0; position: relative; white-space: nowrap; }
+    padding: 9px 2px 10px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: -.2px; position: relative; white-space: nowrap; }
   .tabs button::before { width: 22px; height: 22px; }
   .tabs button.on { color: var(--text); }
   .tabs button.on::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--green); }
@@ -119,9 +119,10 @@
   .msg.ok { color: var(--green); }
 
   /* botões */
-  button { font: inherit; font-weight: 650; color: var(--text); background: var(--s3); border: 1px solid var(--line); border-radius: 14px;
-    min-height: 52px; padding: 13px 14px; width: 100%; cursor: pointer; user-select: none; -webkit-user-select: none;
-    display: inline-flex; align-items: center; justify-content: center; gap: 9px; transition: transform .08s, background .15s, border-color .15s; }
+  button { font: inherit; font-size: 16px; font-weight: 650; color: var(--text); background: var(--s3); border: 1px solid var(--line); border-radius: 14px;
+    min-height: 54px; padding: 13px 16px; width: 100%; cursor: pointer; user-select: none; -webkit-user-select: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: transform .08s, background .15s, border-color .15s; }
+  button[data-ic]::before { width: 22px; height: 22px; }
   button:active { transform: scale(.975); }
   button[disabled] { opacity: .35; }
   .primary { background: var(--green); border-color: var(--green); color: #031a03; font-weight: 750; }
@@ -142,9 +143,13 @@
   .warn a { color: #fff; font-weight: 700; }
   /* blocos de toque (estilo central de controle) */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .tiles button { min-height: 92px; flex-direction: column; align-items: flex-start; justify-content: space-between; text-align: left; padding: 14px; font-size: 15px; }
+  .tiles button { min-height: 66px; justify-content: flex-start; text-align: left; padding: 12px 14px; font-size: 16px; gap: 12px; line-height: 1.2; }
   .tiles button::before { width: 24px; height: 24px; }
-  .tiles .wide { grid-column: 1 / -1; min-height: 64px; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; }
+  /* lista de uma coluna (Telas): tudo do mesmo tamanho, fácil de ler */
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .list button { min-height: 62px; justify-content: flex-start; padding: 12px 16px; font-size: 17px; gap: 14px; }
+  .list button::before { width: 24px; height: 24px; }
+  .list button.on::after { content: 'NO AR'; margin-left: auto; font-size: 11px; font-weight: 800; letter-spacing: .8px; padding: 4px 8px; border-radius: 6px; background: rgba(0,0,0,.22); }
 
   /* boas-vindas */
   .welcome { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 40px 4px 48px; }
@@ -235,8 +240,8 @@
   .sbx .sc { font: 400 66px/1 var(--disp); letter-spacing: 2px; min-width: 130px; font-variant-numeric: tabular-nums; }
   .clockLine { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .6px; margin: 8px 0 16px; text-transform: uppercase; }
   .goalRow { display: flex; gap: 8px; }
-  .goalRow button { min-height: 58px; font: 400 18px var(--disp); letter-spacing: .8px; }
-  .goalRow .minus { flex: 0 0 52px; background: var(--s2); color: var(--muted); }
+  .goalRow button { min-height: 60px; padding: 8px 6px; font: 400 19px var(--disp); letter-spacing: .6px; white-space: nowrap; }
+  .goalRow .minus { flex: 0 0 46px; background: var(--s2); color: var(--muted); }
   .gBtn { background: var(--green-d); border-color: rgba(59,227,59,.45); color: var(--green); }
   .moms button.next { background: var(--green); color: #031a03; border-color: var(--green); }
   .moms button.armed, .telas button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
@@ -427,13 +432,13 @@
     <div id="paneTl" class="hidden">
       <div class="card">
         <div class="lbl" data-ic="telas">No ar <small>· toque 2x pra trocar</small></div>
-        <div class="tiles telas">
-          <button data-tela="principal" class="main wide" data-ic="video">Jogo</button>
-          <button data-tela="inicio" data-ic="hourglass">Começaremos</button>
+        <div class="list telas">
+          <button data-tela="principal" class="main" data-ic="video">Jogo (cena principal)</button>
+          <button data-tela="apresentador" class="apres" data-ic="presenter">Câmera do apresentador</button>
+          <button data-tela="inicio" data-ic="hourglass">Começaremos em instantes</button>
           <button data-tela="intervalo" data-ic="coffee">Intervalo</button>
           <button data-tela="patrocinio" data-ic="tag">Patrocínio</button>
           <button data-tela="outra" data-ic="pc" disabled><span id="telaOutra">outra cena</span></button>
-          <button data-tela="apresentador" class="apres wide" data-ic="presenter">Apresentador</button>
         </div>
         <div class="inline">
           <span>Apresentador na ATEM</span>
@@ -536,10 +541,8 @@
         <div class="msg" id="repMsg"></div>
         <p class="hint hidden" id="repHint"></p>
       </div>
-      <div class="tiles" style="margin-bottom:12px">
-        <button id="repLiveGame" class="live" data-ic="live">Jogo agora</button>
-        <button id="repStudio" data-ic="film">Navegar no replay</button>
-      </div>
+      <button id="repStudio" data-ic="film" style="margin-bottom:12px;min-height:62px;font-size:17px">Navegar no replay</button>
+      <button id="repLiveGame" class="hidden"></button>
       <div class="card">
         <div class="lbl" data-ic="replay">Últimos replays</div>
         <div class="repHist" id="repHist">nenhum ainda</div>
@@ -1104,7 +1107,7 @@
     const o = document.querySelector('.telas [data-tela="outra"]');
     o.style.display = r.on === 'outra' ? '' : 'none';
     // sem a "outra cena", o patrocínio ocupa a linha toda
-    document.querySelector('.telas [data-tela="patrocinio"]').style.gridColumn = r.on === 'outra' ? '' : '1 / -1';
+
     if (r.on === 'outra') $('telaOutra').textContent = r.program;
     // principal acesa também quando é o apresentador (é a mesma cena)
     document.querySelector('.telas [data-tela="principal"]').classList.toggle('on', r.on === 'principal' || r.on === 'apresentador');

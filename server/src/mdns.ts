@@ -85,6 +85,8 @@ export function startMdns(): { stop: () => void; status: () => { ok: boolean; er
         const ip = bestIp(rinfo.address);
         if (!ip) return;
         const unicastAsked = (b.readUInt16BE(next + 2) & 0x8000) !== 0;
+        // responde na rede (multicast) E direto pra quem perguntou — chega mesmo se o multicast falhar
+        if (rinfo.port === PORT) { try { sock.send(answer(ip, null), PORT, rinfo.address); } catch { /* */ } }
         if (rinfo.port !== PORT) {
           // consulta "legada" (resolvedor comum): responde direto pra quem perguntou, com a pergunta junto
           sock.send(answer(ip, { id: b.readUInt16BE(0), q: Buffer.concat([encName(MDNS_NAME), b.subarray(next, next + 4)]) }), rinfo.port, rinfo.address);
@@ -103,7 +105,16 @@ export function startMdns(): { stop: () => void; status: () => { ok: boolean; er
     ok = true;
     console.log(`[mdns] respondendo "${MDNS_NAME}" na rede (${lanAddrs().map((a) => a.ip).join(', ')})`);
   });
+  // ANÚNCIO: avisa a rede sozinho a cada 60 s ("copa-aranas.local é este IP") — os celulares guardam
+  // e não dependem de perguntar na hora (a pergunta às vezes se perde no Wi-Fi)
+  const announce = () => {
+    for (const a of lanAddrs()) {
+      try { sock.setMulticastInterface(a.ip); sock.send(answer(a.ip, null), PORT, GROUP); } catch { /* */ }
+    }
+  };
+  setTimeout(announce, 1500);
+  const ta = setInterval(announce, 60_000);
   // trocou de Wi-Fi / cabo: entra no grupo pela placa nova
   const t = setInterval(join, 15_000);
-  return { stop: () => { clearInterval(t); try { sock.close(); } catch { /* */ } }, status: () => ({ ok, error, answered }) };
+  return { stop: () => { clearInterval(t); clearInterval(ta); try { sock.close(); } catch { /* */ } }, status: () => ({ ok, error, answered }) };
 }
