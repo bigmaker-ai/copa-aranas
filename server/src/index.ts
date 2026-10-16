@@ -83,6 +83,7 @@ import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerDrone } from './drone.js';
+import { registerObsColecao } from './obscolecao.js';
 import { registerAtualizar } from './atualizar.js';
 import { MDNS_NAME, startMdns } from './mdns.js';
 import { makeRostos, photoFallback } from './fotos.js';
@@ -1168,6 +1169,8 @@ app.post('/api/cena/principal', async (_req, res) => {
 registerRede(app);
 
 /* MÚSICA: hino e música da Copa vão pra live; músicas do jogo só nas caixas do PC */
+/* COLEÇÃO DE CENAS DO OBS: escolhida no painel, salva; ao ligar abre o OBS nela */
+registerObsColecao(app);
 /* DRONE: recebe o RTMP do app do drone → cena no OBS + gravação (aba Drone do app da equipe) */
 registerDrone(app, { airLock });
 /* EDITOR DO CINEGRAFISTA: vídeos gravados no celular (com pausa) → galeria + edição na batida da trilha */
