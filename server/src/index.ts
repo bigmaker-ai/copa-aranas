@@ -1019,6 +1019,10 @@ app.get('/movel.webmanifest', (_req, res) => {
   });
 });
 app.use('/app-icon', express.static(path.resolve(process.cwd(), '../control-panel/public')));
+/* visual do app da equipe: ícones Lucide (ISC) e as fontes do placar (Anton) + Inter — tudo local, sem internet */
+app.use('/ui/icons', express.static(path.resolve(process.cwd(), '../node_modules/lucide-static/icons'), { maxAge: '30d' }));
+app.get('/ui/fonts/anton.woff2', (_req, res) => res.sendFile(path.resolve(process.cwd(), '../node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2'), { maxAge: '30d' }));
+app.get('/ui/fonts/inter.woff2', (_req, res) => res.sendFile(path.resolve(process.cwd(), '../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'), { maxAge: '30d' }));
 /**
  * ENTRADA DO QR: o celular cai aqui (http, sem aviso de segurança) e a página testa sozinha se ele
  * acha o PC pelo endereço fixo (copa-aranas.local). Achou → vai pra lá (o ícone criado de lá funciona
