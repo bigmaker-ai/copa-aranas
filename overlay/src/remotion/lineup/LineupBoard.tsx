@@ -1,3 +1,4 @@
+import { rosto } from '../broadcast.js';
 import {
   AbsoluteFill,
   Img,
@@ -262,7 +263,7 @@ const Header: React.FC<{ props: LineupBoardProps; shown: boolean }> = ({ props, 
 
 /** miniatura de foto recortada — <img> puro (não quebra o render se a foto faltar) */
 const Thumb: React.FC<{ src?: string; size: number; radius?: number }> = ({ src, size, radius = 9 }) => {
-  const url = asset(src);
+  const url = asset(rosto(src));
   return (
     <div
       style={{
@@ -286,7 +287,7 @@ const Thumb: React.FC<{ src?: string; size: number; radius?: number }> = ({ src,
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            objectPosition: '50% 8%',
+            objectPosition: 'center',
             filter: 'brightness(1.12) contrast(1.05)',
           }}
         />

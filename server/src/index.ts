@@ -83,6 +83,7 @@ import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
 import { registerAtualizar } from './atualizar.js';
 import { MDNS_NAME, startMdns } from './mdns.js';
+import { makeRostos, photoFallback } from './fotos.js';
 import { registerYoutube } from './youtube.js';
 import { registerMelhores } from './melhores.js';
 
@@ -140,6 +141,9 @@ app.use(
 
 // espelha fotos de jogadores/comissão + elenco (o painel :5174 usa pra pré-visualizar)
 const OVERLAY_PUBLIC = path.resolve(process.cwd(), '../overlay/public');
+// foto com o rosto no centro (/rostos/…) + acha .png/.jpg trocados no cadastro
+app.use(photoFallback(OVERLAY_PUBLIC));
+makeRostos();
 app.use('/players', express.static(path.join(OVERLAY_PUBLIC, 'players')));
 app.use('/coaches', express.static(path.join(OVERLAY_PUBLIC, 'coaches')));
 app.use('/logos', express.static(path.join(OVERLAY_PUBLIC, 'logos')));

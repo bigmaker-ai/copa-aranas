@@ -86,6 +86,8 @@ export function createRecorder(o: RecorderOpts) {
   }, 7000);
 
   let proc: ChildProcess | null = null;
+  /** última vez que chegou imagem (o tempo gravado andou) — no modo OBS, sem isso não está gravando de verdade */
+  let lastData = 0;
   let cur: Session | null = null;
   let since = 0;
   let lastError = '';
@@ -162,6 +164,8 @@ export function createRecorder(o: RecorderOpts) {
     // relógio: hora real em que o 1º quadro foi gravado = chegada da linha de progresso − tempo gravado
     let best = Infinity;
     let saved = 0;
+    let lastUs = 0;
+    lastData = 0;
     let buf = '';
     p.stdout?.on('data', (b) => {
       buf += String(b);
@@ -173,6 +177,7 @@ export function createRecorder(o: RecorderOpts) {
         if (!m) continue;
         const us = Number(m[1]);
         if (us <= 0) continue;
+        if (us > lastUs) { lastUs = us; lastData = Date.now(); }
         const w0 = Date.now() - us / 1000;
         if (w0 < best) {
           best = w0;
@@ -202,10 +207,24 @@ export function createRecorder(o: RecorderOpts) {
     if (L) {
       // o ffmpeg já está ouvindo: liga a transmissão da cena no OBS + foto do "agora" a cada 2 s
       await sleep(600);
-      try { await L.afterSpawn(); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
-      const snapT = setInterval(() => {
-        if (proc !== p) return clearInterval(snapT);
-        void L.snap?.(snapFile()).catch(() => {});
+      const kick = async () => {
+        try { await L.afterSpawn(); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
+      };
+      await kick();
+      // VIGIA: o plugin do OBS desiste se tentou mandar antes do gravador estar ouvindo (ex.: OBS abriu
+      // antes do sistema) ou se a conexão caiu. Sem imagem por 12 s → religa o envio no OBS sozinho.
+      const spawnAt = Date.now();
+      let kickAt = Date.now();
+      const watch = setInterval(() => {
+        if (proc !== p) return clearInterval(watch);
+        const receiving = lastData > 0 && Date.now() - lastData < 10_000;
+        if (receiving) { if (lastError.startsWith('esperando a imagem')) lastError = ''; void L.snap?.(snapFile()).catch(() => {}); return; }
+        if (Date.now() - Math.max(lastData, spawnAt) > 12_000 && Date.now() - kickAt > 15_000) {
+          kickAt = Date.now();
+          lastError = 'esperando a imagem do OBS — religando o envio';
+          console.log(`[gravador:${o.id}] sem imagem do OBS: religando o envio`);
+          void kick();
+        }
       }, 2000);
     }
     console.log(`[gravador:${o.id}] gravando ${o.label} (${L ? 'pelo OBS' : device})`);
@@ -294,7 +313,8 @@ export function createRecorder(o: RecorderOpts) {
       id: o.id,
       label: o.label,
       device,
-      recording: !!proc,
+      // no modo OBS só conta como gravando quando a imagem está chegando
+      recording: !!proc && (!o.listen || Date.now() - lastData < 10_000),
       sec: proc ? Math.round((Date.now() - since) / 1000) : 0,
       snapAt: proc ? snapAt : 0,
       lastError: lastError || (proc ? '' : o.warn?.() ?? ''),

@@ -294,9 +294,9 @@
   .pickSheet.on { display: flex; }
   .pickSheet .hd { padding: calc(16px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); }
   .pickSheet .hd b { font: 400 24px var(--disp); letter-spacing: .6px; display: block; }
-  .pickSheet .grid { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; }
+  .pickSheet .grid { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: max-content; gap: 8px; align-content: start; }
   .pickSheet .pl { min-height: 0; padding: 12px 4px; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.15; background: var(--s1); }
-  .pickSheet .pl .ph { width: 62px; height: 62px; border-radius: 50%; background: var(--s3) center/cover no-repeat; display: flex; align-items: center; justify-content: center; font: 400 24px var(--disp); color: #fff; border: 2px solid var(--tc, #3be33b); }
+  .pickSheet .pl .ph { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--s3) center/cover no-repeat; display: flex; align-items: center; justify-content: center; font: 400 24px var(--disp); color: #fff; border: 2px solid var(--tc, #3be33b); }
   .pickSheet .pl .nm { font-weight: 700; }
   .pickSheet .pl .num { color: var(--muted); font-size: 12px; }
   .pickSheet .pl.sel { background: var(--tc, #3be33b); color: #041004; }
@@ -1021,7 +1021,10 @@
   let rosters = null;
   const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
   async function playersOf(side) {
-    const ls = st?.lineupStore?.[side] || (st?.lineupBoard?.side === side ? st.lineupBoard : null);
+    // a escalação salva DESTE time (procura pelo time, não pelo lado — casa/visitante podem estar trocados)
+    const team = st?.teams?.[side] || {};
+    const same = (x) => x && ((team.slug && x.teamSlug === team.slug) || (nrm(x.teamName) && nrm(x.teamName) === nrm(team.name)));
+    const ls = [st?.lineupStore?.home, st?.lineupStore?.away, st?.lineupBoard].find(same);
     if (ls && (ls.starters?.length || ls.reserves?.length)) return { starters: ls.starters || [], reserves: ls.reserves || [] };
     if (!rosters) { const r = await api('/api/rosters'); rosters = r.ok ? r.teams : []; }
     const tn = nrm(st?.teams?.[side]?.name);
@@ -1044,7 +1047,9 @@
       $('pickSheet').style.setProperty('--tc', c);
       $('pickTitle').textContent = title;
       $('pickSub').textContent = sub || '';
-      const card = (p, i) => `<button class="pl" data-i="${i}"><span class="ph" style="${p.photo ? `background-image:url('${p.photo}')` : ''}">${p.photo ? '' : (p.number ?? '?')}</span><span class="nm">${p.name || '—'}</span><span class="num">${p.number != null ? 'nº ' + p.number : ''}</span></button>`;
+      // foto com o ROSTO no centro (/rostos/…; o servidor cai na original se faltar)
+      const face = (u) => u.replace(/^\/?(players|coaches)\//, '/rostos/$1/');
+      const card = (p, i) => `<button class="pl" data-i="${i}"><span class="ph" style="${p.photo ? `background-image:url('${face(p.photo)}')` : ''}">${p.photo ? '' : (p.number ?? '?')}</span><span class="nm">${p.name || '—'}</span><span class="num">${p.number != null ? 'nº ' + p.number : ''}</span></button>`;
       let html = '', i = 0;
       for (const [label, arr] of sections || [['', list]]) {
         if (!arr.length) continue;

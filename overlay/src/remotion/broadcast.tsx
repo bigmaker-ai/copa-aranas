@@ -13,6 +13,9 @@ export const asset = (url?: string) => {
   }
 };
 
+/** foto com o ROSTO no centro (gerada por scripts/rostos.py; o servidor cai na original se faltar) */
+export const rosto = (url?: string) => (url ? url.replace(/^\/?(players|coaches)\//, '/rostos/$1/') : url);
+
 /** polígono facetado (cantos cortados) — mesma linguagem do placar/gol */
 export function facet(w: number, h: number, c = 26): string {
   return [[c, 0], [w - c, 0], [w, c], [w, h - c], [w - c, h], [c, h], [0, h - c], [0, c]].map((p) => p.join(',')).join(' ');
@@ -42,7 +45,7 @@ export const Panel: React.FC<{ w: number; h: number; glow?: string; children?: R
 
 /** foto redonda do jogador; sem foto → o número grande */
 export const Photo: React.FC<{ src?: string; number?: number; size: number; ring: string }> = ({ src, number, size, ring }) => {
-  const url = asset(src);
+  const url = asset(rosto(src));
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%', overflow: 'hidden', flex: 'none',
@@ -50,7 +53,7 @@ export const Photo: React.FC<{ src?: string; number?: number; size: number; ring
       boxShadow: `0 0 18px ${ring}66`,
     }}>
       {url ? (
-        <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
+        <img src={url} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }} />
       ) : (
         <span style={{ fontFamily: FONT_DISPLAY, fontSize: size * 0.48, color: '#fff' }}>{number ?? ''}</span>
       )}

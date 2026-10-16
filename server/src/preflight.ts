@@ -1,3 +1,4 @@
+import { photoFallback } from './fotos.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
@@ -247,6 +248,7 @@ export function serveApps(): void {
     }
     const a = express();
     a.use(express.static(b.dir, { index: 'index.html' }));
+    a.use(photoFallback(b.pub)); // /rostos/… e .png/.jpg trocados no cadastro
     a.use(express.static(b.pub)); // fotos, escudos, patrocinadores (ficam fora do build)
     a.use((_req, res) => res.sendFile(path.join(b.dir, 'index.html')));
     a.listen(b.port, '0.0.0.0')

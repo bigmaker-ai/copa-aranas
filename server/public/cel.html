@@ -113,6 +113,8 @@
   #sheet .bar button { width: auto; padding: 10px 16px; }
   #sheet iframe { flex: 1; border: 0; width: 100%; background: #0c1512; }
   #sheet .live { font-size: 12px; color: #ffb3ad; font-weight: 800; }
+  .autoRec { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 15px; font-weight: 600; color: #cfe6d8; }
+  .autoRec input { width: 22px; height: 22px; accent-color: #33e02a; flex: none; }
 </style>
 </head>
 <body>
@@ -165,6 +167,7 @@
     </div>
     <div class="side">
       <button id="btnAir" class="air">🔴 PÔR NO AR</button>
+      <label class="autoRec"><input type="checkbox" id="autoRec"> Pôr no ar também grava no celular</label>
       <div class="row">
         <button id="btnBack">⤺ VOLTAR</button>
         <button id="btnLance">⚑ LANCE</button>
@@ -391,7 +394,17 @@
   }
 
   /* ── no ar / voltar / lance ── */
-  $('btnAir').onclick = async () => { const r = await api(`/api/celcam/${me.id}/air`, {}); if (r.blocked) showLock(r.error); say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok); tally(); };
+  // caixinha: o PÔR NO AR já começa a gravar aqui no celular (lembra a escolha neste aparelho)
+  const AUTO = 'aranas.cel.autoRec';
+  try { $('autoRec').checked = localStorage.getItem(AUTO) === '1'; } catch { /* */ }
+  $('autoRec').onchange = (e) => { try { localStorage.setItem(AUTO, e.target.checked ? '1' : '0'); } catch { /* */ } };
+  $('btnAir').onclick = async () => {
+    const r = await api(`/api/celcam/${me.id}/air`, {});
+    if (r.blocked) showLock(r.error);
+    say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok);
+    tally();
+    if (r.ok && $('autoRec').checked && !rec) startRec();
+  };
   $('btnBack').onclick = async () => { const r = await api(`/api/celcam/${me.id}/back`, {}); say($('msg2'), r.ok ? '✔ voltou' : r.error, r.ok); tally(); };
   $('btnLance').onclick = async () => { const r = await api('/api/lances/mark', { label: `⚑ ${me.name} (celular)` }); say($('msg2'), r.ok ? '✔ lance marcado' : r.error, r.ok); navigator.vibrate?.(60); };
   // aviso da conexão: aparece ANTES de ficar feio no ar, pra dar tempo de tirar a câmera

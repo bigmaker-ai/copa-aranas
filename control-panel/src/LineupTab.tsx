@@ -264,7 +264,8 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
       alive = false;
     };
   }, [team, connected]); // eslint-disable-line
-  const psrc = (path: string) => photoMap[path] || (path ? `${HTTP}${path}` : '');
+  // miniatura com o rosto no centro (/rostos/…; o servidor cai na foto original se faltar)
+  const psrc = (path: string) => photoMap[path] || (path ? `${HTTP}${path.replace(/^\/?(players|coaches)\//, '/rostos/$1/')}` : '');
 
   useEffect(() => {
     setStarters((prev) => {
