@@ -62,11 +62,14 @@ export async function buildHighlights(
   outName: string,
   vinheta: string | undefined,
   onProgress: (p: number) => void,
+  /** outDir = pasta do jogo (dentro da pasta geral); abertura = vinheta do COMEÇO e do FIM do vídeo */
+  opts: { outDir?: string; abertura?: string } = {},
 ): Promise<{ ok: boolean; file?: string; seconds?: number; error?: string }> {
+  const OUT = opts.outDir || OUT_DIR;
   if (!ffmpeg()) return { ok: false, error: 'ffmpeg não encontrado (instale os ajudantes na aba Preparar)' };
   if (!pieces.length) return { ok: false, error: 'nenhum lance com replay salvo ainda' };
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(OUT_DIR, '.tmp-'));
+  fs.mkdirSync(OUT, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(OUT, '.tmp-'));
   try {
     const parts: string[] = [];
     let vin: string | null = null;
@@ -76,6 +79,16 @@ export async function buildHighlights(
       const r = await run(['-i', vinheta, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, vin]);
       if (r.code !== 0) vin = null;
     }
+    // vinheta de ABERTURA/ENCERRAMENTO (logo da Copa) — começa e termina o vídeo
+    let ab: string | null = null;
+    if (opts.abertura && fs.existsSync(opts.abertura)) {
+      ab = path.join(tmp, 'abertura.mp4');
+      let r = await run(['-i', opts.abertura, '-map', '0:v:0', '-map', '0:a:0', ...NORM, ab]);
+      if (r.code !== 0) r = await run(['-i', opts.abertura, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, ab]);
+      if (r.code !== 0) ab = null;
+    }
+    if (ab) parts.push(ab);
+    const inicio = parts.length;
     for (let i = 0; i < pieces.length; i++) {
       const pc = pieces[i];
       const out = path.join(tmp, `p${i}.mp4`);
@@ -86,14 +99,15 @@ export async function buildHighlights(
         const r2 = await run(['-ss', pc.start.toFixed(2), '-t', pc.len.toFixed(2), '-i', pc.file, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-map', '0:v:0', '-map', '1:a:0', '-shortest', ...NORM, out]);
         if (r2.code !== 0) continue;
       }
-      if (vin && parts.length) parts.push(vin);
+      if (vin && parts.length > inicio) parts.push(vin);
       parts.push(out);
       onProgress((i + 1) / (pieces.length + 1));
     }
-    if (!parts.length) return { ok: false, error: 'não consegui cortar nenhum lance' };
+    if (parts.length === inicio) return { ok: false, error: 'não consegui cortar nenhum lance' };
+    if (ab) parts.push(ab);
     const list = path.join(tmp, 'lista.txt');
     fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
-    const file = path.join(OUT_DIR, `${outName}.mp4`);
+    const file = path.join(OUT, `${outName}.mp4`);
     const r = await run(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', file]);
     if (r.code !== 0) return { ok: false, error: `ffmpeg falhou ao juntar: ${r.err.slice(-300)}` };
     onProgress(1);

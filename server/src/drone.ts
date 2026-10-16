@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import { ffmpeg } from './highlights.js';
 import { lanIps } from './equipe.js';
+import { dados } from './dados.js';
 import { DRONE_SCENE, DRONE_SOURCE, obsBackLive, obsCutTo, obsIsOnAir, obsMediaPlaying, obsSetupDrone } from './obs.js';
 
 /**
@@ -21,8 +22,8 @@ const UDP_OBS = 'udp://127.0.0.1:19500';
 const UDP_REC = 'udp://127.0.0.1:19501';
 /** 3ª cópia só pra contar os bytes (Mbps real que está chegando do drone) */
 const METER_PORT = 19502;
-const ARQ = path.resolve(process.cwd(), '../../00 - Arquivos');
-const REC_DIR = path.join(ARQ, '08 - Cinegrafistas', 'Drone');
+/** gravações do drone = galeria "Drone" do editor do cinegrafista (dentro da pasta geral) */
+const REC_DIR = () => dados('08 - Cinegrafistas', 'Drone');
 const p2 = (n: number) => String(n).padStart(2, '0');
 
 export function registerDrone(app: Express, deps: { airLock?: () => Promise<string | null> }) {
@@ -125,9 +126,9 @@ export function registerDrone(app: Express, deps: { airLock?: () => Promise<stri
     if (rec) return { ok: true };
     const exe = ffmpeg();
     if (!exe) return { ok: false, error: 'ffmpeg não encontrado' };
-    fs.mkdirSync(path.join(REC_DIR, '.enviando'), { recursive: true });
+    fs.mkdirSync(path.join(REC_DIR(), '.enviando'), { recursive: true });
     const d = new Date();
-    const file = path.join(REC_DIR, '.enviando', `drone-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.ts`);
+    const file = path.join(REC_DIR(), '.enviando', `drone-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.ts`);
     const p = spawn(exe, ['-hide_banner', '-loglevel', 'error', '-y', '-i', `${UDP_REC}?fifo_size=1000000&overrun_nonfatal=1`, '-map', '0', '-c', 'copy', '-f', 'mpegts', file], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
     rec = { p, file, t0: Date.now() };
     p.on('exit', () => { if (rec?.p === p) rec = null; void finishRec(file); });
@@ -144,7 +145,7 @@ export function registerDrone(app: Express, deps: { airLock?: () => Promise<stri
   /** .ts gravado → .mp4 normal na galeria "Drone" (aparece no editor do cinegrafista) */
   async function finishRec(ts: string) {
     if (!fs.existsSync(ts) || fs.statSync(ts).size < 50_000) { try { fs.rmSync(ts, { force: true }); } catch { /* */ } return; }
-    const mp4 = path.join(REC_DIR, path.basename(ts).replace(/\.ts$/, '.mp4'));
+    const mp4 = path.join(REC_DIR(), path.basename(ts).replace(/\.ts$/, '.mp4'));
     const exe = ffmpeg();
     if (!exe) return;
     await new Promise((res) => {

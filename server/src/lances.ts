@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { OverlayState, StudioState } from '@aranas/shared';
-import { buildHighlights, duration, OUT_DIR, type Piece } from './highlights.js';
+import { buildHighlights, duration, type Piece } from './highlights.js';
+import { dados } from './dados.js';
 
 /**
  * LANCES — marcados SOZINHOS (gol/cartão confirmados, frases de lance do narrador) ou por um
@@ -27,6 +28,8 @@ export interface Lance {
   minute: string;
   /** replay salvo que contém o lance */
   clip?: { path: string; endAt: number };
+  /** de qual JOGO é (melhores momentos só usam lances do jogo atual) */
+  jogo?: string;
 }
 export interface HL {
   status: 'idle' | 'building' | 'ready' | 'error';
@@ -36,7 +39,11 @@ export interface HL {
   count?: number;
   error?: string;
   builtAt?: number;
+  /** de qual JOGO é este vídeo (nunca põe no ar o de outro jogo) */
+  jogo?: string;
 }
+/** lance mais velho que isso nunca entra (segurança extra contra arquivo de outro dia) */
+const MAX_IDADE = 12 * 3600_000;
 
 const FILE = path.resolve(process.cwd(), 'lances.json');
 const POST_ROLL = 6000; // salva o buffer 6 s depois do lance (pega o fim da jogada)
@@ -78,6 +85,8 @@ export interface LancesApi {
   /** intervalo / fim: monta os melhores momentos */
   buildFor: (which: '1T' | 'jogo') => void;
   reset: () => void;
+  /** pasta dos melhores momentos do jogo atual (dentro da pasta geral) */
+  hlDir: () => string;
 }
 
 export function registerLances(app: Express, d: Deps): LancesApi {
@@ -98,6 +107,21 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     }
   };
   let seq = 0;
+
+  /** marca do JOGO atual: o do calendário (iFut) ou "casa x fora + dia" */
+  function jogoAtual(): { key: string; pasta: string } {
+    const st = d.get();
+    const m = st.match;
+    const dia = (m?.date || new Date().toISOString()).slice(0, 10);
+    const casa = m?.homeName || st.teams?.home?.name || 'casa';
+    const fora = m?.awayName || st.teams?.away?.name || 'fora';
+    const key = m?.ifutId ? `ifut-${m.ifutId}` : `${dia}|${casa}|${fora}`.toLowerCase();
+    const pasta = `${dia} ${casa} x ${fora}`.replace(/[<>:"/\|?*]+/g, '-').trim();
+    return { key, pasta };
+  }
+  const hlDir = () => dados('09 - Melhores momentos', jogoAtual().pasta);
+  /** o vídeo pronto É deste jogo? */
+  const doJogo = (h?: HL) => !!h && h.jogo === jogoAtual().key;
 
   /* ── salvar o buffer depois do lance (junta lances próximos num salvamento só) ── */
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,7 +173,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
       if (kind === 'goal' && dup.kind !== 'goal') { dup.kind = 'goal'; dup.label = label; save(); }
       return dup;
     }
-    const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind, label, ...minuteNow() };
+    const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind, label, ...minuteNow(), jogo: jogoAtual().key };
     data.lances.push(l);
     save();
     if (opts.record !== false) scheduleSave(at);
@@ -169,7 +193,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
       if (!near.clip) { near.clip = { path: file, endAt }; save(); }
       return near;
     }
-    const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind: 'manual', label: '● Replay', ...minuteNow(), clip: { path: file, endAt } };
+    const l: Lance = { id: `l${Date.now().toString(36)}${++seq}`, at, kind: 'manual', label: '● Replay', ...minuteNow(), clip: { path: file, endAt }, jogo: jogoAtual().key };
     data.lances.push(l);
     phonesDone.add(l.id); // os ângulos dos celulares/multiview já são cortados pelo GRAVAR REPLAY
     save();
@@ -236,9 +260,11 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   /* ── melhores momentos ── */
   async function build(which: '1T' | 'jogo') {
     const prevFile = data.hl[which]?.file;
-    const hl = (data.hl[which] = { status: 'building', progress: 0 } as HL);
+    const jogo = jogoAtual();
+    const hl = (data.hl[which] = { status: 'building', progress: 0, jogo: jogo.key } as HL);
     save();
-    const list = data.lances.filter((l) => l.clip && fs.existsSync(l.clip.path) && (which === 'jogo' || l.half === '1H'));
+    // SÓ lances DESTE jogo (e de hoje): nunca entra replay de jogo anterior
+    const list = data.lances.filter((l) => l.jogo === jogo.key && Date.now() - l.at < MAX_IDADE && l.clip && fs.existsSync(l.clip.path) && (which === 'jogo' || l.half === '1H'));
     const pieces: Piece[] = [];
     for (const l of list) {
       const dur = await duration(l.clip!.path);
@@ -251,12 +277,13 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     const tag = m ? `${m.homeName}-x-${m.awayName}`.replace(/[^\w-]+/g, '_') : new Date().toISOString().slice(0, 10);
     // nome novo a cada montagem: o OBS pode estar segurando o vídeo anterior (cena dos melhores momentos)
     const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    const abertura = dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
     const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, d.vinhetaFile(), (p) => {
       hl.progress = p;
-    });
+    }, { outDir: hlDir(), abertura: fs.existsSync(abertura) ? abertura : d.vinhetaFile() });
     data.hl[which] = r.ok
-      ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now() }
-      : { status: 'error', progress: 0, error: r.error };
+      ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now(), jogo: jogo.key }
+      : { status: 'error', progress: 0, error: r.error, jogo: jogo.key };
     save();
     // o anterior sai (se o OBS ainda estiver com ele aberto, fica pra próxima limpeza)
     if (r.ok && prevFile && prevFile !== r.file) setTimeout(() => { try { fs.rmSync(prevFile, { force: true }); } catch { /* em uso */ } }, 8000);
@@ -276,7 +303,13 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   }
 
   /* ── rotas ── */
-  app.get('/api/lances', (_req, res) => res.json({ ok: true, ...data, highlightsDir: OUT_DIR }));
+  app.get('/api/lances', (_req, res) => {
+    // vídeo de OUTRO jogo aparece como "ainda não gerado" (status e botões só do jogo atual)
+    const hl: Record<string, HL> = {};
+    for (const w of ['1T', 'jogo']) hl[w] = doJogo(data.hl[w]) ? data.hl[w] : { status: 'idle', progress: 0 };
+    const key = jogoAtual().key;
+    res.json({ ok: true, ...data, hl, lances: data.lances.filter((l) => l.jogo === key), jogo: jogoAtual().pasta, highlightsDir: hlDir() });
+  });
   app.post('/api/lances/mark', (req, res) => {
     const l = mark('manual', String(req.body?.label ?? '⚑ Lance marcado'));
     res.json({ ok: true, lance: l });
@@ -324,9 +357,9 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   });
 
   const hlLatest = () => {
-    const ready = (['1T', 'jogo'] as const).map((w) => ({ w, h: data.hl[w] })).filter((x) => x.h?.status === 'ready' && x.h.file && fs.existsSync(x.h.file));
+    const ready = (['1T', 'jogo'] as const).map((w) => ({ w, h: data.hl[w] })).filter((x) => doJogo(x.h) && x.h?.status === 'ready' && x.h.file && fs.existsSync(x.h.file));
     ready.sort((a, b) => (b.h.builtAt ?? 0) - (a.h.builtAt ?? 0));
     return ready[0] ? { which: ready[0].w, file: ready[0].h.file!, seconds: ready[0].h.seconds ?? 0 } : null;
   };
-  return { mark, fromReplay, hlLatest, hlFile: (w: '1T' | 'jogo') => data.hl[w]?.file, goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12 };
+  return { mark, fromReplay, hlLatest, hlFile: (w: '1T' | 'jogo') => (doJogo(data.hl[w]) && data.hl[w]?.status === 'ready' ? data.hl[w]?.file : undefined), goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12, hlDir };
 }

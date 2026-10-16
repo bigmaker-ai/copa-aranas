@@ -84,6 +84,7 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
+import { registerDados } from './dados.js';
 import { registerAtualizar } from './atualizar.js';
 import { MDNS_NAME, startMdns } from './mdns.js';
 import { makeRostos, photoFallback } from './fotos.js';
@@ -778,7 +779,8 @@ async function studioAllowedDirs(): Promise<string[]> {
   }
   const dirs = new Set(studioDirCache.dirs);
   for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
-  dirs.add(HIGHLIGHTS_DIR); // melhores momentos
+  dirs.add(HIGHLIGHTS_DIR); // melhores momentos (pasta antiga)
+  try { dirs.add(lances.hlDir()); } catch { /* ainda ligando */ } // melhores momentos do jogo atual (pasta geral)
   // gravação completa de cada celular (pedaços de 5 min)
   for (const r of await recordingDirs()) dirs.add(r.dir);
   return [...dirs];
@@ -1169,6 +1171,8 @@ app.post('/api/cena/principal', async (_req, res) => {
 registerRede(app);
 
 /* MÚSICA: hino e música da Copa vão pra live; músicas do jogo só nas caixas do PC */
+/* PASTA GERAL DA COPA: todos os arquivos (vinhetas, músicas, artes…) numa pasta só — escolhida no painel */
+registerDados(app);
 /* COLEÇÃO DE CENAS DO OBS: escolhida no painel, salva; ao ligar abre o OBS nela */
 registerObsColecao(app);
 /* DRONE: recebe o RTMP do app do drone → cena no OBS + gravação (aba Drone do app da equipe) */

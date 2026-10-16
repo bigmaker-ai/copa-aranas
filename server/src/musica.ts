@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import { MARK, obsRaw } from './obs.js';
 import { pickFolder } from './pasta.js';
+import { corrigir, dados, onPastaChange, pastaGeral } from './dados.js';
 
 /**
  * MÚSICA (aba Música do app da equipe) — três pastas:
@@ -21,11 +22,14 @@ const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|wma|opus)$/i;
 type Kind = 'hino' | 'copa' | 'jogo';
 interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number }
 
-const ARQ = path.resolve(process.cwd(), '../../00 - Arquivos');
+// pastas padrão = dentro da PASTA GERAL da Copa (dados.ts)
+const padroes = () => ({
+  hino: dados('07 - Músicas', '1 - Hino Nacional'),
+  copa: dados('06 - Vinhetas transmissão', '01 - Música da copa', 'MUSICA DA COPA'),
+  jogo: dados('07 - Músicas', '3 - Músicas do jogo'),
+});
 const DEFAULTS: Cfg = {
-  hino: path.join(ARQ, '07 - Músicas', '1 - Hino Nacional'),
-  copa: path.join(ARQ, '06 - Vinhetas transmissão', '01 - Música da copa', 'MUSICA DA COPA'),
-  jogo: path.join(ARQ, '07 - Músicas', '3 - Músicas do jogo'),
+  ...padroes(),
   volLive: 0.8,
   volPc: 0.8,
 };
@@ -34,8 +38,12 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   let cfg: Cfg = { ...DEFAULTS };
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* padrão */ }
   const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
+  // pasta salva que não existe neste PC (copiou o sistema pra outro PC) → a mesma dentro da pasta geral
+  const ajustar = () => { const d = padroes(); for (const k of ['hino', 'copa', 'jogo'] as const) cfg[k] = corrigir(cfg[k], d[k]); };
+  ajustar();
+  onPastaChange(() => { const d = padroes(); for (const k of ['hino', 'copa', 'jogo'] as const) cfg[k] = d[k]; save(); });
   // 1ª vez: cria as pastas do hino e das músicas do jogo (é só soltar os arquivos lá)
-  for (const k of ['hino', 'jogo'] as const) { try { if (!fs.existsSync(cfg[k]) && cfg[k] === DEFAULTS[k]) fs.mkdirSync(cfg[k], { recursive: true }); } catch { /* */ } }
+  for (const k of ['hino', 'jogo'] as const) { try { if (!fs.existsSync(cfg[k]) && cfg[k] === padroes()[k]) fs.mkdirSync(cfg[k], { recursive: true }); } catch { /* */ } }
 
   const files = (k: Kind) => {
     try { return fs.readdirSync(cfg[k]).filter((f) => AUDIO.test(f)).sort((a, b) => a.localeCompare(b, 'pt')); } catch { return []; }
@@ -206,7 +214,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     const k = (['hino', 'copa', 'jogo'] as const).find((x) => x === req.body?.kind);
     if (!k) return res.json({ ok: false, error: 'qual pasta?' });
     const title = k === 'hino' ? 'Pasta do Hino Nacional' : k === 'copa' ? 'Pasta da música da Copa' : 'Pasta das músicas do jogo';
-    const r = await pickFolder(title, fs.existsSync(cfg[k]) ? cfg[k] : ARQ);
+    const r = await pickFolder(title, fs.existsSync(cfg[k]) ? cfg[k] : pastaGeral());
     if (r.ok && r.folder) { cfg[k] = r.folder; save(); }
     res.json(r);
   });

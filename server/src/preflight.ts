@@ -1,4 +1,5 @@
 import { photoFallback } from './fotos.js';
+import { dados } from './dados.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
@@ -64,7 +65,8 @@ export async function folderForMatch(m: { date: string; homeName: string; awayNa
 export function vinhetaFile(): string | undefined {
   const cands = [
     process.env.OBS_VINHETA_PATH,
-    path.join(ROOT, '..', '00 - Arquivos', '06 - Vinhetas transmissão', 'Replay-Vinheta.webm'),
+    dados('06 - Vinhetas transmissão', 'Replay-Vinheta.webm'),
+    dados('06 - Vinhetas transmissão', 'Replay-Vinheta.mp4'),
     path.join(ROOT, 'assets', 'Replay-Vinheta.webm'),
   ].filter(Boolean) as string[];
   return cands.find((p) => fs.existsSync(p));

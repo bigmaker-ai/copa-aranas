@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
+import { dados } from './dados.js';
 
 /**
  * EDITOR DO CINEGRAFISTA (roda no PC da transmissão)
@@ -12,11 +13,11 @@ import express, { type Express } from 'express';
  *    por clipe (com variação) e os cortes encaixados na BATIDA da trilha; no fim, a animação da logo da Copa
  */
 
-const ARQ = path.resolve(process.cwd(), '../../00 - Arquivos');
-const ROOT = path.join(ARQ, '08 - Cinegrafistas');
-const TRILHAS = path.join(ROOT, '_trilhas');
-const OUTRO = path.join(ARQ, '06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
-const MUSIC_DIRS = [TRILHAS, path.join(ARQ, '07 - Músicas'), path.join(ARQ, '06 - Vinhetas transmissão', '01 - Música da copa')];
+// tudo dentro da PASTA GERAL da Copa (dados.ts) — lido na hora (vale se trocar a pasta no painel)
+const ROOT = () => dados('08 - Cinegrafistas');
+const TRILHAS = () => path.join(ROOT(), '_trilhas');
+const OUTRO = () => dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
+const MUSIC_DIRS = () => [TRILHAS(), dados('07 - Músicas'), dados('06 - Vinhetas transmissão', '01 - Música da copa')];
 const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
 const SCRIPT_BATIDAS = path.resolve(process.cwd(), '../scripts/batidas.py');
@@ -78,9 +79,9 @@ async function miniatura(file: string) {
 interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; outs?: Array<{ formato: 'h' | 'v'; url: string }>; startedAt: number }
 
 export function registerEditorCine(app: Express) {
-  fs.mkdirSync(TRILHAS, { recursive: true });
+  fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
-  const dirOf = (who: string) => path.join(ROOT, safe(who) || 'sem-nome');
+  const dirOf = (who: string) => path.join(ROOT(), safe(who) || 'sem-nome');
 
   /* ── upload do celular: pedaços crus, continua do tamanho que já está no disco ── */
   app.get('/api/cine/upload', (req, res) => {
@@ -114,13 +115,13 @@ export function registerEditorCine(app: Express) {
   });
 
   /* ── galeria ── */
-  app.use('/cine-arquivos', express.static(ROOT, { dotfiles: 'allow' }));
+  app.use('/cine-arquivos', (req, res, next) => express.static(ROOT(), { dotfiles: 'allow' })(req, res, next));
   app.get('/api/cine/pessoas', (_req, res) => {
     let pessoas: Array<{ who: string; videos: number }> = [];
     try {
-      pessoas = fs.readdirSync(ROOT, { withFileTypes: true })
+      pessoas = fs.readdirSync(ROOT(), { withFileTypes: true })
         .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
-        .map((d) => ({ who: d.name, videos: fs.readdirSync(path.join(ROOT, d.name)).filter((f) => VIDEO.test(f)).length }));
+        .map((d) => ({ who: d.name, videos: fs.readdirSync(path.join(ROOT(), d.name)).filter((f) => VIDEO.test(f)).length }));
     } catch { /* vazio */ }
     res.json({ ok: true, pessoas });
   });
@@ -157,19 +158,19 @@ export function registerEditorCine(app: Express) {
         else if (AUDIO.test(e.name)) out.push({ id: Buffer.from(full).toString('base64url'), name: e.name.replace(AUDIO, '') });
       }
     };
-    MUSIC_DIRS.forEach((d) => walk(d, 0));
+    MUSIC_DIRS().forEach((d) => walk(d, 0));
     res.json({ ok: true, trilhas: out });
   });
   app.post('/api/cine/trilhas', express.raw({ type: '*/*', limit: '60mb' }), (req, res) => {
     const name = safe(String(req.query.name)) || `trilha-${Date.now()}.mp3`;
     if (!AUDIO.test(name)) return res.json({ ok: false, error: 'mande um áudio (mp3, wav, m4a…)' });
-    const f = path.join(TRILHAS, name);
+    const f = path.join(TRILHAS(), name);
     fs.writeFileSync(f, req.body as Buffer);
     res.json({ ok: true, id: Buffer.from(f).toString('base64url') });
   });
   const trilhaPath = (id: string) => {
     const f = path.resolve(Buffer.from(String(id), 'base64url').toString());
-    return MUSIC_DIRS.some((d) => f.toLowerCase().startsWith(path.resolve(d).toLowerCase() + path.sep)) && fs.existsSync(f) ? f : null;
+    return MUSIC_DIRS().some((d) => f.toLowerCase().startsWith(path.resolve(d).toLowerCase() + path.sep)) && fs.existsSync(f) ? f : null;
   };
 
   /* ── render ── */
@@ -215,7 +216,7 @@ async function batidas(trilha: string): Promise<{ bpm: number; beats: number[] }
 }
 
 async function editar(job: Job, dir: string, clipes: string[], o: Opts) {
-  const outroDur = fs.existsSync(OUTRO) ? await duracao(OUTRO) : 0;
+  const outroDur = fs.existsSync(OUTRO()) ? await duracao(OUTRO()) : 0;
   const durs = await Promise.all(clipes.map(duracao));
   const total = durs.reduce((a, b) => a + b, 0);
   const musDur = o.trilha ? await duracao(o.trilha) : 0;
@@ -305,7 +306,7 @@ async function renderizar(job: Job, dir: string, plano: Array<{ file: string; ss
     const vo = vertical
       ? `split[a][b];[a]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=30:2[bg];[b]scale=${W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps=${FPS},format=yuv420p`
       : vf;
-    const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', OUTRO, '-filter_complex', vo, '-an', ...enc, out]);
+    const r = await run('ffmpeg', ['-y', '-v', 'error', '-i', OUTRO(), '-filter_complex', vo, '-an', ...enc, out]);
     if (r.code !== 0) throw new Error('ffmpeg (logo): ' + r.err.slice(-300));
     lista.push(`file '${out.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
   }
@@ -328,7 +329,7 @@ async function renderizar(job: Job, dir: string, plano: Array<{ file: string; ss
     mix = '[m]';
   }
   if (outroDur) {
-    args.push('-i', OUTRO);
+    args.push('-i', OUTRO());
     const oi = o.trilha ? 2 : 1;
     fc.push(`[${oi}:a]adelay=${Math.round(L * 1000)}|${Math.round(L * 1000)},volume=0.9[o]`);
     if (mix) {

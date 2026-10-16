@@ -71,6 +71,21 @@
   [data-ic="drone"] { --m: url(/ui/icons/drone.svg); }
   [data-ic="copy"] { --m: url(/ui/icons/copy.svg); }
   [data-ic="pip"] { --m: url(/ui/icons/picture-in-picture-2.svg); }
+  /* ── melhores momentos (status no app) ── */
+  .hlJogo { color: var(--muted); font-weight: 500; font-size: 12px; margin-left: 6px; }
+  .hlRow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .hlInfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .hlInfo b { font: 400 18px/1 var(--disp); letter-spacing: .6px; }
+  .hlSt { font-size: 13px; color: var(--muted); }
+  .hlRow.ready .hlSt { color: var(--green); font-weight: 650; }
+  .hlRow.building .hlSt { color: var(--amber); font-weight: 650; }
+  .hlRow.error .hlSt { color: var(--red); }
+  .hlBar { display: none; height: 5px; border-radius: 3px; background: var(--s3); overflow: hidden; }
+  .hlBar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .5s; }
+  .hlRow.building .hlBar { display: block; }
+  .hlAir { flex: 0 0 96px; width: auto; min-height: 50px; font: 400 18px var(--disp) !important; letter-spacing: .6px; }
+  .hlRow.ready .hlAir { background: var(--red); border-color: var(--red); color: #fff; }
+  .hlAir:disabled { opacity: .35; }
   /* ── DRONE ── */
   .dHealth { display: flex; align-items: center; gap: 12px; }
   .dHealth .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); flex: none; }
@@ -567,6 +582,14 @@
 
     <!-- REPLAY -->
     <div id="paneRep" class="hidden">
+      <!-- MELHORES MOMENTOS: status dos vídeos DESTE jogo (só deixa pôr no ar quando está pronto) -->
+      <div class="card hlCard">
+        <div class="lbl" data-ic="film">Melhores momentos <small id="hlJogo" class="hlJogo"></small></div>
+        <div class="hlRow" id="hl1T"><div class="hlInfo"><b>1º TEMPO</b><span class="hlSt">…</span><i class="hlBar"><i></i></i></div><button class="hlAir" disabled>NO AR</button></div>
+        <div class="hlRow" id="hljogo"><div class="hlInfo"><b>JOGO INTEIRO</b><span class="hlSt">…</span><i class="hlBar"><i></i></i></div><button class="hlAir" disabled>NO AR</button></div>
+        <div class="dHint" id="hlObs"></div>
+        <div class="msg" id="hlMsg"></div>
+      </div>
       <div class="card" style="text-align:center;padding-bottom:22px">
         <div class="head">
           <div class="lbl" data-ic="replay">Viu o lance? Conte até 5</div>
@@ -849,7 +872,7 @@
     $('paneTl').classList.toggle('hidden', t !== 'tl');
     $('tabTl').classList.toggle('on', t === 'tl');
     if (t === 'tl') loadCena();
-    if (t === 'rep') pollRep();
+    if (t === 'rep') { pollRep(); pollHl(); }
   }
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
@@ -1640,6 +1663,41 @@
   });
   // em segundo plano o navegador deixa os relógios lentos — com a janelinha aberta atualiza a cada 1 s mesmo assim
   setInterval(() => { if (pipStream && document.hidden) droneTick(); }, 1000);
+
+  /* ══════════ MELHORES MOMENTOS (status deste jogo + pôr no ar só quando pronto) ══════════ */
+  var hlTimer = 0;
+  const hlFmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  async function pollHl() {
+    clearTimeout(hlTimer);
+    const [l, m] = await Promise.all([api('/api/lances'), api('/api/melhores')]);
+    if (l.ok) {
+      $('hlJogo').textContent = l.jogo || '';
+      for (const w of ['1T', 'jogo']) {
+        const h = l.hl?.[w] || { status: 'idle' };
+        const row = $('hl' + w);
+        row.className = `hlRow ${h.status}`;
+        row.querySelector('.hlSt').textContent =
+          h.status === 'ready' ? `✔ PRONTO · ${hlFmt(h.seconds || 0)} · ${h.count || 0} lance${h.count === 1 ? '' : 's'}`
+          : h.status === 'building' ? `gerando… ${Math.round((h.progress || 0) * 100)}%`
+          : h.status === 'error' ? `⚠ ${h.error || 'não deu pra gerar'}`
+          : w === '1T' ? 'ainda não gerado — sai sozinho no intervalo' : 'ainda não gerado — sai sozinho no fim do jogo';
+        row.querySelector('.hlBar i').style.width = `${Math.round((h.progress || 0) * 100)}%`;
+        const b = row.querySelector('.hlAir');
+        b.disabled = h.status !== 'ready' || !!m?.onAir;
+        b.textContent = m?.onAir && m.which === w ? '● NO AR' : 'NO AR';
+      }
+    }
+    $('hlObs').textContent = m?.onAir ? '● melhores momentos NO AR — volta sozinho pro jogo no fim'
+      : m?.loaded ? `✔ ${m.loaded} carregado na cena do OBS — dá pra pôr no ar aqui ou só transicionar no OBS` : '';
+    if (tab === 'rep') hlTimer = setTimeout(pollHl, 2000);
+  }
+  for (const w of ['1T', 'jogo']) {
+    $('hl' + w).querySelector('.hlAir').onclick = async () => {
+      const r = await api('/api/melhores/air', { which: w });
+      say($('hlMsg'), r.ok ? '✔ melhores momentos no ar' : r.error, r.ok);
+      pollHl();
+    };
+  }
 </script>
 </body>
 </html>

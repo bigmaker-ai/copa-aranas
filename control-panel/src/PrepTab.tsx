@@ -1,6 +1,7 @@
 import { YoutubeCard } from './YoutubeCard.js';
 import { AtualizarCard } from './AtualizarCard.js';
 import { ObsColecaoCard } from './ObsColecaoCard.js';
+import { DadosCard } from './DadosCard.js';
 import { useCallback, useEffect, useState } from 'react';
 import { httpBase } from './serverAddr.js';
 import { MatchPicker } from './MatchPicker.js';
@@ -94,6 +95,7 @@ export function PrepTab({ onGoto, gameRunning }: { onGoto: (tab: string) => void
 
   return (
     <div className="prep">
+      <DadosCard />
       <ObsColecaoCard />
       <MatchPicker gameRunning={gameRunning} />
       <YoutubeCard />

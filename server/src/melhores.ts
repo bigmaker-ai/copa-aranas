@@ -28,6 +28,8 @@ export function registerMelhores(
     /** liga/desliga o selo de canto (o do replay) com este texto */
     badge: (on: boolean, label: string) => void;
     liveScene: () => string;
+    /** status dos dois vídeos DESTE jogo (gerando % / pronto / erro) — pro app mostrar */
+    status?: () => unknown;
   },
 ) {
   /** a fonte do overlay do jogo (placar) — a URL do :5173 que não é tela de intervalo/escalação */
@@ -91,7 +93,17 @@ export function registerMelhores(
   async function prime() {
     if (onAir || busy) return;
     const l = deps.latest();
-    if (!l || l.file === loaded) return;
+    if (!l) {
+      // nada pronto DESTE jogo: tira qualquer vídeo da cena (nunca fica um de jogo anterior carregado)
+      if (loaded) {
+        const obs = await obsRaw();
+        await obs.call('SetInputSettings', { inputName: VIDEO, inputSettings: { local_file: '' } as any }).catch(() => {});
+        loaded = '';
+        console.log('[melhores] cena esvaziada (nenhum vídeo pronto deste jogo)');
+      }
+      return;
+    }
+    if (l.file === loaded) return;
     const obs = await obsRaw();
     const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
     if (!scenes.includes(MELHORES)) return; // o MONTAR TUDO cria
@@ -101,6 +113,14 @@ export function registerMelhores(
     which = l.which;
     console.log(`[melhores] pronto na cena "${MELHORES}" — é só transicionar no OBS`);
   }
+  // ao ligar: o OBS pode estar com o vídeo de um jogo anterior na cena → confere e esvazia se não for deste jogo
+  setTimeout(async () => {
+    try {
+      const obs = await obsRaw();
+      const cur = String(((await obs.call('GetInputSettings', { inputName: VIDEO })) as any).inputSettings?.local_file ?? '');
+      if (cur && cur !== deps.latest()?.file) loaded = cur; // o prime() abaixo troca/esvazia
+    } catch { /* OBS fechado / cena não existe */ }
+  }, 4000);
   setInterval(() => prime().catch(() => {}), 3000);
 
   /** o operador transicionou pra cena DIRETO NO OBS: vinheta, vídeo do começo, volta sozinho no fim */
@@ -191,7 +211,14 @@ export function registerMelhores(
       obs.on('CurrentProgramSceneChanged', (ev: any) => {
         const name = String(ev?.sceneName ?? '');
         const self = Date.now() - selfAt < 2500;
-        if (name === MELHORES && !onAir && !busy && !self) manualAir().catch(() => {});
+        if (name === MELHORES && !onAir && !busy && !self) {
+          if (!loaded) {
+            // não tem vídeo pronto DESTE jogo: não deixa a cena vazia no ar → volta pra de antes
+            console.log('[melhores] transicionaram sem vídeo pronto — voltando');
+            selfAt = Date.now();
+            obs.call('SetCurrentProgramScene', { sceneName: lastProgram || deps.liveScene() }).catch(() => {});
+          } else manualAir().catch(() => {});
+        }
         if (onAir && !busy && name !== MELHORES) {
           onAir = false;
           deps.badge(false, 'REPLAY');
@@ -205,7 +232,7 @@ export function registerMelhores(
     }
   }, 3000);
 
-  app.get('/api/melhores', (_req, res) => res.json({ ok: true, onAir, which, scene: MELHORES, loaded: loaded ? (which === '1T' ? '1º tempo' : 'jogo inteiro') : '' }));
+  app.get('/api/melhores', (_req, res) => res.json({ ok: true, onAir, which, scene: MELHORES, loaded: loaded ? (which === '1T' ? '1º tempo' : 'jogo inteiro') : '', status: deps.status?.() }));
   app.post(['/api/melhores/air', '/api/highlights/air'], async (req, res) => res.json(await air(req.body?.which === '1T' ? '1T' : 'jogo')));
   app.post('/api/melhores/back', async (_req, res) => res.json(await back()));
 

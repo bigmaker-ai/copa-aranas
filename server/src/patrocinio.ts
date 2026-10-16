@@ -8,6 +8,7 @@ import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
 import { norm, rosterOf, sim } from './match.js';
 import type { OverlayState } from '@aranas/shared';
 import { pickFolder } from './pasta.js';
+import { dados, onPastaChange } from './dados.js';
 
 /* frases do narrador: jogo PAROU (atendimento, jogador no chão…) / VOLTOU (bola rolando…) */
 const RE_PAUSE =
@@ -29,7 +30,7 @@ const RE_RESUME =
 
 const CFG_FILE = path.resolve(process.cwd(), 'patrocinio.json');
 const OUT_DIR = path.resolve(process.cwd(), 'patrocinio-artes');
-const DEFAULT_FOLDER = path.resolve(process.cwd(), '../../00 - Arquivos/02 - Patrocinadores/artes lado tela');
+const defaultFolder = () => dados('02 - Patrocinadores', 'artes lado tela');
 
 export const PATRO_SCENE = MARK + 'Patrocínio';
 /* a animação mora numa cena INTERNA: no modo estúdio com "duplicar cena", o OBS põe no ar uma
@@ -150,9 +151,11 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     loadFolder(folder).catch((e) => { work = { ...work, busy: false, error: String(e?.message ?? e) }; });
   }
   // 1ª vez neste PC: já usa a pasta padrão das artes da Copa, se existir
-  if (!cfg.folder && fs.existsSync(DEFAULT_FOLDER)) startLoad(DEFAULT_FOLDER);
+  if ((!cfg.folder || !fs.existsSync(cfg.folder)) && fs.existsSync(defaultFolder())) startLoad(defaultFolder());
   // pasta já escolhida mas as cópias sumiram (PC novo / pasta limpa): refaz
   else if (cfg.folder && cfg.arts.some((a) => !fs.existsSync(a.out)) && fs.existsSync(cfg.folder)) startLoad(cfg.folder);
+  // trocou a pasta geral no painel: se a pasta das artes não existe (era de outro PC), usa a da pasta nova
+  onPastaChange(() => { if ((!cfg.folder || !fs.existsSync(cfg.folder)) && fs.existsSync(defaultFolder())) startLoad(defaultFolder()); });
 
   /* ── onde o jogo fica em cada arte (fração da tela) ── */
   let W = 1920, H = 1080;
@@ -747,7 +750,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     res.json({ ok: true });
   });
   /** abre a janela do Windows pra escolher a pasta (no PC da transmissão) */
-  app.post('/api/patrocinio/pick', async (_req, res) => res.json(await pickFolder('Pasta das artes de patrocínio', cfg.folder || DEFAULT_FOLDER)));
+  app.post('/api/patrocinio/pick', async (_req, res) => res.json(await pickFolder('Pasta das artes de patrocínio', cfg.folder || defaultFolder())));
   app.post('/api/patrocinio/opts', (req, res) => {
     const b = req.body ?? {};
     const num = (v: unknown, lo: number, hi: number, d: number) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
