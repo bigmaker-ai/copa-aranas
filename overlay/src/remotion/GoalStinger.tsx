@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Panel, asset, trimLogo } from './broadcast.js';
+import { sponsorArt } from '../sponsorArts.js';
 import type { GoalStingerProps } from './props.js';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from './theme.js';
 
@@ -46,7 +47,8 @@ export const GoalStinger: React.FC<GoalStingerProps> = (p) => {
   const sponsor = p.sponsor?.url ? p.sponsor : undefined;
   const side = p.side ?? 'home';
   // logo do patrocinador sem a borda transparente (fica bem grande no card)
-  const rawLogo = sponsor ? asset(sponsor.url) : undefined;
+  const art = asset(sponsorArt(sponsor?.url));
+  const rawLogo = sponsor && !art ? asset(sponsor.url) : undefined;
   const [logo, setLogo] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!rawLogo) return;
@@ -169,6 +171,12 @@ export const GoalStinger: React.FC<GoalStingerProps> = (p) => {
                   clipPath: 'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
                   boxShadow: `0 0 30px ${copa.green}`,
                 }}>OFERECIMENTO</div>
+                {art ? (
+                  // arte do patrocinador (fundo + logo) recortada dentro do card
+                  <div style={{ width: BW - 70, height: BH - 50, marginTop: 18, borderRadius: 20, overflow: 'hidden', boxSizing: 'border-box', border: '3px solid rgba(51,224,42,0.55)', background: '#0c1512' }}>
+                    <img src={art} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  </div>
+                ) : (
                 <div style={{
                   width: BW - 70, height: BH - 50, marginTop: 18, borderRadius: 20, boxSizing: 'border-box', padding: '30px 30px 12px',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -178,6 +186,7 @@ export const GoalStinger: React.FC<GoalStingerProps> = (p) => {
                 }}>
                   <img src={logo ?? rawLogo} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                 </div>
+                )}
               </div>
             )}
           </Panel>

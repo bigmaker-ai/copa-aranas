@@ -1,5 +1,6 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Crest, Panel, asset } from './broadcast.js';
+import { sponsorArt } from '../sponsorArts.js';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from './theme.js';
 
 /** tela (até 8 s) + vira a barra do patrocinador (5 s) + sai */
@@ -60,6 +61,7 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   // começo de jogo/2º tempo: tela curta (o placar já entra no canto); intervalo/fim: 8 s
   const end = kind === 'kickoff' || kind === 'second_half' ? 135 : 240;
   const sponsor = p.sponsor?.url ? p.sponsor : undefined;
+  const art = asset(sponsorArt(sponsor?.url));
   // com patrocinador: em vez de sair, a tela encolhe e vira a barra com a logo; ela sai depois
   const morph = sponsor ? seg(end - MORPH, end, 0, 1) : 0;
   const mEase = morph < 0.5 ? 2 * morph * morph : 1 - (-2 * morph + 2) ** 2 / 2;
@@ -123,6 +125,12 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
                 clipPath: 'polygon(18px 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 18px 100%, 0 50%)',
                 boxShadow: `0 0 30px ${copa.green}`,
               }}>OFERECIMENTO</div>
+              {art ? (
+                // arte do patrocinador (fundo + logo) recortada dentro do card
+                <div style={{ height: PH - 50, width: PW - 70, marginTop: 18, borderRadius: 18, overflow: 'hidden', boxSizing: 'border-box', border: '2px solid rgba(51,224,42,0.55)', background: '#0c1512' }}>
+                  <img src={art} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                </div>
+              ) : (
               <div style={{
                 height: 200, width: 860, borderRadius: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px 40px', marginTop: 14,
                 boxSizing: 'border-box',
@@ -132,6 +140,7 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
               }}>
                 <img src={asset(sponsor.url)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
               </div>
+              )}
             </div>
           )}
           <div style={{ position: 'absolute', inset: 0, opacity: content, display: content > 0.01 ? 'block' : 'none' }}>

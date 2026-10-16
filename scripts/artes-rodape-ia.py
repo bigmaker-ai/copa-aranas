@@ -5,6 +5,7 @@ Fundo gerado pela OpenAI (gpt-image-1-mini) + a LOGO ORIGINAL por cima, grande e
 Contraste: logo clara → fundo escuro; logo escura/colorida → fundo claro (manifest "tone").
 A luz de destaque usa a cor da própria marca + um toque do verde da Copa.
 Uso:  python scripts/artes-rodape-ia.py [filtro]      (sem filtro = todos)
+Também copia pra overlay/public/sponsors-arte/rodape/<logo>.jpg e atualiza overlay/src/sponsorArts.ts.
 """
 import base64
 import colorsys
@@ -24,6 +25,7 @@ OUT = r'D:\Freelas\03 - Copa Aranãs\00 - Arquivos\04 - Artes transmissão\cards
 KEY_FILE = r'D:\Documentos\Big Editor\api key\api gpt.txt'
 W, H = 1720, 400
 # logos que vieram com fundo branco: versão sem fundo (scripts/remover-fundo-branco.py) + fundo da arte forçado
+ARTE_OVERLAY = os.path.join(ROOT, 'overlay', 'public', 'sponsors-arte', 'rodape')
 SEM_FUNDO = os.path.join(ROOT, 'overlay', 'public', 'sponsors-arte', 'sem-fundo')
 FUNDO_CLARO = {'cordeiro-atacarejo-colorida.png', 'coc.png'}  # face branca encosta na borda / verde escuro → fundo claro
 
@@ -136,12 +138,15 @@ def job(f, name, tone):
     fundo = gerar(prompt_for(dark_bg, cor))
     out = os.path.join(OUT, f'{name}.jpg')
     montar(fundo, logo, dark_bg, out)
+    # cópia pro overlay (cards de patrocínio usam a arte pelo nome do arquivo da logo)
+    Image.open(out).save(os.path.join(ARTE_OVERLAY, os.path.splitext(f)[0] + '.jpg'), quality=88)
     return f'{name} ({"fundo escuro" if dark_bg else "fundo claro"}, cor {cor or "neutra"})'
 
 
 def main():
     filt = sys.argv[1].lower() if len(sys.argv) > 1 else ''
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(ARTE_OVERLAY, exist_ok=True)
     man = {e['file']: e for e in json.load(open(os.path.join(SP, 'manifest.json'), encoding='utf-8-sig'))}
     man.setdefault('aperam.png', {'name': 'APERAM', 'tone': 'light'})
     todos = []
@@ -162,6 +167,16 @@ def main():
                 print('ok', fu.result(), flush=True)
             except Exception as e:
                 print('ERRO', futs[fu][1], re.sub(r'sk-[A-Za-z0-9_\-]+', 'sk-***', str(e)), flush=True)
+    escrever_lista()
+
+
+def escrever_lista():
+    """overlay/src/sponsorArts.ts: quais logos têm arte (depois rode npm run build:app)"""
+    bases = sorted(os.path.splitext(f)[0] for f in os.listdir(ARTE_OVERLAY) if f.endswith('.jpg'))
+    ts = os.path.join(ROOT, 'overlay', 'src', 'sponsorArts.ts')
+    s = open(ts, encoding='utf-8').read()
+    s = re.sub(r'new Set<string>\(\[.*?\]\)', 'new Set<string>(' + json.dumps(bases, indent=2) + ')', s, flags=re.S)
+    open(ts, 'w', encoding='utf-8').write(s)
 
 
 if __name__ == '__main__':

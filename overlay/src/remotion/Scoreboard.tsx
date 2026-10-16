@@ -9,6 +9,7 @@ import {
 } from 'remotion';
 import type { ScoreboardProps } from './props.js';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from './theme.js';
+import { sponsorArt } from '../sponsorArts.js';
 
 export const SCOREBOARD_IN = 44;
 export const SCOREBOARD_OUT = 20;
@@ -571,6 +572,8 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
   const clockEnter = sp(30, 14, { damping: 16 });
 
   const sponsorSrc = asset(centerSponsorUrl);
+  // arte do patrocinador (4.3:1): no miolo (300x96) o corte das pontas ainda deixa a logo inteira
+  const sponsorArtSrc = asset(sponsorArt(centerSponsorUrl));
 
   return (
     <AbsoluteFill>
@@ -834,7 +837,22 @@ export const Scoreboard: React.FC<ScoreboardProps> = ({
                       'opacity 300ms ease 60ms, transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 60ms',
                   }}
                 >
-                  {sponsorSrc ? (
+                  {sponsorArtSrc ? (
+                    <div
+                      style={{
+                        width: CENTER_BOT_W - 12,
+                        height: 96,
+                        borderRadius: 14,
+                        overflow: 'hidden',
+                        boxSizing: 'border-box',
+                        border: '2px solid rgba(51,224,42,0.5)',
+                        background: '#0c1512',
+                        boxShadow: '0 6px 20px rgba(0,0,0,0.45), 0 0 18px rgba(51,224,42,0.25)',
+                      }}
+                    >
+                      <img src={sponsorArtSrc} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    </div>
+                  ) : sponsorSrc ? (
                     <div
                       style={{
                         display: 'flex',

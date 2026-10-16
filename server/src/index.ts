@@ -138,6 +138,11 @@ app.use(
   '/sponsors',
   express.static(path.resolve(process.cwd(), '../overlay/public/sponsors')),
 );
+// artes dos cards de patrocínio (fundo + logo, scripts/artes-rodape-ia.py)
+app.use(
+  '/sponsors-arte',
+  express.static(path.resolve(process.cwd(), '../overlay/public/sponsors-arte')),
+);
 
 // espelha fotos de jogadores/comissão + elenco (o painel :5174 usa pra pré-visualizar)
 const OVERLAY_PUBLIC = path.resolve(process.cwd(), '../overlay/public');

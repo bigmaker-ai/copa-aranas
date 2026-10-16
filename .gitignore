@@ -82,3 +82,4 @@ server/musica.json
 server/apresentador.json
 server/youtube.json
 server/equipe-pessoas.json
+scripts/__pycache__/

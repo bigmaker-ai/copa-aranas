@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { OverlayState } from '@aranas/shared';
 import { pickSponsor, sponsorCard, type PickedSponsor } from './sponsorPick.js';
+import { sponsorArt } from './sponsorArts.js';
 
 const HOLD_MS = 5000;
 
@@ -67,7 +68,8 @@ export function StoppageSponsor({ bar, state }: { bar: PickedSponsor | null; sta
   const scale = geo?.scale ?? (state.scoreboardScale ?? 0.55) * 0.5;
   const left = geo?.left ?? 52;
   const top = geo?.top ?? 120;
-  const logos = (state.sponsorRotation?.slots ?? []).filter((x) => x.enabled).map((x) => x.url);
+  const logos = (state.sponsorRotation?.slots ?? []).filter((x) => x.enabled).map((x) => sponsorArt(x.url) ?? x.url);
+  const art = sponsorArt(sp?.url);
   // fica sempre montada (fechada) — assim a entrada anima
   return (
     <>
@@ -105,13 +107,18 @@ export function StoppageSponsor({ bar, state }: { bar: PickedSponsor | null; sta
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '16px 36px',
+              padding: art ? 0 : '16px 36px',
               boxSizing: 'border-box',
-              ...(sp ? sponsorCard(sp.tone) : {}),
+              ...(art ? { background: '#0c1512', border: '5px solid rgba(51,224,42,0.55)', overflow: 'hidden' } : sp ? sponsorCard(sp.tone) : {}),
               borderWidth: 5,
             }}
           >
-            {sp && <img src={sp.url} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
+            {/* arte do patrocinador (fundo + logo) recortada dentro do card; sem arte → só a logo */}
+            {art ? (
+              <img src={art} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            ) : (
+              sp && <img src={sp.url} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+            )}
           </span>
         </div>
       </div>
