@@ -19,56 +19,139 @@
   Abra pelo link https (o celular só libera o microfone em conexão segura).
 -->
 <style>
-  :root { --bg:#0c1512; --card:#14211b; --line:#23352b; --muted:#8fae9b; --text:#e8f5ec; --green:#33e02a; --red:#ff3b30; --amber:#ffb020; }
+  /* ── visual do app da equipe: escuro, verde da Copa, botões grandes, pouco texto ── */
+  :root {
+    --bg:#08110d; --bg2:#0d1813; --card:#121f19; --card2:#172820; --line:#203329; --muted:#86a594; --text:#eef7f1;
+    --green:#33e02a; --green2:#1fae19; --red:#ff3b30; --amber:#ffb020; --blue:#3fb6e6; --violet:#a46cf0;
+    --r:18px; --nav:68px;
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 16px -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
-  body { padding: 12px 12px 30px; transition: box-shadow .2s; }
-  body.onair { box-shadow: inset 0 0 0 10px var(--red); }
-  body.preview { box-shadow: inset 0 0 0 6px var(--green); }
-  h1 { font-size: 15px; letter-spacing: 2px; margin: 0; }
-  .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-  .top .who { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); display: inline-block; }
-  .dot.on { background: var(--green); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-  .lbl { font-size: 11px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; font-weight: 800; margin-bottom: 8px; }
-  button { font: inherit; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; font-weight: 800; cursor: pointer; user-select: none; -webkit-user-select: none; }
-  button:active { transform: scale(.98); }
-  button[disabled] { opacity: .45; }
-  .air { background: var(--red); border-color: var(--red); color: #fff; font-size: 22px; padding: 26px 14px; letter-spacing: 1px; }
-  .back { margin-top: 10px; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.35 -apple-system, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { padding: 0 14px calc(var(--nav) + 24px + env(safe-area-inset-bottom)); transition: box-shadow .2s;
+    background: radial-gradient(120% 60% at 50% -10%, #12301f 0%, var(--bg) 60%) fixed; }
+  body.onair { box-shadow: inset 0 0 0 8px var(--red); }
+  body.preview { box-shadow: inset 0 0 0 5px var(--green); }
+  .hidden { display: none !important; }
+
+  /* topo */
+  .top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; margin: 0 -14px 14px;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: rgba(8,17,13,.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255,255,255,.05); }
+  .top .logo { width: 34px; height: 34px; border-radius: 10px; }
+  .top .ttl { flex: 1; min-width: 0; }
+  .top .ttl b { display: block; font-size: 17px; letter-spacing: .2px; }
+  .top .ttl small { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; padding: 0; flex: none; font-size: 17px; font-weight: 900;
+    background: linear-gradient(145deg, #2a4a39, #18291f); border: 2px solid var(--green2); color: #dfffdc; }
+  .chip { width: auto; padding: 8px 12px; font-size: 13px; border-radius: 999px; background: #173022; border: 1px solid #2b5a3a; color: #c9ffc5; }
+
+  /* blocos */
+  .card { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 16px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .lbl { font-size: 15px; font-weight: 800; color: var(--text); margin-bottom: 12px; letter-spacing: .1px; }
+  .lbl small { font-weight: 600; color: var(--muted); font-size: 13px; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .head .lbl { margin: 0; flex: 1; }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; }
-  .tally { text-align: center; font-weight: 900; letter-spacing: 3px; font-size: 20px; padding: 10px; border-radius: 10px; margin-bottom: 10px; background: #1b2a22; color: var(--muted); }
+  .msg { font-size: 14px; margin-top: 10px; color: #ff9b8f; min-height: 0; text-align: center; font-weight: 700; }
+  .msg:empty { display: none; }
+  .msg.ok { color: var(--green); }
+
+  /* botões */
+  button { font: inherit; color: var(--text); background: #1c2f25; border: 1px solid #2b4436; border-radius: 14px; padding: 15px 14px;
+    width: 100%; font-weight: 800; cursor: pointer; user-select: none; -webkit-user-select: none; transition: transform .08s, background .15s; }
+  button:active { transform: scale(.97); }
+  button[disabled] { opacity: .4; }
+  .air { background: linear-gradient(180deg, #ff5148, #e0251b); border-color: #ff6b62; color: #fff; font-size: 20px; padding: 22px 14px; letter-spacing: .5px;
+    box-shadow: 0 8px 22px rgba(255,59,48,.3); }
+  .primary { background: linear-gradient(180deg, #3fe836, #22b51b); border-color: #5cf254; color: #042b03; box-shadow: 0 8px 22px rgba(51,224,42,.25); }
+  .ghost { background: transparent; border-color: var(--line); color: var(--muted); }
+  .back { margin-top: 10px; }
+  select, input[type=text] { width: 100%; font: inherit; color: var(--text); background: #0b1510; border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; margin-bottom: 10px; -webkit-appearance: none; appearance: none; }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
+  input[type=text]:focus, select:focus { outline: none; border-color: var(--green2); box-shadow: 0 0 0 3px rgba(51,224,42,.15); }
+  input[type=range] { width: 100%; accent-color: var(--green); }
+  label.check { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-top: 12px; }
+  label.check input { width: 20px; height: 20px; accent-color: var(--green); }
+  .warn { background: #33280b; border: 1px solid #6a5216; color: #ffe2a0; border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-bottom: 14px; line-height: 1.45; }
+  .warn a { color: #fff; font-weight: 800; }
+
+  /* boas-vindas (1º acesso) */
+  .welcome { min-height: calc(100vh - 40px); display: flex; flex-direction: column; justify-content: center; padding: 30px 6px 40px; }
+  .welcome .brand { text-align: center; margin-bottom: 26px; }
+  .welcome .brand img { width: 92px; height: 92px; border-radius: 26px; box-shadow: 0 14px 40px rgba(51,224,42,.25); }
+  .welcome .brand h2 { margin: 16px 0 4px; font-size: 28px; letter-spacing: .3px; }
+  .welcome .brand p { margin: 0; color: var(--muted); }
+  .welcome .sec { font-size: 15px; font-weight: 800; margin: 0 0 12px; text-align: center; }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .people button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; font-size: 14px; border-radius: 18px; }
+  .people .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .people .ini { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 900;
+    background: linear-gradient(145deg, #2f5a43, #1a3125); border: 2px solid var(--green2); color: #dfffdc; }
+  .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
+  .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .welcome input[type=text] { font-size: 18px; padding: 17px; text-align: center; }
+  .welcome .primary { font-size: 19px; padding: 18px; }
+
+  /* menu de baixo (como app) */
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: space-around;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: rgba(9,17,13,.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(255,255,255,.06); overflow-x: auto; }
+  .tabs button { flex: 1 0 auto; min-width: 50px; width: auto; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    background: none; border: 0; border-radius: 12px; padding: 6px 4px; color: var(--muted); font-size: 10.5px; font-weight: 700; }
+  .tabs button .ic { font-size: 22px; line-height: 1.1; filter: grayscale(.6) opacity(.75); transition: transform .15s, filter .15s; }
+  .tabs button.on { color: #e9ffe7; background: rgba(51,224,42,.12); }
+  .tabs button.on .ic { filter: none; transform: translateY(-1px) scale(1.08); }
+  body.embed .top, body.embed #tabEq, body.embed #paneEq, body.embed #pttBar, body.embed #btnWho, body.embed #btnInstall { display: none !important; }
+  body.embed { padding-top: 12px; }
+
+  /* intercom: barra de falar acima do menu */
+  #pttBar { position: fixed; left: 0; right: 0; bottom: calc(var(--nav) + env(safe-area-inset-bottom)); z-index: 55; background: rgba(8,14,11,.96);
+    border-top: 1px solid var(--line); padding: 8px 10px; display: flex; gap: 8px; overflow-x: auto; }
+  #pttBar button { flex: 0 0 auto; width: auto; padding: 14px; font-size: 15px; touch-action: none; white-space: nowrap; }
+  #pttBar .all { flex: 1 0 auto; background: #1d3a2a; border: 2px solid var(--green); font-size: 16px; }
+  #pttBar .all.talking { background: var(--green); color: #052; }
+  body.hasBar { padding-bottom: calc(var(--nav) + 100px + env(safe-area-inset-bottom)); }
+  body.embed .tabs { position: sticky; top: 0; bottom: auto; margin: 0 -14px 12px; border-top: 0; border-bottom: 1px solid var(--line); }
+  body.embed { padding-bottom: 24px; }
+
+  /* câmera e intercom */
+  .tally { text-align: center; font-weight: 900; letter-spacing: 3px; font-size: 18px; padding: 12px; border-radius: 14px; margin-bottom: 12px; background: #16251d; color: var(--muted); }
   .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
   .tally.preview { background: #123a1a; color: var(--green); }
   @keyframes pulse { 50% { opacity: .7; } }
-  .ptt { background: #1d3a2a; border: 2px solid var(--green); font-size: 22px; padding: 34px 14px; touch-action: none; }
+  .camMe { background: linear-gradient(180deg, #16303d, #0f222c); border: 2px solid var(--blue); color: #d4f1ff; font-size: 18px; padding: 20px; }
+  .ptt { background: #183526; border: 2px solid var(--green); font-size: 21px; padding: 30px 14px; touch-action: none; border-radius: 22px; }
   .ptt.talking { background: var(--green); color: #052; }
-  .peers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .peer { font-size: 13px; padding: 5px 10px; border-radius: 20px; background: #1b2a22; border: 1px solid var(--line); }
+  .peers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .peer { font-size: 13px; padding: 6px 12px; border-radius: 20px; background: #16251d; border: 1px solid var(--line); }
   .peer.talking { background: var(--green); color: #052; font-weight: 800; }
   .peer.me { border-color: var(--green); }
-  select, input[type=text] { width: 100%; font: inherit; color: var(--text); background: #0f1a15; border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-  .hint { font-size: 13px; color: var(--muted); line-height: 1.5; }
-  .warn { background: #3a2c08; border: 1px solid var(--amber); color: #ffe2a0; border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 12px; line-height: 1.45; }
-  .warn a { color: #fff; font-weight: 800; }
-  .msg { font-size: 14px; margin-top: 8px; color: #ff9b8f; min-height: 1em; }
-  .msg.ok { color: var(--green); }
-  label.check { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-top: 10px; }
-  input[type=range] { width: 100%; accent-color: var(--green); }
-  .hidden { display: none !important; }
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  body.embed .top, body.embed #tabEq, body.embed #paneEq, body.embed #pttBar, body.embed #btnWho { display: none !important; }
-  body.embed .tabs { grid-template-columns: repeat(3, 1fr); }
-  .camMe { background: #12202a; border: 2px solid #3fb6e6; color: #d4f1ff; font-size: 18px; padding: 18px; }
-  .tabs button { padding: 12px 8px; font-size: 15px; background: #13201a; color: var(--muted); }
-  .tabs button.on { background: #22342a; color: var(--text); border-color: var(--green); }
-  .repBtn { width: 230px; height: 230px; border-radius: 50%; margin: 6px auto 4px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: radial-gradient(circle at 50% 40%, #ff5a4f, #c8160c); border: 6px solid #ffb3ad; color: #fff; font-size: 30px; letter-spacing: 2px;
-    box-shadow: 0 10px 40px rgba(255,59,48,.35); padding: 0; }
+  .peer.private { background: #f5c518; color: #2a2000; font-weight: 800; }
+  .gear { width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 19px; flex: 0 0 auto; background: #16251d; }
+  .gear.on { border-color: var(--green); background: #1f3a2a; }
+  .cfg { background: #0b1510; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px; text-align: left; }
+  .cfg .lbl { font-size: 13px; color: var(--muted); margin: 6px 0 8px; }
+  .meter { height: 8px; border-radius: 6px; background: #16251d; overflow: hidden; margin: -2px 0 12px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .08s; }
+  .privs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .priv { width: auto; flex: 1 1 calc(50% - 8px); padding: 14px 8px; font-size: 15px; background: #16251d; border: 2px solid #2b4436; touch-action: none; }
+  .priv.talking { background: #f5c518; color: #2a2000; border-color: #f5c518; }
+  .priv.hearing { border-color: var(--green); box-shadow: 0 0 0 2px var(--green) inset; }
+  #atemRow { display: none !important; }
+
+  /* replay */
+  .repBtn { width: 220px; height: 220px; border-radius: 50%; margin: 8px auto 6px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #ff6a60, #c8160c); border: 6px solid #ffb3ad; color: #fff; font-size: 30px; letter-spacing: 2px;
+    box-shadow: 0 16px 50px rgba(255,59,48,.35); padding: 0; position: relative; transition: background .25s, border-color .25s, transform .15s; }
   .repBtn small { font-size: 13px; letter-spacing: 1px; font-weight: 700; opacity: .9; margin-top: 6px; position: relative; }
-  .repBtn { position: relative; transition: background .25s, border-color .25s, transform .15s; }
   .repBtn .ring { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); transform: rotate(-90deg); pointer-events: none; }
   .repBtn .ring circle { fill: none; stroke-width: 6; }
   .repBtn .ring .trk { stroke: rgba(255,255,255,.08); }
@@ -92,94 +175,77 @@
   #repFlash span { font-size: 18px; opacity: .95; }
   #repFlash.dirty { background: rgba(160,90,0,.94); }
   @keyframes flash { from { transform: scale(1.08); opacity: 0; } }
-  .repWarn { margin-top: 8px; background: #3a2c08; border: 1px solid var(--amber); color: #ffe2a0; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
-  .repState { text-align: center; font-size: 20px; font-weight: 900; margin: 6px 0 10px; }
+  .repWarn { margin-top: 8px; background: #33280b; border: 1px solid var(--amber); color: #ffe2a0; border-radius: 12px; padding: 8px 10px; font-size: 14px; }
+  .repState { text-align: center; font-size: 19px; font-weight: 900; margin: 8px 0 10px; }
   .repState.wait { color: var(--amber); }
   .repState.ok { color: var(--green); }
-  .repHist { font-size: 13px; color: var(--muted); line-height: 1.6; }
-  .head { display: flex; align-items: center; margin-bottom: 8px; }
-  .head .lbl { margin: 0; flex: 1; }
-  .gear { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 22px; flex: 0 0 auto; background: #1b2a22; }
-  .gear.on { border-color: var(--green); background: #22342a; }
-  .cfg { background: #0f1a15; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 4px 0 12px; text-align: left; }
-  .cfg .lbl { margin-top: 4px; }
-  .meter { height: 10px; border-radius: 6px; background: #1b2a22; overflow: hidden; margin: -4px 0 12px; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .08s; }
-  .privs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .priv { width: auto; flex: 1 1 calc(50% - 8px); padding: 14px 8px; font-size: 15px; background: #18291f; border: 2px solid #2e4538; touch-action: none; }
-  .priv.talking { background: #f5c518; color: #2a2000; border-color: #f5c518; }
-  .priv.hearing { border-color: var(--green); box-shadow: 0 0 0 2px var(--green) inset; }
-  .peer.private { background: #f5c518; color: #2a2000; font-weight: 800; }
-  /* barra fixa embaixo: falar de qualquer aba */
-  #pttBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(8,14,11,.96); border-top: 1px solid var(--line);
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 8px; overflow-x: auto; }
-  #pttBar button { flex: 0 0 auto; width: auto; padding: 16px 14px; font-size: 15px; touch-action: none; white-space: nowrap; }
-  #pttBar .all { flex: 1 0 auto; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
-  #pttBar .all.talking { background: var(--green); color: #052; }
-  body.hasBar { padding-bottom: 90px; }
-  .sbx { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 6px; }
-  .sbx .tm { flex: 1; text-align: center; font-weight: 900; font-size: 18px; line-height: 1.15; }
-  .sbx .sc { font-size: 54px; font-weight: 900; min-width: 130px; text-align: center; letter-spacing: 2px; }
-  .clockLine { text-align: center; color: var(--muted); font-weight: 800; letter-spacing: 2px; margin-bottom: 10px; }
-  .goalRow { display: flex; gap: 8px; margin-top: 8px; }
-  .goalRow button { padding: 16px 6px; font-size: 16px; }
-  .goalRow .minus { flex: 0 0 64px; }
+  .repHist { font-size: 14px; color: var(--muted); line-height: 1.7; }
+  .bigLinks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .bigLinks button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 8px; font-size: 14px; }
+  .bigLinks button .ic { font-size: 28px; }
+  .bigLinks .live { background: linear-gradient(180deg, #3a1411, #250c0a); border-color: #6b211b; color: #ffd9d5; }
+
+  /* placar */
+  .c-sc { background: linear-gradient(180deg, #11243a, #0d1a28); border-color: #1f3b50; }
+  .sbx { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0 6px; }
+  .sbx .tm { flex: 1; text-align: center; font-weight: 900; font-size: 17px; line-height: 1.15; }
+  .sbx .sc { font-size: 50px; font-weight: 900; min-width: 120px; text-align: center; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+  .clockLine { text-align: center; color: #9cc3dd; font-weight: 800; letter-spacing: 2px; margin-bottom: 14px; }
+  .goalRow { display: flex; gap: 8px; }
+  .goalRow button { padding: 18px 6px; font-size: 16px; }
+  .goalRow .minus { flex: 0 0 56px; background: #142636; border-color: #22405a; color: #9cc3dd; }
   .gBtn { background: #123a1a; border: 2px solid var(--green); color: #d6ffd2; }
-  .moms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .moms button { padding: 18px 6px; font-size: 16px; }
+  .moms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .moms button { padding: 18px 6px; font-size: 15px; }
   .moms button.next { background: var(--green); color: #052; border-color: var(--green); }
   .moms button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
-  .stopRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stopRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .stopRow button { padding: 13px 2px; font-size: 17px; width: auto; }
   .stopRow button.on { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
-  .c-sc { background: #0f1c26; border-color: #1f3b50; }
-  .c-sc .lbl { color: #8ec5ea; }
-  .c-mom { background: #0f2117; border-color: #23503a; }
-  .c-mom .lbl { color: #8fdca2; }
-  .c-stop { background: #221b0c; border-color: #4f3d16; }
-  .c-stop .lbl { color: #f0c46a; }
-  .c-stop button { background: #2e2511; border-color: #4f3d16; }
-  .c-tela { background: #1b1426; border-color: #3e2b58; }
-  .c-tela .lbl { color: #c4a6ef; }
-  .telas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .telas button { padding: 16px 6px; font-size: 15px; background: #261c35; border-color: #3e2b58; }
-  .telas button.on { background: #a46cf0; color: #14041f; border-color: #c9a5ff; }
+  .stopToggle { background: #2a2210; border: 2px solid #5a4618; color: #ffe2a0; font-size: 17px; padding: 16px; }
+  .c-mom, .c-stop { }
+
+  /* telas */
+  .telas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .telas button { padding: 18px 8px; font-size: 14px; background: #221a30; border-color: #3e2b58; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .telas button .ic { font-size: 26px; }
+  .telas button.on { background: var(--violet); color: #14041f; border-color: #c9a5ff; }
   .telas button.armed { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
-  .telas .main { grid-column: 1 / -1; background: #1d3a2a; border: 2px solid var(--green); font-size: 17px; }
+  .telas .main { grid-column: 1 / -1; background: #183526; border: 2px solid var(--green); font-size: 16px; flex-direction: row; justify-content: center; }
   .telas .main.on { background: var(--green); color: #052; }
-  .telas .apres { grid-column: 1 / -1; background: #102a36; border: 2px solid #3fb6e6; color: #d4f1ff; font-size: 17px; }
-  .telas .apres.on { background: #3fb6e6; color: #021822; }
-  .stopToggle { background: #2e2511; border: 2px solid #4f3d16; color: #ffe2a0; font-size: 18px; padding: 16px; }
-  /* aba música */
-  .c-hino { background: #0f1f12; border-color: #2c5a33; }
-  .c-hino .lbl { color: #9fe3a6; }
-  .c-copa { background: #251410; border-color: #5a2c22; }
-  .c-copa .lbl { color: #ffb19f; }
-  .c-jogo { background: #121a2b; border-color: #2b3d63; }
-  .c-jogo .lbl { color: #9fb9ff; }
-  .tracks { display: flex; flex-direction: column; gap: 6px; }
-  .tracks button { text-align: left; padding: 12px; font-size: 15px; font-weight: 700; }
+  .telas .apres { grid-column: 1 / -1; background: #102a36; border: 2px solid var(--blue); color: #d4f1ff; font-size: 16px; flex-direction: row; justify-content: center; }
+  .telas .apres.on { background: var(--blue); color: #021822; }
+  .inline { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .inline span { white-space: nowrap; color: var(--muted); font-size: 14px; }
+  .inline select { margin: 0; }
+
+  /* música */
+  .tracks { display: flex; flex-direction: column; gap: 8px; }
+  .tracks button { text-align: left; padding: 14px; font-size: 15px; font-weight: 700; }
   .tracks button.on { background: var(--green); color: #052; }
-  .tag { display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 1px; padding: 3px 8px; border-radius: 6px; margin-left: 6px; vertical-align: middle; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 900; letter-spacing: .5px; padding: 3px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
   .tag.live { background: #ff3b30; color: #fff; }
   .tag.pc { background: #2b3d63; color: #cfe0ff; }
-  .nowBar { position: sticky; top: 0; z-index: 5; background: #14211b; border: 2px solid var(--green); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .nowBar { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 5; background: #10221a; border: 2px solid var(--green); border-radius: var(--r); padding: 12px 14px; margin-bottom: 14px; }
   .nowBar .t { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .prog { height: 6px; background: #22342a; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .prog { height: 6px; background: #1f3329; border-radius: 4px; overflow: hidden; margin: 10px 0; }
   .prog i { display: block; height: 100%; width: 0; background: var(--green); }
-  .c-esc { background: #1a1a0e; border-color: #4a4720; }
-  .c-esc .lbl { color: #e8e08a; }
-  .sideSel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .vol { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .vol span { font-size: 20px; width: 28px; text-align: center; }
+
+  /* escalação */
+  .sideSel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .sideSel button.on { background: #e8e08a; color: #222000; border-color: #e8e08a; }
   .escBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .escBtns .big { grid-column: 1 / -1; padding: 18px; font-size: 18px; background: #3a3712; border: 2px solid #e8e08a; color: #fff8c0; }
-  .escBtns .off { background: #3a1210; border-color: #ff6b5e; color: #ffd0cb; }
+  .escBtns .big { grid-column: 1 / -1; padding: 18px; font-size: 18px; background: #34310f; border: 2px solid #e8e08a; color: #fff8c0; }
+  .escBtns .off { background: #32110f; border-color: #8a3a32; color: #ffd0cb; }
   .plist { font-size: 15px; line-height: 1.7; columns: 2; column-gap: 14px; }
   .plist .p { break-inside: avoid; color: var(--muted); }
   .plist .p.shown { color: #fff; font-weight: 800; }
   .plist .p.next { color: #e8e08a; font-weight: 800; }
   .plist b { display: inline-block; min-width: 26px; color: #e8e08a; }
-  /* animação do gol + escolher o autor */
+
+  /* gol + escolher jogador */
   #goalAnim { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; flex-direction: column; overflow: hidden; }
   #goalAnim.on { display: flex; }
   #goalAnim .bg { position: absolute; inset: 0; opacity: .92; }
@@ -188,190 +254,197 @@
   #goalAnim .team { position: relative; font-size: 22px; font-weight: 900; color: #fff; opacity: .9; animation: pop .4s .75s both; }
   @keyframes kick { 0% { transform: translate(-60vw, 30vh) rotate(-540deg) scale(.6); } 70% { transform: translate(0, 0) rotate(0) scale(1.15); } 100% { transform: scale(1); } }
   @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  .pickSheet { position: fixed; inset: 0; z-index: 96; display: none; flex-direction: column; background: #0c1512; }
+  .pickSheet { position: fixed; inset: 0; z-index: 96; display: none; flex-direction: column; background: var(--bg); }
   .pickSheet.on { display: flex; }
-  .pickSheet .hd { padding: calc(12px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+  .pickSheet .hd { padding: calc(14px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); }
   .pickSheet .hd b { font-size: 20px; display: block; }
   .pickSheet .grid { flex: 1; overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; }
-  .pickSheet .pl { padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; line-height: 1.15; }
-  .pickSheet .pl .ph { width: 64px; height: 64px; border-radius: 50%; background: #1b2a22 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #fff; border: 3px solid var(--tc, #33e02a); }
+  .pickSheet .pl { padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; line-height: 1.15; }
+  .pickSheet .pl .ph { width: 64px; height: 64px; border-radius: 50%; background: #16251d center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #fff; border: 3px solid var(--tc, #33e02a); }
   .pickSheet .pl .nm { font-weight: 800; }
   .pickSheet .pl .num { color: var(--muted); font-size: 12px; }
   .pickSheet .pl.sel { background: var(--tc, #33e02a); color: #041004; }
   .pickSheet .ft { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; gap: 8px; }
   .pickSheet .sec { grid-column: 1 / -1; font-size: 12px; letter-spacing: 2px; color: var(--muted); font-weight: 800; margin-top: 4px; }
+
   /* substituição */
-  .c-sub { background: #1c1220; border-color: #4a2d52; }
-  .c-sub .lbl { color: #e3a8f0; }
   .subPick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .subPick button { padding: 14px 6px; font-size: 15px; text-align: left; }
+  .subPick button { padding: 16px 8px; font-size: 15px; }
   .subPick .out { border-color: #ff6b5e; }
   .subPick .in { border-color: var(--green); }
-  .subItem { display: flex; align-items: center; gap: 8px; background: #0f1a15; border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-top: 8px; }
+  .subItem { display: flex; align-items: center; gap: 8px; background: #0b1510; border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin-top: 8px; }
   .subItem .t { flex: 1; font-size: 15px; line-height: 1.35; }
   .subItem .t i { font-style: normal; color: #ff8a80; }
   .subItem .t em { font-style: normal; color: #8dff86; }
   .subItem button { width: auto; padding: 12px; }
-  a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #22342a; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; font-weight: 800; margin-top: 8px; }
+  a.btnlink { display: block; text-align: center; text-decoration: none; color: var(--text); background: #1c2f25; border: 1px solid #2b4436; border-radius: 14px; padding: 14px; font-weight: 800; margin-top: 8px; }
+
+  /* janelinha que sobe de baixo (instalar o app) */
+  .sheetBg { position: fixed; inset: 0; z-index: 97; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; }
+  .sheetBg.hidden { display: none !important; }
+  .sheetBox { width: 100%; background: #12211a; border-top: 1px solid #2b4436; border-radius: 24px 24px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom));
+    animation: up .25s ease-out; text-align: center; }
+  .sheetBox img { width: 64px; height: 64px; border-radius: 18px; }
+  .sheetBox h3 { margin: 12px 0 6px; font-size: 20px; }
+  .sheetBox #installHow { font-size: 15px; color: #cfe6d8; line-height: 1.55; margin: 6px 0 16px; }
+  .sheetBox #installHow small { color: var(--muted); font-size: 13px; }
+  @keyframes up { from { transform: translateY(100%); } }
 </style>
 </head>
 <body>
-  <div class="top">
-    <span id="dot" class="dot"></span>
-    <h1>COPA ARANÃS · EQUIPE</h1>
-    <div class="who" id="who"></div>
-    <button id="btnInstall" class="hidden" style="margin-left:6px;padding:6px 10px;font-size:12px;border-radius:10px">📲 pôr na tela</button>
-  </div>
+  <header class="top" id="topBar">
+    <img class="logo" src="/app-icon/icon-192.png" alt="">
+    <div class="ttl"><b>Copa Aranãs</b><small><span id="dot" class="dot"></span><span id="who">equipe</span></small></div>
+    <button id="btnInstall" class="chip hidden">📲 Instalar</button>
+    <button id="btnWho" class="avatar" title="trocar de pessoa">?</button>
+  </header>
 
-  <!-- como pôr o ícone na tela inicial (Android / iPhone) -->
-  <div id="installSheet" class="card hidden" style="border-color:#33e02a">
-    <div class="lbl">📲 Ícone na tela inicial — abre direto, sem QR code</div>
-    <div id="installHow" class="hint" style="font-size:14px;line-height:1.5"></div>
-    <button id="installOk" style="width:100%;margin-top:8px">entendi</button>
+  <!-- instalar o app (sobe de baixo) -->
+  <div id="installSheet" class="sheetBg hidden">
+    <div class="sheetBox">
+      <img src="/app-icon/icon-192.png" alt="">
+      <h3>Copa Aranãs na tela inicial</h3>
+      <div id="installHow"></div>
+      <button id="installOk" class="ghost">agora não</button>
+    </div>
   </div>
 
   <div id="httpWarn" class="warn hidden">
-    Para o <b>intercom</b> o celular precisa da conexão segura. <a id="httpsLink" href="#">Toque aqui para abrir pelo link seguro</a>.
-    Na primeira vez aparece "conexão não é particular" → <b>Avançado → Continuar</b> (é o PC da transmissão, na sua rede).
+    Para o intercom funcionar, <a id="httpsLink" href="#">abra pelo link seguro</a>.
   </div>
 
-  <!-- 1ª vez: quem sou eu -->
-  <div id="setup" class="card hidden">
-    <div id="knownBox" class="hidden" style="margin-bottom:14px">
-      <div class="lbl">Você é…? (toque no seu nome)</div>
-      <div id="knownList" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div>
-      <div class="hint" style="margin-top:8px">ou, se for a primeira vez:</div>
+  <!-- 1º acesso: quem é você -->
+  <div id="setup" class="welcome hidden">
+    <div class="brand">
+      <img src="/app-icon/icon-192.png" alt="">
+      <h2>Copa Aranãs</h2>
+      <p>Equipe da transmissão</p>
     </div>
-    <div class="lbl">Quem é você?</div>
-    <input type="text" id="name" placeholder="seu nome (ex: Pedro)" maxlength="30">
-    <select id="posto"></select>
-    <div id="atemRow" class="hidden">
-      <div class="lbl" style="margin-top:12px">Sua câmera está ligada em qual entrada da ATEM?</div>
-      <select id="atemIn"></select>
+    <div id="knownBox" class="hidden">
+      <div class="sec">Quem é você?</div>
+      <div id="knownList" class="people"></div>
+      <div class="or">ou é a primeira vez</div>
     </div>
-    <button id="btnSave" class="air" style="font-size:18px;padding:18px">ENTRAR</button>
-    <p class="hint">Câmera ligada na ATEM: escolha a entrada dela (dá pra trocar depois). "Só intercom" se você não opera câmera.</p>
+    <input type="text" id="name" placeholder="Seu nome" maxlength="30" autocomplete="given-name">
+    <button id="btnSave" class="primary">Entrar</button>
   </div>
 
   <div id="main" class="hidden">
-    <div class="tabs">
-      <button id="tabEq" class="on">🎥 Câmera e intercom</button>
-      <button id="tabRep">⏺ Replay</button>
-      <button id="tabSc">⚽ Placar</button>
-      <button id="tabTl">📺 Telas</button>
-      <button id="tabMu">🎵 Música</button>
-      <button id="tabEsc">📋 Escalação</button>
-      <button id="tabSub">🔄 Substituição</button>
-    </div>
+    <nav class="tabs">
+      <button id="tabRep"><span class="ic">⏺</span>Replay</button>
+      <button id="tabSc"><span class="ic">⚽</span>Placar</button>
+      <button id="tabTl"><span class="ic">📺</span>Telas</button>
+      <button id="tabMu"><span class="ic">🎵</span>Música</button>
+      <button id="tabEsc"><span class="ic">📋</span>Escalação</button>
+      <button id="tabSub"><span class="ic">🔄</span>Trocas</button>
+      <button id="tabEq" class="on"><span class="ic">🎧</span>Câmera</button>
+    </nav>
 
-    <!-- ABA SUBSTITUIÇÃO (repórter de campo): prepara e põe no ar; depois de ir pro ar some daqui -->
+    <!-- SUBSTITUIÇÃO -->
     <div id="paneSub" class="hidden">
-      <div class="card c-sub">
-        <div class="lbl">time</div>
+      <div class="card">
+        <div class="lbl">Nova substituição</div>
         <div class="sideSel" id="subSide">
           <button data-side="home" id="subHome">CASA</button>
           <button data-side="away" id="subAway">VISITANTE</button>
         </div>
         <div class="subPick">
-          <button class="out" id="subOutBtn">🔻 SAI: escolher</button>
-          <button class="in" id="subInBtn">🔺 ENTRA: escolher</button>
+          <button class="out" id="subOutBtn">🔻 Sai</button>
+          <button class="in" id="subInBtn">🔺 Entra</button>
         </div>
-        <button id="subAdd" class="air" style="margin-top:10px;font-size:18px;padding:16px">➕ PREPARAR SUBSTITUIÇÃO</button>
+        <button id="subAdd" class="primary" style="margin-top:12px">Preparar</button>
         <div class="msg" id="subMsg"></div>
       </div>
-      <div class="card c-sub">
-        <div class="lbl">prontas pra ir ao ar (some daqui depois que vai)</div>
-        <div id="subList"><div class="hint">nenhuma preparada</div></div>
+      <div class="card">
+        <div class="lbl">Prontas pra ir ao ar</div>
+        <div id="subList"><div class="hint">nenhuma ainda</div></div>
       </div>
     </div>
 
-    <!-- ABA ESCALAÇÃO -->
+    <!-- ESCALAÇÃO -->
     <div id="paneEsc" class="hidden">
-      <div class="card c-esc">
-        <div class="head"><div class="lbl">escalação em tela cheia</div><button id="escGear" class="gear" title="montar / editar a escalação dos times">⚙</button></div>
+      <div class="card">
+        <div class="head"><div class="lbl">Escalação na tela</div><button id="escGear" class="gear" title="montar a escalação">⚙</button></div>
         <div class="sideSel">
           <button data-side="home" id="escHome">CASA</button>
           <button data-side="away" id="escAway">VISITANTE</button>
         </div>
         <div class="escBtns">
-          <button class="big" id="escNext">▶ MOSTRAR / PRÓXIMO JOGADOR</button>
-          <button id="escPrev">⏮ voltar um</button>
-          <button id="escAll">⏩ todos de uma vez</button>
-          <button class="off" id="escOff" style="grid-column:1 / -1">✕ TIRAR A ESCALAÇÃO DO AR</button>
+          <button class="big" id="escNext">▶ Próximo jogador</button>
+          <button id="escPrev">⏮ Voltar</button>
+          <button id="escAll">⏩ Todos</button>
+          <button class="off" id="escOff" style="grid-column:1 / -1">✕ Tirar do ar</button>
         </div>
-        <div class="clockLine" id="escStatus" style="margin:10px 0 6px">—</div>
+        <div class="clockLine" id="escStatus" style="margin:14px 0 8px">—</div>
         <div class="plist" id="escList"></div>
         <div class="msg" id="escMsg"></div>
       </div>
-      <div class="card c-esc">
-        <div class="lbl">rápidas (no rodapé, por cima do jogo)</div>
+      <div class="card">
+        <div class="lbl">No rodapé</div>
         <div class="escBtns">
-          <button id="lowHome">📋 escalação CASA</button>
-          <button id="lowAway">📋 escalação VISIT.</button>
-          <button id="benchHome">🪑 reservas CASA</button>
-          <button id="benchAway">🪑 reservas VISIT.</button>
-          <button class="off" id="lowOff" style="grid-column:1 / -1">✕ tirar a escalação do rodapé</button>
+          <button id="lowHome">📋 Casa</button>
+          <button id="lowAway">📋 Visitante</button>
+          <button id="benchHome">🪑 Reservas casa</button>
+          <button id="benchAway">🪑 Reservas visit.</button>
+          <button class="off" id="lowOff" style="grid-column:1 / -1">✕ Tirar do rodapé</button>
         </div>
       </div>
     </div>
 
-    <!-- ABA TELAS NO AR -->
+    <!-- TELAS -->
     <div id="paneTl" class="hidden">
-      <div class="card c-tela">
-        <div class="lbl">telas no ar (toque 2 vezes pra trocar)</div>
+      <div class="card">
+        <div class="lbl">O que está no ar <small>· toque 2x pra trocar</small></div>
         <div class="telas">
-          <button data-tela="inicio">⏳ COMEÇAREMOS EM INSTANTES</button>
-          <button data-tela="intervalo">☕ INTERVALO</button>
-          <button data-tela="patrocinio">🏷️ PATROCÍNIO</button>
-          <button data-tela="outra" disabled style="opacity:.5">📺 <span id="telaOutra">outra cena</span></button>
-          <button data-tela="principal" class="main">🎥 CENA PRINCIPAL (o jogo)</button>
-          <button data-tela="apresentador" class="apres">🎙 CÂMERA DO APRESENTADOR</button>
+          <button data-tela="principal" class="main">🎥 Jogo (cena principal)</button>
+          <button data-tela="inicio"><span class="ic">⏳</span>Começaremos</button>
+          <button data-tela="intervalo"><span class="ic">☕</span>Intervalo</button>
+          <button data-tela="patrocinio"><span class="ic">🏷️</span>Patrocínio</button>
+          <button data-tela="outra" disabled style="opacity:.5"><span class="ic">📺</span><span id="telaOutra">outra cena</span></button>
+          <button data-tela="apresentador" class="apres">🎙 Câmera do apresentador</button>
         </div>
-        <div class="row" style="margin-top:8px;align-items:center">
-          <span class="hint" style="margin:0;white-space:nowrap">⚙ apresentador na ATEM:</span>
-          <select id="apresIn" style="margin:0"></select>
+        <div class="inline">
+          <span>Apresentador na ATEM</span>
+          <select id="apresIn"></select>
         </div>
-        <div class="hint" style="margin-top:8px">🔇 No "Começaremos" e no "Intervalo" o microfone fica mudo sozinho (só o som das propagandas) e volta na cena principal.</div>
       </div>
       <div class="msg" id="tlMsg"></div>
     </div>
 
-    <!-- ABA MÚSICA -->
+    <!-- MÚSICA -->
     <div id="paneMu" class="hidden">
       <div id="muNow" class="nowBar hidden">
         <div class="t" id="muTitle"></div>
         <div class="prog"><i id="muProg"></i></div>
         <div class="row">
-          <button id="muPause">⏸ pausar</button>
-          <button id="muNext" class="hidden">⏭ próxima</button>
-          <button id="muStop">⏹ parar</button>
+          <button id="muPause">⏸</button>
+          <button id="muNext" class="hidden">⏭</button>
+          <button id="muStop">⏹</button>
         </div>
       </div>
       <div id="muWarn" class="warn hidden"></div>
-      <div class="card c-hino">
-        <div class="head"><div class="lbl">🇧🇷 Hino Nacional <span class="tag live">VAI PRA LIVE</span></div><button class="gear" data-pick="hino" title="escolher a pasta no PC">📁</button></div>
+      <div class="card">
+        <div class="head"><div class="lbl">🇧🇷 Hino Nacional <span class="tag live">LIVE</span></div><button class="gear" data-pick="hino" title="escolher a pasta no PC">📁</button></div>
         <div class="tracks" id="mu-hino"></div>
       </div>
-      <div class="card c-copa">
-        <div class="head"><div class="lbl">🏆 Música da Copa <span class="tag live">VAI PRA LIVE</span></div><button class="gear" data-pick="copa" title="escolher a pasta no PC">📁</button></div>
+      <div class="card">
+        <div class="head"><div class="lbl">🏆 Música da Copa <span class="tag live">LIVE</span></div><button class="gear" data-pick="copa" title="escolher a pasta no PC">📁</button></div>
         <div class="tracks" id="mu-copa"></div>
       </div>
-      <div class="card c-jogo">
-        <div class="head"><div class="lbl">🎶 Músicas do jogo <span class="tag pc">SÓ NO PC — NÃO VAI PRA LIVE</span></div><button class="gear" data-pick="jogo" title="escolher a pasta no PC">📁</button></div>
-        <button id="muShuffle" style="margin-bottom:8px">🔀 TOCAR TODAS (embaralhadas, uma atrás da outra)</button>
+      <div class="card">
+        <div class="head"><div class="lbl">🎶 Músicas do jogo <span class="tag pc">SÓ NO PC</span></div><button class="gear" data-pick="jogo" title="escolher a pasta no PC">📁</button></div>
+        <button id="muShuffle" style="margin-bottom:10px">🔀 Tocar todas</button>
         <div class="tracks" id="mu-jogo"></div>
       </div>
       <div class="card">
-        <div class="lbl">volume</div>
-        <label class="hint" style="display:block">🔴 na live (hino e música da Copa)</label>
-        <input type="range" id="muVolLive" min="0" max="1" step="0.05">
-        <label class="hint" style="display:block;margin-top:8px">🖥 só no PC (músicas do jogo)</label>
-        <input type="range" id="muVolPc" min="0" max="1" step="0.05">
-        <div class="hint" id="muFolders" style="margin-top:8px;word-break:break-all"></div>
+        <div class="lbl">Volume</div>
+        <div class="vol"><span title="na live">🔴</span><input type="range" id="muVolLive" min="0" max="1" step="0.05"></div>
+        <div class="vol"><span title="só no PC">🖥</span><input type="range" id="muVolPc" min="0" max="1" step="0.05"></div>
+        <div class="hint hidden" id="muFolders"></div>
       </div>
     </div>
 
-    <!-- ABA PLACAR: o essencial do jogo pelo celular -->
+    <!-- PLACAR -->
     <div id="paneSc" class="hidden">
       <div class="card c-sc">
         <div class="sbx">
@@ -380,46 +453,43 @@
           <div class="tm" id="scAway">VISITANTE</div>
         </div>
         <div class="clockLine" id="scClock">—</div>
-        <div class="lbl">gol (mostra a animação do gol no ar)</div>
         <div class="goalRow">
-          <button class="minus" id="scHomeMinus" title="tirar gol (anulado)">−1</button>
-          <button class="gBtn" id="scHomeGoal">⚽ GOL CASA</button>
-          <button class="gBtn" id="scAwayGoal">⚽ GOL VISIT.</button>
-          <button class="minus" id="scAwayMinus" title="tirar gol (anulado)">−1</button>
+          <button class="minus" id="scHomeMinus" title="tirar gol">−1</button>
+          <button class="gBtn" id="scHomeGoal">⚽ GOL</button>
+          <button class="gBtn" id="scAwayGoal">⚽ GOL</button>
+          <button class="minus" id="scAwayMinus" title="tirar gol">−1</button>
         </div>
         <div class="msg" id="scMsg"></div>
       </div>
       <div class="card c-mom">
-        <div class="lbl">momento do jogo (toque 2 vezes pra confirmar)</div>
+        <div class="lbl">Momento do jogo <small>· toque 2x</small></div>
         <div class="moms">
-          <button data-ev="kickoff">▶ COMEÇAR O JOGO</button>
-          <button data-ev="halftime">⏸ FIM DO 1º TEMPO</button>
-          <button data-ev="second_half">▶ 2º TEMPO</button>
-          <button data-ev="fulltime">🏁 FIM DE JOGO</button>
+          <button data-ev="kickoff">▶ Começar</button>
+          <button data-ev="halftime">⏸ Fim do 1º tempo</button>
+          <button data-ev="second_half">▶ 2º tempo</button>
+          <button data-ev="fulltime">🏁 Fim de jogo</button>
         </div>
       </div>
       <div class="card c-stop">
-        <button id="stopToggle" class="stopToggle">⏱ ACRÉSCIMOS: sem ▾</button>
-        <div id="stopBox" class="hidden" style="margin-top:10px">
-          <div class="lbl">escolha o tempo (aparece no placar com a barrinha do patrocinador)</div>
+        <button id="stopToggle" class="stopToggle">⏱ Acréscimos: sem ▾</button>
+        <div id="stopBox" class="hidden" style="margin-top:12px">
           <div class="stopRow" id="scStop"></div>
         </div>
       </div>
     </div>
 
-    <!-- ABA REPLAY: pros comentaristas -->
+    <!-- REPLAY -->
     <div id="paneRep" class="hidden">
       <div class="card" style="text-align:center">
         <div class="head">
           <div class="lbl" style="text-align:left">Viu o lance? Conte até 5 e aperte</div>
-          <button id="repGear" class="gear" title="configurar o replay">⚙</button>
+          <button id="repGear" class="gear" title="configurar">⚙</button>
         </div>
         <div id="repCfg" class="cfg hidden">
-          <div class="lbl">duração do replay (o que vai pro ar)</div>
+          <div class="lbl">Duração do replay</div>
           <select id="repTail"></select>
-          <div class="lbl">depois de apertar, vai pro ar sozinho</div>
+          <div class="lbl">Vai pro ar sozinho depois de</div>
           <select id="repAir"></select>
-          <div class="hint">Vale pra todo mundo (o painel do diretor mostra o mesmo).</div>
         </div>
         <button id="btnRep" class="repBtn">
           <svg class="ring" viewBox="0 0 108 108"><circle class="trk" cx="54" cy="54" r="48"/><circle id="repArc" class="arc" cx="54" cy="54" r="48"/></svg>
@@ -428,89 +498,86 @@
         <div id="repWarn" class="repWarn hidden"></div>
         <div id="repState" class="repState"></div>
         <div id="repActs" class="row hidden" style="margin-top:6px">
-          <button id="repNow" class="air" style="font-size:17px;padding:16px 8px">▶ NO AR AGORA</button>
-          <button id="repCancel" style="font-size:17px;padding:16px 8px">✕ NÃO PÕE</button>
+          <button id="repNow" class="air" style="font-size:17px;padding:16px 8px">▶ No ar agora</button>
+          <button id="repCancel" style="font-size:17px;padding:16px 8px">✕ Não põe</button>
         </div>
         <div class="msg" id="repMsg"></div>
-        <p class="hint" id="repHint" style="margin-bottom:0"></p>
+        <p class="hint hidden" id="repHint" style="margin-bottom:0"></p>
       </div>
-      <div class="card" style="text-align:center">
-        <div class="lbl" style="text-align:left">replay ao vivo — navegar no lance, zoom, câmera lenta</div>
-        <button id="repLiveGame" style="width:100%;font-size:17px;padding:16px 8px;margin-bottom:8px;background:#3a1210;border:2px solid #ff5a4f;color:#ffd9d5">🔴 VER O JOGO AGORA (gravação ao vivo)</button>
-        <button id="repStudio" style="width:100%;font-size:17px;padding:16px 8px">🎬 ABRIR O REPLAY (navegar · zoom · lento)</button>
-        <p class="hint" style="margin-bottom:0">Vem do PC pelo Wi-Fi (não gasta internet). O que você fizer lá é o que vai pro ar ao apertar ▶ NO AR.</p>
+      <div class="bigLinks" style="margin-bottom:14px">
+        <button id="repLiveGame" class="live"><span class="ic">🔴</span>Jogo agora</button>
+        <button id="repStudio"><span class="ic">🎬</span>Navegar no replay</button>
       </div>
       <div class="card">
-        <div class="lbl">últimos replays</div>
+        <div class="lbl">Últimos replays</div>
         <div class="repHist" id="repHist">nenhum ainda</div>
       </div>
     </div>
 
+    <!-- CÂMERA E INTERCOM -->
     <div id="paneEq">
-    <div class="card">
-      <div class="lbl">📷 câmera deste celular</div>
-      <button id="btnCamMe" class="camMe">📷 USAR A CÂMERA DESTE CELULAR</button>
-      <p class="hint" style="margin-bottom:0">Manda a imagem deste celular pro OBS (sem fio). A tela vira o modo câmera; o menu ☰ no canto abre Replay, Placar, Música e Escalação sem parar a câmera.</p>
-    </div>
-    <div class="card" id="camCard">
-      <div id="tally" class="tally">FORA DO AR</div>
-      <div id="myInRow" class="hidden" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <span class="hint" style="margin:0;white-space:nowrap">minha câmera:</span>
-        <select id="myIn" style="flex:1"></select>
+      <div class="card">
+        <button id="btnCamMe" class="camMe">📷 Usar a câmera deste celular</button>
       </div>
-      <button id="btnAir" class="air">🔴 PÔR MINHA CÂMERA NO AR</button>
-      <button id="btnBack" class="back">⤺ VOLTAR PRA CÂMERA PRINCIPAL</button>
-      <div class="msg" id="camMsg"></div>
-    </div>
 
-    <div class="card">
-      <div class="head">
-        <div class="lbl">🎧 Intercom</div>
-        <button id="icGear" class="gear" title="microfone e onde ouvir">⚙</button>
+      <div class="card">
+        <div class="lbl">Minha câmera</div>
+        <select id="posto"></select>
+        <div id="atemRow"><select id="atemIn"></select></div>
+        <div id="camCard">
+          <div id="tally" class="tally">FORA DO AR</div>
+          <div id="myInRow" class="inline hidden" style="margin:0 0 12px">
+            <span>Entrada da ATEM</span>
+            <select id="myIn"></select>
+          </div>
+          <button id="btnAir" class="air">🔴 Pôr no ar</button>
+          <button id="btnBack" class="back">⤺ Voltar pra principal</button>
+          <div class="msg" id="camMsg"></div>
+        </div>
       </div>
-      <div id="icCfg" class="cfg hidden">
-        <div class="lbl">🎙 microfone (o que os outros ouvem)</div>
-        <select id="icMic"></select>
-        <div class="meter"><i id="icMeter"></i></div>
-        <div class="lbl">🔈 ouvir a voz dos outros em</div>
-        <select id="icOut"></select>
-        <button id="icTest" style="padding:10px;font-size:14px">▶ testar o som (bipe)</button>
-        <div class="hint" id="icCfgHint" style="margin-top:8px"></div>
+
+      <div class="card">
+        <div class="head">
+          <div class="lbl">🎧 Intercom</div>
+          <button id="icGear" class="gear" title="microfone e fone">⚙</button>
+        </div>
+        <div id="icCfg" class="cfg hidden">
+          <div class="lbl">Microfone</div>
+          <select id="icMic"></select>
+          <div class="meter"><i id="icMeter"></i></div>
+          <div class="lbl">Ouvir em</div>
+          <select id="icOut"></select>
+          <button id="icTest" style="padding:12px;font-size:14px">▶ Testar o som</button>
+          <div class="hint" id="icCfgHint" style="margin-top:8px"></div>
+        </div>
+        <button id="btnJoin" class="primary">Entrar no intercom</button>
+        <div id="icOn" class="hidden">
+          <button id="ptt" class="ptt">🎙 Segure para falar</button>
+          <label class="check"><input type="checkbox" id="openMic"> Microfone sempre aberto</label>
+          <div class="vol" style="margin-top:12px"><span>🔈</span><input type="range" id="vol" min="0" max="1" step="0.05" value="1"></div>
+          <div class="peers" id="peers"></div>
+          <div class="lbl" style="margin:16px 0 10px;font-size:13px;color:var(--muted)">Falar só com</div>
+          <div class="privs" id="privs"><span class="hint">ninguém mais ainda</span></div>
+          <button id="btnLeave" class="ghost back" style="font-size:14px;padding:12px">Sair do intercom</button>
+        </div>
+        <div class="msg" id="icMsg"></div>
       </div>
-      <button id="btnJoin">ENTRAR NO INTERCOM</button>
-      <div id="icOn" class="hidden">
-        <button id="ptt" class="ptt">🎙 SEGURE PARA FALAR</button>
-        <label class="check"><input type="checkbox" id="openMic"> microfone aberto (sem segurar)</label>
-        <label class="hint" style="display:block;margin-top:10px">volume dos outros</label>
-        <input type="range" id="vol" min="0" max="1" step="0.05" value="1">
-        <div class="peers" id="peers"></div>
-        <div class="lbl" style="margin-top:14px">falar só com (segure)</div>
-        <div class="privs" id="privs"><span class="hint">ninguém mais no intercom ainda</span></div>
-        <button id="btnLeave" class="back" style="font-size:14px;padding:10px">sair do intercom</button>
+
+      <div class="card">
+        <button id="btnLance">⚑ Marcar lance</button>
+        <div class="msg" id="lanceMsg"></div>
       </div>
-      <div class="msg" id="icMsg"></div>
-    </div>
 
-    <div class="card">
-      <button id="btnLance">⚑ MARCAR LANCE (pro replay)</button>
-      <div class="msg" id="lanceMsg"></div>
-    </div>
-
-    <div class="card hidden" id="larixCard">
-      <div class="lbl">📱 Esta câmera é o próprio celular (sem fio)</div>
-      <p class="hint">Use o app <b>Larix Broadcaster</b> (grátis). Ele usa a câmera e a estabilização do celular e manda a imagem
-        pro OBS pelo Wi-Fi. Toque abaixo com o Larix instalado e ele já fica configurado.</p>
-      <a class="btnlink" id="larixLink" href="#">⚙ CONFIGURAR O LARIX</a>
-      <div class="row" style="margin-top:8px">
-        <a class="btnlink" href="https://play.google.com/store/apps/details?id=com.wmspanel.larix_broadcaster" target="_blank">Android</a>
-        <a class="btnlink" href="https://apps.apple.com/app/larix-broadcaster/id1042474385" target="_blank">iPhone</a>
+      <div class="card hidden" id="larixCard">
+        <div class="lbl">📱 Câmera sem fio (Larix)</div>
+        <a class="btnlink" id="larixLink" href="#">⚙ Configurar o Larix</a>
+        <div class="row" style="margin-top:8px">
+          <a class="btnlink" href="https://play.google.com/store/apps/details?id=com.wmspanel.larix_broadcaster" target="_blank">Android</a>
+          <a class="btnlink" href="https://apps.apple.com/app/larix-broadcaster/id1042474385" target="_blank">iPhone</a>
+        </div>
+        <p class="hint" id="srtTxt"></p>
       </div>
-      <p class="hint" id="srtTxt"></p>
     </div>
-
-    </div>
-
-    <button id="btnWho" class="back" style="font-size:14px;padding:10px;background:transparent">trocar nome / posto</button>
   </div>
   <div id="pttBar" class="hidden"></div>
   <div id="repFlash"></div>
@@ -518,15 +585,15 @@
   <div id="pickSheet" class="pickSheet">
     <div class="hd"><b id="pickTitle">Quem?</b><span class="hint" id="pickSub" style="margin:0"></span></div>
     <div class="grid" id="pickGrid"></div>
-    <div class="ft"><button id="pickSkip">não sei agora</button></div>
+    <div class="ft"><button id="pickSkip" class="ghost">Não sei agora</button></div>
   </div>
   <!-- editor de escalação (o mesmo do painel), em tela cheia -->
-  <div id="escSheet" style="position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:#0c1512">
-    <div style="display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:1px solid var(--line)">
-      <b style="flex:1">⚙ Montar a escalação</b>
-      <button id="escSheetClose" style="width:auto;padding:10px 16px">✕ fechar</button>
+  <div id="escSheet" style="position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:var(--bg)">
+    <div style="display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line)">
+      <b style="flex:1">Montar a escalação</b>
+      <button id="escSheetClose" class="ghost" style="width:auto;padding:10px 16px">✕</button>
     </div>
-    <iframe id="escFrame" style="flex:1;border:0;width:100%;background:#0c1512"></iframe>
+    <iframe id="escFrame" style="flex:1;border:0;width:100%;background:var(--bg)"></iframe>
   </div>
 
 <script src="/intercom.js"></script>
@@ -556,13 +623,14 @@
     }
     const sel = $('posto');
     // padrão = equipe sem câmera (placar, replay, telas, intercom); câmera é a exceção
-    sel.innerHTML = '<option value="">📋 Equipe (placar, replay, telas, intercom) — sem câmera</option>'
-      + '<option value="atem">📷 Opero uma câmera ligada na ATEM</option>'
-      + cfg.postos.filter((p) => p.kind !== 'nenhum').map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM entrada ${p.atemInput})` : p.kind === 'sem-fio' ? ' (celular sem fio)' : ''}</option>`).join('');
+    sel.innerHTML = '<option value="">Não opero câmera</option>'
+      + '<option value="atem">📷 Câmera ligada na ATEM</option>'
+      + cfg.postos.filter((p) => p.kind !== 'nenhum').map((p) => `<option value="${p.id}">${p.name}${p.kind === 'atem' ? ` (ATEM ${p.atemInput})` : p.kind === 'sem-fio' ? ' (sem fio)' : ''}</option>`).join('');
     // quem já entrou antes (em qualquer endereço): um toque e entra
     const kn = (cfg.known || []);
     $('knownBox').classList.toggle('hidden', !kn.length);
-    $('knownList').innerHTML = kn.map((k, i) => `<button data-k="${i}" style="padding:12px 16px;font-size:16px;font-weight:800">${k.name.replace(/</g, '&lt;')}</button>`).join('');
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    $('knownList').innerHTML = kn.map((k, i) => `<button data-k="${i}"><span class="ini">${esc(k.name.trim()[0] || '?').toUpperCase()}</span><span class="nm">${esc(k.name)}</span></button>`).join('');
     $('knownList').querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => {
       const k = kn[Number(b.dataset.k)];
       me = { name: k.name, posto: k.posto || '', atemInput: k.atemInput || 2 };
@@ -573,8 +641,15 @@
     }));
     if (me) sel.value = me.posto ?? '';
     fillInputs();
-    sel.onchange = () => $('atemRow').classList.toggle('hidden', sel.value !== 'atem');
-    sel.onchange();
+    // escolheu a câmera dele (aba Câmera): salva na hora
+    sel.onchange = () => {
+      if (!me) return;
+      me = { ...me, posto: sel.value || '', atemInput: Number($('myIn').value) || me.atemInput || 2 };
+      localStorage.setItem(KEY, JSON.stringify(me));
+      api('/api/equipe/eu', me);
+      render();
+      if (ic.joined) ic.reconnected();
+    };
     render();
   }
   /* entradas da ATEM (nome que está na ATEM: "Camera 2"…) */
@@ -597,10 +672,13 @@
   function render() {
     const show = !!me;
     $('setup').classList.toggle('hidden', show);
+    $('topBar').classList.toggle('hidden', !show); // boas-vindas: tela limpa, sem o topo
     $('main').classList.toggle('hidden', !show);
     if (!show) { $('name').value = me?.name ?? ''; return; }
     const p = posto();
-    $('who').innerHTML = `<b>${me.name}</b><br>${p ? p.name : 'só intercom'}`;
+    $('who').textContent = p ? `${me.name} · ${p.kind === 'atem' ? 'câmera ATEM ' + p.atemInput : p.name}` : me.name;
+    $('btnWho').textContent = (me.name.trim()[0] || '?').toUpperCase();
+    $('posto').value = me.posto ?? '';
     $('camCard').classList.toggle('hidden', !p || p.kind === 'nenhum');
     $('myInRow').classList.toggle('hidden', !(p && p.id === 'atem'));
     if (p && p.id === 'atem') $('myIn').value = String(p.atemInput);
@@ -630,13 +708,19 @@
   $('btnSave').onclick = () => {
     const name = $('name').value.trim();
     if (!name) return $('name').focus();
-    me = { name, posto: $('posto').value || '', atemInput: Number($('atemIn').value) || 2 };
+    // pessoa nova entra sem câmera (escolhe na aba Câmera se operar uma); quem já existia mantém a dela
+    const old = (cfg?.known || []).find((k) => k.name.toLowerCase() === name.toLowerCase());
+    me = { name, posto: old?.posto || '', atemInput: old?.atemInput || 2 };
     localStorage.setItem(KEY, JSON.stringify(me));
     api('/api/equipe/eu', me);
     render();
     if (ic.joined) ic.reconnected();
   };
-  $('btnWho').onclick = () => { me = null; render(); $('setup').classList.remove('hidden'); $('main').classList.add('hidden'); };
+  $('btnWho').onclick = () => {
+    if (!me || !confirm(`Sair como ${me.name} e entrar como outra pessoa?`)) return;
+    me = null; localStorage.removeItem(KEY); render(); scrollTo(0, 0);
+  };
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnSave').click(); });
   $('myIn').onchange = (e) => {
     me = { ...me, atemInput: Number(e.target.value) || 2 };
     localStorage.setItem(KEY, JSON.stringify(me));
@@ -654,8 +738,8 @@
   // ?embed=1: aberto dentro da câmera do celular (gaveta do ☰) — sem intercom/câmera/cabeçalho
   const EMBED = new URLSearchParams(location.search).get('embed') === '1';
   if (EMBED) document.body.classList.add('embed');
-  let tab = 'eq';
-  try { tab = localStorage.getItem(TAB) || 'eq'; } catch { /* */ }
+  let tab = 'rep'; // quem nunca usou abre no Replay (o mais usado)
+  try { tab = localStorage.getItem(TAB) || 'rep'; } catch { /* */ }
   const tabParam = new URLSearchParams(location.search).get('tab');
   if (tabParam) tab = tabParam;
   if (EMBED && tab === 'eq') tab = 'rep';
@@ -707,8 +791,8 @@
       $(id).textContent = short(st.teams[side]);
       Object.assign($(id).style, on ? { background: c, color: ink(c), borderColor: c } : { background: '', color: '', borderColor: '' });
     }
-    $('subOutBtn').textContent = subOut ? `🔻 SAI: ${subOut.number ?? ''} ${subOut.name}` : '🔻 SAI: escolher';
-    $('subInBtn').textContent = subIn ? `🔺 ENTRA: ${subIn.number ?? ''} ${subIn.name}` : '🔺 ENTRA: escolher';
+    $('subOutBtn').textContent = subOut ? `🔻 ${subOut.number ?? ''} ${subOut.name}` : '🔻 Sai';
+    $('subInBtn').textContent = subIn ? `🔺 ${subIn.number ?? ''} ${subIn.name}` : '🔺 Entra';
     const d = subDB();
     const list = d.pending || [];
     $('subList').innerHTML = list.length ? list.map((x, i) => `<div class="subItem"><div class="t"><b>${short(st.teams[x.team])}</b><br><i>🔻 ${x.out.number ?? ''} ${x.out.name}</i><br><em>🔺 ${x.in.number ?? ''} ${x.in.name}</em></div><button class="air" data-air="${i}" style="font-size:15px">▶ NO AR</button><button data-del="${i}">🗑</button></div>`).join('') : '<div class="hint">nenhuma preparada</div>';
@@ -788,7 +872,7 @@
     $('escNext').textContent = !b.visible ? '▶ MOSTRAR A ESCALAÇÃO' : shown >= starters.length ? '✔ todos na tela' : `▶ PRÓXIMO: ${starters[shown]?.number ?? ''} ${starters[shown]?.name ?? ''}`;
     $('escList').innerHTML = starters.length
       ? starters.map((p, i) => `<div class="p ${b.visible && i < shown ? 'shown' : b.visible && i === shown ? 'next' : ''}"><b>${p.number}</b>${p.name}</div>`).join('')
-      : '<div class="hint">escalação ainda não montada — monte no painel (aba Escalação)</div>';
+      : '<div class="hint">escalação ainda não montada — toque em ⚙</div>';
   }
   const escApi = async (path, body, okMsg) => {
     const r = await api(path, body);
@@ -828,7 +912,7 @@
         box.dataset.key = key;
         box.innerHTML = list.length
           ? list.map((f) => `<button data-k="${k}" data-f="${encodeURIComponent(f)}" class="${r.now && r.now.kind === k && r.now.file === f ? 'on' : ''}">▶ ${nice(f)}</button>`).join('')
-          : `<div class="hint">pasta vazia — ponha os arquivos (mp3) em:<br>${r.folders[k]}</div>`;
+          : `<div class="hint">pasta vazia — toque em 📁 pra escolher</div>`;
         box.querySelectorAll('[data-f]').forEach((b) => (b.onclick = async () => {
           const x = await api('/api/musica/play', { kind: b.dataset.k, file: decodeURIComponent(b.dataset.f) });
           say($('scMsg'), x.ok ? '✔ tocando' : x.error, x.ok);
@@ -879,9 +963,9 @@
     $('scHome').textContent = short(st.teams.home);
     $('scAway').textContent = short(st.teams.away);
     $('scScore').textContent = `${st.score.home} × ${st.score.away}`;
-    $('scHomeGoal').textContent = `⚽ GOL ${short(st.teams.home)}`;
+    $('scHomeGoal').textContent = `⚽ ${short(st.teams.home)}`;
     paintGoalBtns();
-    $('scAwayGoal').textContent = `⚽ GOL ${short(st.teams.away)}`;
+    $('scAwayGoal').textContent = `⚽ ${short(st.teams.away)}`;
     const c = st.clock;
     const ms = c.baseMs + (c.running ? Date.now() - c.updatedAt : 0);
     const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000);
@@ -889,7 +973,7 @@
     document.querySelectorAll('.moms [data-ev]').forEach((b) => b.classList.toggle('next', b.dataset.ev === NEXT[c.period] && !b.classList.contains('armed')));
     const opts = Array.from({ length: 16 }, (_, i) => i); // sem, +1 … +15
     $('scStop').innerHTML = opts.map((n) => `<button data-st="${n}" class="${(c.stoppageMin || 0) === n ? 'on' : ''}">${n ? '+' + n : 'sem'}</button>`).join('');
-    $('stopToggle').textContent = `⏱ ACRÉSCIMOS: ${c.stoppageMin ? '+' + c.stoppageMin : 'sem'} ${$('stopBox').classList.contains('hidden') ? '▾' : '▴'}`;
+    $('stopToggle').textContent = `⏱ Acréscimos: ${c.stoppageMin ? '+' + c.stoppageMin : 'sem'} ${$('stopBox').classList.contains('hidden') ? '▾' : '▴'}`;
     $('scStop').querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => {
       send({ type: 'clock', op: { action: 'stoppage', minutes: Number(b.dataset.st) } });
       say($('scMsg'), Number(b.dataset.st) ? `✔ acréscimos +${b.dataset.st}` : '✔ sem acréscimos', true);
@@ -986,6 +1070,8 @@
     document.querySelectorAll('.telas [data-tela]').forEach((b) => { if (!b.classList.contains('armed')) b.classList.toggle('on', b.dataset.tela === r.on); });
     const o = document.querySelector('.telas [data-tela="outra"]');
     o.style.display = r.on === 'outra' ? '' : 'none';
+    // sem a "outra cena", o patrocínio ocupa a linha toda
+    document.querySelector('.telas [data-tela="patrocinio"]').style.gridColumn = r.on === 'outra' ? '' : '1 / -1';
     if (r.on === 'outra') $('telaOutra').textContent = r.program;
     // principal acesa também quando é o apresentador (é a mesma cena)
     document.querySelector('.telas [data-tela="principal"]').classList.toggle('on', r.on === 'principal' || r.on === 'apresentador');
@@ -1313,70 +1399,59 @@
     window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
   }
 
-/* ── 📲 ÍCONE NA TELA INICIAL: o ícone guarda o NOME FIXO do PC (copa-aranas.local), não o número —
-   em outro Wi-Fi o PC muda de número, mas o nome continua achando ele (o próprio sistema responde
-   esse nome na rede). Então: 1º abre pelo nome fixo, 2º põe o ícone de lá. ── */
+/* ── 📲 APP NA TELA INICIAL: o ícone guarda o NOME FIXO do PC (copa-aranas.local) → abre em qualquer
+   Wi-Fi. O QR já chega aqui pelo nome fixo (página /entrar); aqui só oferece instalar, sem empurrar. ── */
 (() => {
   const el = (id) => document.getElementById(id);
   const FIXO = 'copa-aranas.local';
+  const NO = 'aranas.install.no';
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const qs = new URLSearchParams(location.search);
-  // chegou do número pro nome fixo: traz junto quem é a pessoa (cada endereço guarda o seu)
   if (qs.get('me')) {
     try { localStorage.setItem('aranas.equipe.me', decodeURIComponent(escape(atob(qs.get('me'))))); } catch { /* */ }
     history.replaceState(null, '', location.pathname + (qs.get('instalar') ? '?instalar=1' : ''));
     location.reload();
     return;
   }
-  if (standalone || qs.get('embed') === '1') return; // já está aberto como app (ou dentro da câmera)
+  if (standalone || qs.get('embed') === '1') return;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const byNumber = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
   let deferred = null;
-  let autoShown = false;
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault(); deferred = e;
-    if (autoShown) showBig();
-  });
-  // o Android deixou instalar com 1 toque: um botão grande no lugar do passo a passo
-  function showBig() {
-    sheet('<button id="bigInstall" style="width:100%;padding:18px;font-size:19px;font-weight:900;border-radius:14px;background:#33e02a;color:#052;border:0">📲 INSTALAR O APP</button>'
-      + '<br><small>O ícone <b>Copa Aranãs</b> vai pra tela inicial — da próxima vez é só tocar nele.</small>');
-    document.getElementById('bigInstall').onclick = install;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!el('installSheet').classList.contains('hidden')) open(); });
+  const how = () => ios
+    ? 'Toque em <b>Compartilhar</b> ⬆︎ e depois em <b>Adicionar à Tela de Início</b>.'
+    : 'Toque em <b>⋮</b> e depois em <b>Adicionar à tela inicial</b>.';
+  function show(html) { el('installHow').innerHTML = html; el('installSheet').classList.remove('hidden'); }
+  function open() {
+    if (deferred) {
+      show('Fica junto dos seus apps — da próxima vez é só tocar.<br><br><button id="bigInstall" class="primary">Instalar</button>');
+      el('bigInstall').onclick = async () => { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; el('installSheet').classList.add('hidden'); };
+      return;
+    }
+    if (byNumber) {
+      // endereço com número: o ícone não abriria em outro Wi-Fi → primeiro vai pro nome fixo
+      let me = '';
+      try { me = btoa(unescape(encodeURIComponent(localStorage.getItem('aranas.equipe.me') || ''))); } catch { /* */ }
+      const port = location.protocol === 'https:' ? location.port || '443' : '4443';
+      const url = `https://${FIXO}:${port}/movel?instalar=1${me ? '&me=' + encodeURIComponent(me) : ''}`;
+      show(`<a href="${url}" class="btnlink" style="background:var(--green);color:#052;border:0">Continuar</a><br><small>não abriu? <a href="#" id="installHere" style="color:#cfe6d8">instalar assim mesmo</a></small>`);
+      el('installHere').onclick = (e) => { e.preventDefault(); show(how()); };
+      return;
+    }
+    show(how());
   }
-  const how = () => (ios
-    ? 'No <b>Safari</b>: toque em <b>Compartilhar</b> (o quadrado com a seta ↑, embaixo) → <b>Adicionar à Tela de Início</b> → <b>Adicionar</b>.'
-    : 'No <b>Chrome</b>: toque nos <b>⋮</b> (canto de cima) → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>) → <b>Adicionar</b>.')
-    + '<br>Pronto: o ícone <b>Copa Aranãs</b> aparece junto dos seus apps.';
-  function sheet(html) { el('installHow').innerHTML = html; el('installSheet').classList.remove('hidden'); el('installSheet').scrollIntoView({ behavior: 'smooth' }); }
-  async function install() {
-    if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; return; }
-    sheet(how() + (byNumber
-      ? '<br><br><small>⚠ Este ícone vai guardar o NÚMERO do PC (' + location.host + '): em outro Wi-Fi ele não abre e precisa refazer pelo QR.</small>'
-      : '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho (o PC precisa estar com o sistema ligado e na mesma rede).</small>'));
-  }
-  el('btnInstall').classList.remove('hidden');
-  el('btnInstall').onclick = () => {
-    if (!byNumber) return install();
-    // passo 1: abrir pelo nome fixo (o ícone criado de lá funciona em qualquer Wi-Fi)
-    let me = '';
-    try { me = btoa(unescape(encodeURIComponent(localStorage.getItem('aranas.equipe.me') || ''))); } catch { /* */ }
-    const port = location.protocol === 'https:' ? location.port || '443' : '4443';
-    const url = `https://${FIXO}:${port}/movel?instalar=1${me ? '&me=' + encodeURIComponent(me) : ''}`;
-    sheet('<b>Passo 1:</b> abra o app pelo <b>endereço fixo</b> — assim o ícone funciona em qualquer Wi-Fi.<br>'
-      + `<a href="${url}" style="display:block;margin:10px 0;padding:14px;border-radius:12px;background:#33e02a;color:#052;font-weight:900;text-align:center;text-decoration:none">ABRIR PELO ENDEREÇO FIXO</a>`
-      + '<small>Se aparecer "conexão não é particular": <b>Avançado → Continuar</b> (é o PC da transmissão). Lá vai aparecer o passo 2.</small><br><br>'
-      + '<small>Não abriu nada? Alguns celulares/redes não aceitam o endereço fixo — <a href="#" id="installHere">pôr o ícone com este endereço mesmo</a> (aí em outro Wi-Fi precisa refazer pelo QR).</small>');
-    el('installHere').onclick = (e) => { e.preventDefault(); install(); };
-  };
-  el('installOk').onclick = () => el('installSheet').classList.add('hidden');
-  // chegou pelo QR (página de entrada): já mostra como pôr o ícone, sem a pessoa procurar o botão
-  if (qs.get('instalar')) setTimeout(() => {
-    autoShown = true;
-    if (deferred) return showBig();
-    sheet('📲 <b>Ponha o app na tela inicial</b> (só desta vez):<br>' + how()
-      + (byNumber ? '<br><br><small>⚠ Este celular/rede não achou o endereço fixo: o ícone guarda o NÚMERO do PC (' + location.host + ') — em outro Wi-Fi, escaneie o QR de novo.</small>'
-        : '<br><br><small>✔ Endereço fixo: em qualquer Wi-Fi o ícone acha o PC sozinho (sistema ligado, mesmo Wi-Fi).</small>'));
-  }, 900);
+  el('btnInstall').onclick = open;
+  el('installOk').onclick = () => { el('installSheet').classList.add('hidden'); try { localStorage.setItem(NO, '1'); } catch { /* */ } };
+  el('installSheet').onclick = (e) => { if (e.target === el('installSheet')) el('installSheet').classList.add('hidden'); };
+  // depois de entrar (nome escolhido): mostra o "Instalar" no topo e, se veio do QR, oferece uma vez
+  let offered = false;
+  const t = setInterval(() => {
+    if (el('main').classList.contains('hidden')) return;
+    el('btnInstall').classList.remove('hidden');
+    let no = false; try { no = localStorage.getItem(NO) === '1'; } catch { /* */ }
+    if (!offered && qs.get('instalar') && !no) { offered = true; setTimeout(open, 600); }
+    clearInterval(t);
+  }, 700);
 })();
 </script>
 </body>
