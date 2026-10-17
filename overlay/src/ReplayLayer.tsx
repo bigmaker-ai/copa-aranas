@@ -63,7 +63,7 @@ export function ReplayLayer({ event, state }: { event: CueEvent | null; state: O
           overflow: 'hidden',
           clipPath: active
             ? 'polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%)'
-            : 'polygon(0 0, 0 0, -22px 100%, 0 100%)',
+            : 'polygon(0 0, 0 0, 0 100%, 0 100%)', // área zero: escondido não vaza nem o brilho
           // entra depois do placar sair (não encosta nele); sai na hora
           transition: active ? 'clip-path 420ms cubic-bezier(0.16,1,0.3,1) 450ms' : 'clip-path 260ms ease-in',
           filter: 'drop-shadow(0 0 14px rgba(51,224,42,0.45))',
