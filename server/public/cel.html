@@ -245,7 +245,9 @@
   let ws = null;
   let stream = null;           // câmera
   let facing = 'environment';
+  const QKEY = 'aranas.cel.qualidade';
   let quality = '1080';
+  try { quality = localStorage.getItem(QKEY) || '1080'; } catch { /* */ }
   const pcs = new Map();       // viewer -> RTCPeerConnection
   const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
@@ -362,7 +364,8 @@
   let torch = false;
   $('btnTorch').onclick = () => { torch = !torch; stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch }] }).catch(() => {}); };
   $('btnFlip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; try { await openCamera(); } catch (e) { say($('msg2'), String(e.message || e)); } };
-  $('quality').onchange = async (e) => { quality = e.target.value; try { await openCamera(); } catch (er) { say($('msg2'), String(er.message || er)); } };
+  $('quality').value = quality;
+  $('quality').onchange = async (e) => { quality = e.target.value; try { localStorage.setItem(QKEY, quality); } catch { /* */ } try { await openCamera(); } catch (er) { say($('msg2'), String(er.message || er)); } };
 
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia) { diag('sem getUserMedia (http?) ' + location.href); showStep(1); return say($('msg1'), 'este navegador não libera a câmera aqui — abra pelo link seguro'); }
@@ -499,6 +502,7 @@
   // está bom, e o PC recebe a mesma medida (painel mostra a saúde de cada câmera)
   let lastBytes = 0, lastT = 0, teleAt = 0;
   let camFrames = 0, camFps = 0, camT = performance.now();
+  let lento1080 = 0, trocandoQ = false;
   const prevEl = $('prev');
   if (prevEl.requestVideoFrameCallback) {
     const onFrame = () => { camFrames++; prevEl.requestVideoFrameCallback(onFrame); };
@@ -529,7 +533,20 @@
     // aba Rede do painel: quanto esta câmera está mandando
     if (me) fetch('/api/rede/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: me.id, kind: 'cam', name: me.name || me.id, tx: Math.round(mbps * 1000), detail: `${out.frameHeight || '?'}p · ${fps} fps${limit ? ' · ' + limit : ''}` }) }).catch(() => {});
     if (limit && LIMIT_MSG[limit]) say($('msg2'), LIMIT_MSG[limit]);
-    else if (camFps && camFps < 22) say($('msg2'), '💡 a câmera está entregando poucos quadros: pouca luz? Aponte pra um lugar mais claro (ou use 720p)');
+    else if (camFps && camFps < 22) say($('msg2'), '💡 a câmera está entregando poucos quadros: pouca luz? Aponte pra um lugar mais claro');
+    // 1080p travando (a câmera ou o envio abaixo de ~22 quadros por 4 s seguidos): este celular não dá conta →
+    // passa pra 720p sozinho (fica fluido) e lembra pra próxima vez. Gravando, espera parar.
+    const fraco = quality === '1080' && ((camFps && camFps < 22) || (fps && fps < 20));
+    lento1080 = fraco ? lento1080 + 1 : 0;
+    if (lento1080 >= 4 && !rec && !trocandoQ) {
+      trocandoQ = true;
+      lento1080 = 0;
+      quality = '720';
+      $('quality').value = '720';
+      try { localStorage.setItem(QKEY, '720'); } catch { /* */ }
+      diag(`1080p travando (câmera ${camFps} fps, envio ${fps} fps) → 720p`);
+      openCamera().then(() => say($('msg2'), '✔ passei pra 720p: este celular não aguentava 1080p sem travar', true)).catch(() => {}).finally(() => { trocandoQ = false; });
+    }
     if (me && now - teleAt > 2000) {
       teleAt = now;
       api(`/api/celcam/${me.id}/tele`, { role: 'pub', fps, camFps, camSet: stream?.getVideoTracks()[0]?.getSettings().frameRate ?? null, h: out.frameHeight, mbps: +mbps.toFixed(2), limit, rtt: rtt != null ? Math.round(rtt * 1000) : null, conns: pcs.size });
