@@ -123,7 +123,7 @@ export function registerSpotify(app: Express, port: number) {
       const out = String(spawnSync('tasklist', ['/V', '/FI', 'IMAGENAME eq Spotify.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true }).stdout);
       for (const line of out.split(/\r?\n/)) {
         const t = line.split('","').pop()?.replace(/"$/, '') ?? '';
-        if (t && t !== 'N/A' && !/^(GDI\+|Default IME|MSCTFIME)/.test(t)) return t;
+        if (t && t !== 'N/A' && !/^(GDI\+|Default IME|MSCTFIME|OleMainThreadWndName)/.test(t)) return t;
       }
     } catch { /* */ }
     return '';
