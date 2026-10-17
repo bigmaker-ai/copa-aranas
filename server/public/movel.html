@@ -739,6 +739,7 @@
         <div class="lbl" data-ic="film">Takes dos cinegrafistas</div>
         <div class="dHint" style="margin:0 0 6px">aquecimento, vestiário, detalhes da camisa… gravados pelo celular — toque e vai pro ar (com as barras do replay)</div>
         <div id="tkList"><div class="hint">carregando…</div></div>
+        <button id="tkEdit" style="width:100%;margin-top:8px">🎬 EDIÇÃO RÁPIDA DOS MEUS TAKES (sequência + música + logo)</button>
       </div>
     </div>
 
@@ -1990,22 +1991,35 @@
   /* ══════════ TAKES DOS CINEGRAFISTAS (aquecimento, vestiário, detalhes) → NO AR ══════════ */
   var tkAt = 0;
   async function loadTakes() {
-    if (Date.now() - tkAt < 12_000) return;
+    if (Date.now() - tkAt < 3_500) return;
     tkAt = Date.now();
     const r = await api('/api/cine/takes');
     if (!r.ok) return;
-    const k = r.takes.map((t) => t.who + t.file).join('|') + '#' + (r.chegando || []).map((c) => c.file + c.pct + c.parado).join('|') + '#' + (r.gravando || []).map((g) => g.who + Math.floor(g.secs)).join('|');
+    const k = r.takes.map((t) => t.who + t.file).join('|') + '#' + (r.chegando || []).map((c) => c.file + c.pct + c.parado + c.mb + c.thumb).join('|') + '#' + (r.gravando || []).map((g) => g.who + Math.floor(g.secs / 5)).join('|');
     if ($('tkList').dataset.k === k) return;
     $('tkList').dataset.k = k;
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-    const ch = (r.gravando || []).map((g) => `<div class="tkItem"><span>⏺ <b>${g.who}</b> — GRAVANDO · ${Math.floor(g.secs / 60)}:${String(Math.floor(g.secs % 60)).padStart(2, '0')} <i>(quando parar, o vídeo vem pra cá sozinho)</i></span></div>`).join('')
-      + (r.chegando || []).map((c) => `<div class="tkItem"><span>⬆ <b>${c.who}</b> — vídeo chegando do celular${c.pct ? ` · ${c.pct}%` : ''}${c.parado ? ' <i>(parado — o celular está sem Wi-Fi ou com o app fechado)</i>' : ''}</span></div>`).join('');
+    const grav = r.gravando || [];
+    const ch = (r.chegando || []).map((c, i) => {
+      const g = grav.find((x) => x.who === c.who);
+      const st = g ? `<b style="color:#ff4d4d">⏺ GRAVANDO</b> · ${mm(g.secs)}` : c.pct ? `⬆ chegando · ${c.pct}%` : `${c.mb} MB`;
+      return `<div class="tkItem"><img src="${c.thumb}" alt="" onerror="this.style.visibility='hidden'"><span><b>${c.who}</b><br>${st}${c.parado ? ' <i>(parado — celular sem Wi-Fi?)</i>' : ''}</span><button data-tkp="${i}" data-ic="play" title="os últimos 25 s">NO AR</button></div>`;
+    }).join('')
+      + grav.filter((g) => !(r.chegando || []).some((c) => c.who === g.who)).map((g) => `<div class="tkItem"><span>⏺ <b>${g.who}</b> — GRAVANDO · ${mm(g.secs)}</span></div>`).join('');
     $('tkList').innerHTML = ch + (r.takes.length ? r.takes.map((t, i) => `
       <div class="tkItem">
         <img src="${t.thumb}" alt="" loading="lazy">
         <span><b>${t.who}</b><br>${new Date(t.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${mm(t.dur)}${t.dur > 60 ? ' (vai 1 min)' : ''}</span>
         <button data-tk="${i}" data-ic="play">NO AR</button>
       </div>`).join('') : (ch ? '' : '<div class="hint">nenhum vídeo dos cinegrafistas ainda — grave pela câmera do celular (⏺ GRAVAR) que ele chega aqui sozinho</div>'));
+    $('tkList').querySelectorAll('[data-tkp]').forEach((b) => (b.onclick = async () => {
+      const c = r.chegando[Number(b.dataset.tkp)];
+      b.disabled = true;
+      say($('repMsg'), 'preparando os últimos segundos…', true);
+      const x = await api('/api/cine/takes/ar', { who: c.who, file: c.file, parcial: true });
+      say($('repMsg'), x.ok ? `✔ take de ${c.who} no ar` : x.error, x.ok);
+      setTimeout(() => { b.disabled = false; }, 3000);
+    }));
     $('tkList').querySelectorAll('[data-tk]').forEach((b) => (b.onclick = async () => {
       const t = r.takes[Number(b.dataset.tk)];
       b.disabled = true;
@@ -2014,7 +2028,8 @@
       setTimeout(() => { b.disabled = false; }, 3000);
     }));
   }
-  setInterval(() => { if (tab === 'rep') loadTakes(); }, 5000);
+  setInterval(() => { if (tab === 'rep') loadTakes(); }, 4000);
+  $('tkEdit').onclick = () => { location.href = `/editor-cine?quem=${encodeURIComponent(me?.name || '')}&embed=1&voltar=1`; };
 })();
 </script>
 <!-- alerta grande: replay no ar, a câmera não entra -->

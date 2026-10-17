@@ -213,6 +213,10 @@
 
   $('todos').onclick = () => { sel = clipes.map((c) => c.file); paintSel(); };
   // dentro da câmera do celular (?embed=1): só os vídeos de quem está filmando
+  if (new URLSearchParams(location.search).get('voltar') === '1') {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = '↩ voltar pro app'; b.style.marginBottom = '12px';
+    b.onclick = () => { location.href = '/movel'; }; document.body.prepend(b);
+  }
   if (new URLSearchParams(location.search).get('embed') === '1') {
     $('pessoas').style.display = 'none';
     document.querySelector('h1').style.display = 'none';

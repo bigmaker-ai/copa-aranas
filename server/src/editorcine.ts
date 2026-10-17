@@ -68,6 +68,13 @@ async function finalizar(file: string): Promise<string> {
 }
 
 const thumbOf = (file: string) => path.join(path.dirname(file), '.thumbs', path.basename(file) + '.jpg');
+/** miniatura do vídeo que ainda está chegando (refaz a cada ~15 s) */
+async function miniaturaParcial(file: string) {
+  const t = thumbOf(file);
+  try { if (Date.now() - fs.statSync(t).mtimeMs < 15_000) return; } catch { /* nova */ }
+  fs.mkdirSync(path.dirname(t), { recursive: true });
+  await run('ffmpeg', ['-y', '-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '5', t]);
+}
 async function miniatura(file: string) {
   const t = thumbOf(file);
   if (fs.existsSync(t)) return;
@@ -227,7 +234,7 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
     out.sort((a, b) => b.at - a.at);
     const top = out.slice(0, 20);
     // vídeos ainda CHEGANDO do celular (envio em pedaços)
-    const chegando: Array<{ who: string; file: string; pct: number; parado: boolean }> = [];
+    const chegando: Array<{ who: string; file: string; pct: number; parado: boolean; thumb: string; mb: number }> = [];
     for (const who of pessoas) {
       const dir = path.join(ROOT(), who, '.enviando');
       let fs3: string[] = [];
@@ -236,7 +243,9 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
         const st = fs.statSync(path.join(dir, f));
         let total = 0;
         try { total = Number(fs.readFileSync(path.join(dir, f + '.total'), 'utf8')) || 0; } catch { /* */ }
-        chegando.push({ who, file: f, pct: total ? Math.min(99, Math.round((st.size / total) * 100)) : 0, parado: Date.now() - st.mtimeMs > 60_000 });
+        await miniaturaParcial(path.join(dir, f));
+        chegando.push({ who, file: f, pct: total ? Math.min(99, Math.round((st.size / total) * 100)) : 0, parado: Date.now() - st.mtimeMs > 60_000,
+          thumb: `/cine-arquivos/${encodeURIComponent(who)}/.enviando/.thumbs/${encodeURIComponent(f)}.jpg?t=${Math.floor(st.mtimeMs / 15000)}`, mb: Math.round(st.size / 1e6) });
       }
     }
     await Promise.all(top.map(async (t) => { const full = path.join(ROOT(), t.who, t.file); await miniatura(full); t.dur = await duracao(full); }));
@@ -245,7 +254,21 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
   });
   app.post('/api/cine/takes/ar', async (req, res) => {
     if (!deps.air) return res.json({ ok: false, error: 'indisponível' });
-    const full = path.join(dirOf(String(req.body?.who ?? '')), safe(String(req.body?.file ?? '')));
+    const pasta = dirOf(String(req.body?.who ?? ''));
+    let full = path.join(pasta, safe(String(req.body?.file ?? '')));
+    if (req.body?.parcial) {
+      // ainda gravando/chegando: pega os ÚLTIMOS 25 s do que já chegou e põe no ar
+      const src = path.join(pasta, '.enviando', safe(String(req.body?.file ?? '')));
+      if (!fs.existsSync(src)) return res.json({ ok: false, error: 'vídeo não encontrado' });
+      const tmp = path.join(pasta, '.ar-parcial.mkv'); // mkv aceita qualquer codec do celular (vp8/vp9/h264)
+      const cp = await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-c', 'copy', tmp]);
+      if (cp.code !== 0) return res.json({ ok: false, error: 'o vídeo ainda está muito no começo — espere uns segundos' });
+      const dTot = await duracao(tmp);
+      const cut = path.join(pasta, '.ar-parcial-fim.mp4');
+      const r2 = await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(Math.max(0, dTot - 25)), '-i', tmp, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-movflags', '+faststart', cut]);
+      if (r2.code !== 0) return res.json({ ok: false, error: 'não consegui preparar o vídeo — tente de novo' });
+      full = cut;
+    }
     if (!fs.existsSync(full)) return res.json({ ok: false, error: 'vídeo não encontrado' });
     const why = await deps.canAir?.().catch(() => null);
     if (why) return res.json({ ok: false, error: why });

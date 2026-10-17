@@ -249,9 +249,14 @@
   let quality = '1080';
   const pcs = new Map();       // viewer -> RTCPeerConnection
   const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
   const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
   try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { me = null; }
+  /** o nome de USUÁRIO do app da equipe (mesmo celular) — a câmera não pergunta de novo */
+  const nomeApp = () => { try { return new URLSearchParams(location.search).get('nome') || JSON.parse(localStorage.getItem('aranas.equipe.me') || 'null')?.name || ''; } catch { return ''; } };
+  /** de quem é o vídeo (vale mesmo depois de apagar a câmera) */
+  const quem = () => me?.name || nomeApp();
 
   if (!window.isSecureContext) {
     $('httpWarn').classList.remove('hidden');
@@ -563,7 +568,7 @@
     } catch { say($('msg2'), 'sem permissão do microfone: gravando só a imagem'); }
     const tracks = [stream.getVideoTracks()[0], ...(mic ? mic.getAudioTracks() : [])];
     const h = stream.getVideoTracks()[0].getSettings().height || 1080;
-    const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime || undefined, videoBitsPerSecond: h >= 1000 ? 16_000_000 : 8_000_000, audioBitsPerSecond: 192_000 });
+    const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime || undefined, videoBitsPerSecond: h >= 1000 ? 10_000_000 : 6_000_000, audioBitsPerSecond: 192_000 });
     const ext = /mp4/.test(mr.mimeType || mime) ? 'mp4' : 'webm';
     const d = new Date();
     const name = `copa-${(me?.name || 'camera').replace(/[^\w-]+/g, '_')}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}.${ext}`;
@@ -571,10 +576,26 @@
     const dir = await opfs();
     try { await navigator.storage?.persist?.(); } catch { /* */ }
     if (dir) { try { handle = await dir.getFileHandle(name, { create: true }); writable = await handle.createWritable(); } catch { writable = null; handle = null; } }
-    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}`, pausedMs: 0, pauseAt: 0 };
+    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}`, pausedMs: 0, pauseAt: 0,
+      // AO VIVO: cada segundo gravado já vai pro PC (aparece no app na hora, não espera parar)
+      up: { who: quem(), pos: 0, q: Promise.resolve(), ok: true } };
+    const up = rec.up;
+    const sobe = async (blob) => {
+      if (!up.ok || !up.who) return;
+      const base = `who=${encodeURIComponent(up.who)}&name=${encodeURIComponent(name)}`;
+      for (let tent = 0; tent < 3; tent++) {
+        try {
+          const r = await (await fetch(`/api/cine/upload?${base}&offset=${up.pos}&ao_vivo=1`, { method: 'POST', body: blob })).json();
+          if (r.ok) { up.pos = r.size; return; }
+          up.ok = false; return; // fora de ordem: no fim o envio normal continua de onde o PC parou
+        } catch { await sleep(800); }
+      }
+      up.ok = false; // sem rede: no fim manda o que faltou
+    };
     mr.ondataavailable = (e) => {
       if (!e.data?.size) return;
       rec.bytes += e.data.size;
+      up.q = up.q.then(() => sobe(e.data));
       if (rec.writable) rec.chain = rec.chain.then(() => rec.writable.write(e.data)).catch(() => { rec.chunks.push(e.data); });
       else rec.chunks.push(e.data);
     };
@@ -587,7 +608,8 @@
       if (r.writable) { try { await r.writable.close(); file = await r.handle.getFile(); } catch { /* */ } }
       if (!file) file = new File(r.chunks, r.name, { type: r.type });
       r.mic?.getTracks().forEach((t) => t.stop());
-      offerSave(file, !!r.handle);
+      await Promise.race([r.up.q, sleep(20_000)]);
+      offerSave(file, !!r.handle, r.up.who);
     };
     mr.start(1000);
     $('btnFlip').disabled = true; // trocar a câmera no meio quebraria a gravação
@@ -634,7 +656,7 @@
   };
 
   /** a gravação pronta: salvar na galeria (compartilhar) / baixar / apagar do app */
-  function offerSave(file, inOpfs) {
+  function offerSave(file, inOpfs, who) {
     const url = URL.createObjectURL(file);
     const it = document.createElement('div');
     it.className = 'it';
@@ -664,20 +686,19 @@
     it.appendChild(up);
     $('saved').prepend(it);
     say($('msg2'), '✔ gravação pronta — indo pro computador (editor) · também dá pra salvar na galeria', true);
-    enviarPC(file, up);
+    enviarPC(file, up, who);
   }
 
   /* ── ENVIAR PRO COMPUTADOR (editor do cinegrafista): pedaços de 4 MB pela rede local, um vídeo por vez,
      continua de onde parou; PAUSA enquanto esta câmera está no ar (não disputa a rede com a imagem ao vivo) ── */
   let fila = Promise.resolve();
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  function enviarPC(file, st) {
+  function enviarPC(file, st, who) {
     st.textContent = '💻 na fila pro computador…';
-    fila = fila.then(() => enviar(file, st)).catch(() => {});
+    fila = fila.then(() => enviar(file, st, who)).catch(() => {});
   }
-  async function enviar(file, st) {
-    while (!me?.name) await sleep(1000);
-    const base = `who=${encodeURIComponent(me.name)}&name=${encodeURIComponent(file.name)}`;
+  async function enviar(file, st, who) {
+    while (!(who || quem())) await sleep(1000);
+    const base = `who=${encodeURIComponent(who || quem())}&name=${encodeURIComponent(file.name)}`;
     let pos = 0;
     for (;;) {
       try {
@@ -824,6 +845,10 @@
     api('/api/celcam/register', { name: me.name, id: me.id }).then((r) => {
       if (r.ok) { me.scene = r.cam.scene; start(); } else { showStep(1); say($('msg1'), r.error); }
     });
+  } else if (nomeApp()) {
+    // já tem nome no app: liga a câmera direto com ele
+    $('name').value = nomeApp();
+    $('btnGo').onclick();
   } else showStep(1);
   window.__cel = { pcs, get stream() { return stream; } };
 })();
