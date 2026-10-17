@@ -218,7 +218,6 @@
     b.onclick = () => { location.href = '/movel'; }; document.body.prepend(b);
   }
   if (new URLSearchParams(location.search).get('embed') === '1') {
-    $('pessoas').style.display = 'none';
     document.querySelector('h1').style.display = 'none';
   }
   pessoas(); galeria(); trilhas();

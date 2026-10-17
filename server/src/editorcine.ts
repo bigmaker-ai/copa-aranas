@@ -107,9 +107,10 @@ export function registerEditorCine(app: Express, deps: {
     if (!who || camId === 'cel-') return res.json({ ok: false, error: 'câmera sem nome — recarregue a página' });
     if (req.body?.acao === 'inicio') {
       if (!deps.cut || !deps.gravandoCam?.(camId)) return res.json({ ok: false, error: 'o PC ainda não está gravando a sua câmera (começa uns segundos depois que ela conecta) — tente de novo já já' });
-      gravando.set(who, { who, cam: camId, start: Date.now() });
+      const start = Date.now();
+      gravando.set(who, { who, cam: camId, start });
       console.log(`[cine] ⏺ ${who} gravando (${camId})`);
-      return res.json({ ok: true });
+      return res.json({ ok: true, id: carimbo(start) });
     }
     const g = gravando.get(who);
     if (!g) return res.json({ ok: false, error: 'não estava gravando' });
@@ -168,12 +169,18 @@ export function registerEditorCine(app: Express, deps: {
 
   /* ── galeria ── */
   app.use('/cine-arquivos', (req, res, next) => express.static(ROOT(), { dotfiles: 'allow' })(req, res, next));
+  /** take do OBS ("take-X.mp4") some quando a cópia do celular ("take-X-celular.mp4") já chegou */
+  function soMelhor<T extends { file: string }>(list: T[]): T[] {
+    const cel = new Set(list.map((t) => t.file.match(/^take-(.+)-celular\.mp4$/)?.[1]).filter(Boolean));
+    return list.filter((t) => { const m = t.file.match(/^take-(.+)\.mp4$/); return !m || m[1].endsWith('-celular') || !cel.has(m[1]); });
+  }
   app.get('/api/cine/pessoas', (_req, res) => {
     let pessoas: Array<{ who: string; videos: number }> = [];
     try {
       pessoas = fs.readdirSync(ROOT(), { withFileTypes: true })
         .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
-        .map((d) => ({ who: d.name, videos: fs.readdirSync(path.join(ROOT(), d.name)).filter((f) => VIDEO.test(f)).length }));
+        .map((d) => ({ who: d.name, videos: fs.readdirSync(path.join(ROOT(), d.name)).filter((f) => VIDEO.test(f)).length }))
+        .filter((p) => p.videos > 0);
     } catch { /* vazio */ }
     res.json({ ok: true, pessoas });
   });
@@ -189,6 +196,7 @@ export function registerEditorCine(app: Express, deps: {
       return { file: f, dur: await duracao(full), size: st.size, at: st.mtimeMs, url: `/cine-arquivos/${encodeURIComponent(who)}/${encodeURIComponent(f)}`, thumb: `/cine-arquivos/${encodeURIComponent(who)}/.thumbs/${encodeURIComponent(f)}.jpg` };
     }));
     clipes.sort((a, b) => a.at - b.at);
+    clipes.splice(0, clipes.length, ...soMelhor(clipes));
     let edicoes: Array<{ file: string; url: string; at: number }> = [];
     try {
       edicoes = fs.readdirSync(path.join(dir, 'edições')).filter((f) => VIDEO.test(f))
@@ -267,7 +275,7 @@ export function registerEditorCine(app: Express, deps: {
       }
     }
     out.sort((a, b) => b.at - a.at);
-    const top = out.slice(0, 20);
+    const top = soMelhor(out).slice(0, 20);
     // vídeos ainda CHEGANDO do celular (envio em pedaços)
     const chegando: Array<{ who: string; file: string; pct: number; parado: boolean; thumb: string; mb: number }> = [];
     for (const who of pessoas) {
