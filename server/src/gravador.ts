@@ -33,7 +33,7 @@ export interface RecorderOpts {
    */
   listen?: {
     url: string;
-    afterSpawn: () => Promise<void>;
+    afterSpawn: (forcar?: boolean) => Promise<void>;
     onStop: () => Promise<void>;
     snap?: (file: string) => Promise<void>;
   };
@@ -207,8 +207,8 @@ export function createRecorder(o: RecorderOpts) {
     if (L) {
       // o ffmpeg já está ouvindo: liga a transmissão da cena no OBS + foto do "agora" a cada 2 s
       await sleep(600);
-      const kick = async () => {
-        try { await L.afterSpawn(); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
+      const kick = async (forcar = false) => {
+        try { await L.afterSpawn(forcar); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
       };
       await kick();
       // VIGIA: o plugin do OBS desiste se tentou mandar antes do gravador estar ouvindo (ex.: OBS abriu
@@ -219,12 +219,13 @@ export function createRecorder(o: RecorderOpts) {
         if (proc !== p) return clearInterval(watch);
         const receiving = lastData > 0 && Date.now() - lastData < 10_000;
         if (receiving) { if (lastError.startsWith('esperando a imagem')) lastError = ''; void L.snap?.(snapFile()).catch(() => {}); return; }
-        if (Date.now() - Math.max(lastData, spawnAt) > 12_000 && Date.now() - kickAt > 15_000) {
+        // o OBS reconecta sozinho em alguns segundos; só depois de 90 s sem nada (o plugin desistiu) é que religa à força
+        if (Date.now() - Math.max(lastData, spawnAt) > 90_000 && Date.now() - kickAt > 120_000) {
           kickAt = Date.now();
           lastError = 'esperando a imagem do OBS — religando o envio';
-          console.log(`[gravador:${o.id}] sem imagem do OBS: religando o envio`);
-          void kick();
-        }
+          console.log(`[gravador:${o.id}] sem imagem do OBS há 90 s: religando o envio`);
+          void kick(true);
+        } else if (Date.now() - Math.max(lastData, spawnAt) > 12_000) lastError = 'esperando a imagem do OBS (ele reconecta sozinho)';
       }, 2000);
     }
     console.log(`[gravador:${o.id}] gravando ${o.label} (${L ? 'pelo OBS' : device})`);

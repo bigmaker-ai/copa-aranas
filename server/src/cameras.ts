@@ -207,7 +207,7 @@ export function registerCameras(app: Express, deps: {
     const ftLong = ftAt > 0 && Date.now() - ftAt > 15 * 60_000;
     if (r.recording()) {
       tries = 0;
-      if (ftLong) { console.log('[cameras] fim de jogo há 15 min: câmera limpa parada'); await r.stop(); }
+      // fim de jogo: NÃO para (parar a gravação do OBS pode travar o OBS) — ela termina quando o OBS fecha
       return;
     }
     if (manualStop || ftLong || !obsStatus().connected) return;
@@ -228,7 +228,18 @@ export function registerCameras(app: Express, deps: {
      pelo OBS enquanto ele está conectado. Além de gravar o jogo todo do celular (troca de ângulo no
      replay ao vivo), a fonte fica "visível" pro OBS e a imagem não congela fora do ar. */
   const phoneOff = new Map<string, number>();
-  const phonePort = new Map<string, number>();
+  const PORTAS = path.resolve(process.cwd(), 'portas-gravacao.json');
+  const phonePort = new Map<string, number>(Object.entries((() => { try { return JSON.parse(fs.readFileSync(PORTAS, 'utf8')) as Record<string, number>; } catch { return {}; } })()));
+  const portaDe = (id: string) => {
+    let p = phonePort.get(id);
+    if (!p) {
+      const usadas = new Set(phonePort.values());
+      for (p = 19352; usadas.has(p); p++);
+      phonePort.set(id, p);
+      try { fs.writeFileSync(PORTAS, JSON.stringify(Object.fromEntries(phonePort), null, 1)); } catch { /* */ }
+    }
+    return p;
+  };
   const phoneListen = new Map<string, ReturnType<typeof obsRecListen>>();
   setInterval(async () => {
     if (!cfg.auto || !deps.phones || !obsStatus().connected) return;
@@ -238,10 +249,9 @@ export function registerCameras(app: Express, deps: {
       const id = `cel-${ph.id}`.toLowerCase().replace(/[^a-z0-9-]/g, '');
       let r = recs[id];
       if (!r) {
-        phonePort.set(id, phonePort.size);
         // a fonte é buscada NA HORA (troca de nome recria a fonte com outro nome)
         const phId = ph.id;
-        const listen = obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => deps.phones?.().find((p) => p.id === phId)?.source ?? ph.source, url: `rtmp://127.0.0.1:${19351 + (phonePort.size)}/live/${id}` });
+        const listen = obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => deps.phones?.().find((p) => p.id === phId)?.source ?? ph.source, url: `rtmp://127.0.0.1:${portaDe(id)}/live/${id}` });
         phoneListen.set(id, listen);
         r = recs[id] = createRecorder({
           id, label: ph.name, emoji: '📱', device: `OBS · cena [CA] Cel ${ph.name} · gravação`, crf: 22,
@@ -253,7 +263,7 @@ export function registerCameras(app: Express, deps: {
       // começa quando o celular conecta e NÃO para se ele cair (a rede pisca): fica UMA gravação
       // contínua por celular no jogo todo (para junto com a câmera limpa, 15 min depois do fim)
       const ftLong = ftAt > 0 && Date.now() - ftAt > 15 * 60_000;
-      if (ftLong && r.recording()) { await r.stop(); continue; }
+      if (ftLong) continue; // não para (risco de travar o OBS) e não começa outra depois do jogo
       if (!r.recording() && copa && !ftLong && (ph.online || phoneOff.has(id))) {
         const res = await r.start().catch(() => ({ ok: false }));
         if (res.ok) { phoneOff.set(id, Date.now()); console.log(`[cameras] 📱 ${ph.name}: gravando pelo OBS`); }

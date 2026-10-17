@@ -1099,12 +1099,6 @@ const cameras = registerCameras(app, {
   phones: () => celcam.list(),
 });
 app.post('/api/multiview/hdmi', async (_req, res) => res.json(await atem.hdmiMultiview()));
-/** ANTES DE REINICIAR o servidor: para as gravações que o OBS manda pra cá (câmera limpa, celulares).
- *  Se o servidor morre com elas ligadas, a saída do OBS fica reconectando e o OBS pode travar e fechar. */
-app.post('/api/sistema/preparar-reinicio', async (_req, res) => {
-  await cameras.stopAll().catch(() => {});
-  res.json({ ok: true });
-});
 /** pastas de gravação completa listadas soltas no Studio — nenhuma: câmeras e celulares viram UM vídeo cada (vídeo virtual) */
 async function recordingDirs(): Promise<Array<{ dir: string; label: (file: string, mtimeMs: number) => string }>> {
   return [];

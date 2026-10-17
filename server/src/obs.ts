@@ -150,6 +150,15 @@ onSettingsChange((s) => {
   reconnectObs().catch(() => {});
 });
 
+/* cena no ar guardada pelos AVISOS do OBS. Perguntar toda hora (GetCurrentProgramScene) já derrubou o
+   obs-websocket 2× (09/10 e 12/10) — e nunca perguntar enquanto a coleção de cenas está trocando */
+let progCache = '';
+let progAt = 0;
+let colecaoMudando = false;
+obs.on('CurrentProgramSceneChanged', (ev) => { progCache = (ev as { sceneName: string }).sceneName; progAt = Date.now(); });
+obs.on('CurrentSceneCollectionChanging', () => { colecaoMudando = true; progCache = ''; progAt = 0; });
+obs.on('CurrentSceneCollectionChanged', () => { colecaoMudando = false; progAt = 0; });
+obs.on('ConnectionClosed', () => { progAt = 0; colecaoMudando = false; });
 obs.on('ConnectionClosed', () => {
   if (connected) console.log('[obs] conexão caiu');
   connected = false;
@@ -764,11 +773,15 @@ export async function obsScreenshot(name: string, w = 320, h = 180): Promise<Buf
 export async function currentProgramScene(): Promise<string> {
   try {
     await ensure();
+    if (colecaoMudando) return '';
+    if (progCache && Date.now() - progAt < 60_000) return progCache;
     const cur = (await obs.call('GetCurrentProgramScene')) as {
       currentProgramSceneName?: string;
       sceneName?: string;
     };
-    return cur.currentProgramSceneName ?? cur.sceneName ?? '';
+    progCache = cur.currentProgramSceneName ?? cur.sceneName ?? '';
+    progAt = Date.now();
+    return progCache;
   } catch {
     return '';
   }

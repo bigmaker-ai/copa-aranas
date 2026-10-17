@@ -58,11 +58,24 @@ export function obsRecListen(t: ObsRecTarget) {
   const m = /^(rtmp:\/\/[^/]+\/[^/]+)\/(.+)$/.exec(t.url)!;
   return {
     url: t.url,
-    async afterSpawn() {
+    /**
+     * liga o envio da cena pro gravador. SEGURANÇA: o plugin Source Record (0.4.8, a mais nova) TRAVA E FECHA O OBS
+     * quando uma gravação dele é parada (desligar o filtro). Então: se o filtro já está ligado mandando pro
+     * endereço certo, NÃO mexe — o OBS reconecta sozinho no gravador novo. Só desliga/religa quando `forcar`
+     * (o vigia, depois de 90 s sem imagem = o plugin já desistiu, não tem gravação rodando pra parar).
+     */
+    async afterSpawn(forcar = false) {
       await ensure(t);
       const obs = await obsRaw();
-      // desliga → aponta pro gravador → liga (stream_mode 1 = "Sempre": manda enquanto o filtro estiver ligado)
-      await obs.call('SetSourceFilterEnabled', { sourceName: t.scene, filterName: FILTER, filterEnabled: false }).catch(() => {});
+      const f = (await obs.call('GetSourceFilter', { sourceName: t.scene, filterName: FILTER }).catch(() => null)) as { filterEnabled: boolean; filterSettings: Record<string, unknown> } | null;
+      const certo = !!f && f.filterSettings?.server === m[1] && f.filterSettings?.key === m[2] && Number(f.filterSettings?.stream_mode) === 1;
+      if (f?.filterEnabled && certo && !forcar) return;
+      if (f?.filterEnabled && !certo && !forcar) {
+        console.log(`[obsrec] "${t.scene}": o envio está ligado pra outro endereço — deixo como está (desligar pode travar o OBS)`);
+        return;
+      }
+      // desliga (só se forçado ou já desligado) → aponta pro gravador → liga (stream_mode 1 = "Sempre")
+      if (f?.filterEnabled) await obs.call('SetSourceFilterEnabled', { sourceName: t.scene, filterName: FILTER, filterEnabled: false }).catch(() => {});
       await obs.call('SetSourceFilterSettings', {
         sourceName: t.scene, filterName: FILTER, overlay: true,
         filterSettings: {
@@ -90,9 +103,9 @@ export function obsRecListen(t: ObsRecTarget) {
       }).catch(() => {});
       console.log(`[obsrec] a fonte "${src}" tinha sumido de "${t.scene}" (gravação preta) — recolocada`);
     },
-    async onStop() {
-      await (await obsRaw()).call('SetSourceFilterEnabled', { sourceName: t.scene, filterName: FILTER, filterEnabled: false }).catch(() => {});
-    },
+    /** o gravador parou: NÃO desliga o filtro no OBS (parar a gravação do plugin trava o OBS) — ele fica tentando
+     *  reconectar e volta sozinho quando o gravador religar */
+    async onStop() { /* de propósito: nada */ },
     async snap(file: string) {
       await (await obsRaw()).call('SaveSourceScreenshot', { sourceName: t.scene, imageFormat: 'jpg', imageFilePath: file.replace(/\\/g, '/'), imageWidth: 640, imageCompressionQuality: 70 });
     },
