@@ -119,6 +119,18 @@
   #sheet iframe { flex: 1; border: 0; width: 100%; background: #0c1512; }
   #sheet .live { font-size: 12px; color: #ffb3ad; font-weight: 800; }
   .updBar { width: 100%; background: #ffb020; color: #1a1100; border: 0; font-weight: 800; margin-bottom: 10px; }
+  .meusTakes { display: flex; flex-direction: column; gap: 8px; }
+  .mt { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.05); border-radius: 12px; padding: 6px; }
+  .mt .th { position: relative; width: 104px; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; background: #000; flex: none; border: 0; padding: 0; }
+  .mt .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mt .th b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: #fff; text-shadow: 0 2px 6px #000; }
+  .mt .tx { flex: 1; font-size: 13px; line-height: 1.3; min-width: 0; }
+  .mt .tx small { color: var(--muted); }
+  .mt button.ar { background: #c4161c; color: #fff; font-weight: 800; padding: 12px 10px; flex: none; }
+  .mt button.del { flex: none; padding: 12px; background: transparent; }
+  #tkPlayer { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.92); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
+  #tkPlayer.open { display: flex; }
+  #tkPlayer video { max-width: 100%; max-height: 80vh; border-radius: 10px; background: #000; }
   .autoRec { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 15px; font-weight: 600; color: #cfe6d8; }
   .autoRec input { width: 22px; height: 22px; accent-color: #33e02a; flex: none; }
 </style>
@@ -174,10 +186,15 @@
       <div id="net" class="net hidden"></div>
     </div>
     <div class="side">
+      <div id="zoomBox" class="hidden">
+        <span class="hint">zoom</span>
+        <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
+      </div>
       <button id="btnAir" class="air">🔴 PÔR NO AR</button>
       <button id="btnSplit" class="splitBtn">◧ TELA DIVIDIDA (jogo + minha câmera)</button>
       <button id="updBar" class="updBar hidden">🔄 NOVA VERSÃO — toque pra atualizar (os vídeos gravados ficam guardados)</button>
       <label class="autoRec"><input type="checkbox" id="autoRec"> Gravar sempre que minha câmera estiver no ar</label>
+      <label class="autoRec"><input type="checkbox" id="padraoDiv"> Minhas imagens entram em TELA DIVIDIDA (desmarcado = tela cheia)</label>
       <div class="row">
         <button id="btnBack">⤺ VOLTAR</button>
         <button id="btnLance">⚑ LANCE</button>
@@ -189,6 +206,8 @@
         <button id="btnPause" class="pauseBtn hidden">⏸ PAUSAR</button>
       </div>
       <div class="hint" id="recInfo" style="margin:4px 0 0">o PC grava a imagem da sua câmera — o take aparece na aba Replay (Takes dos cinegrafistas) e no editor rápido</div>
+      <div class="lbl" style="margin-top:6px">🎬 MEUS TAKES</div>
+      <div id="meusTakes" class="meusTakes"><div class="hint">nenhum take ainda</div></div>
       <div class="saved" id="saved"></div>
       <div class="row">
         <button id="btnGuide">▯ guia vertical</button>
@@ -197,10 +216,6 @@
         <button id="btnFlip">🔄 câmera</button>
         <button id="btnTorch" class="hidden">🔦 luz</button>
         <button id="btnFull" title="tela cheia">⛶</button>
-      </div>
-      <div id="zoomBox" class="hidden">
-        <span class="hint">zoom</span>
-        <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
       </div>
       <select id="quality">
         <option value="1080">1080p (melhor)</option>
@@ -233,6 +248,8 @@
       <button id="btnDel" class="danger">🗑 encerrar e apagar minha câmera</button>
     </div>
   </div>
+
+  <div id="tkPlayer"><video id="tkVideo" controls playsinline></video><button id="tkFechar">✕ fechar</button></div>
 
   <div id="rotate" class="hidden">↻ Vire o celular <b>deitado</b><br><span style="font-size:14px;font-weight:400">a transmissão é horizontal</span></div>
 
@@ -677,17 +694,78 @@
     $('btnPause').classList.add('hidden');
   }
   setInterval(() => { if (rec) paintRec(); }, 1000);
+  /** minha imagem no ar do jeito padrão (caixa: tela cheia ou dividida). Replay no ar = não entra (ele é mestre) */
+  async function vaiProAr() {
+    let r;
+    if ($('padraoDiv').checked) {
+      const st = await api('/api/dividida');
+      if (st.on && st.fonte === `cel:${me.id}`) return true; // já está
+      r = await api('/api/dividida', { fonte: `cel:${me.id}` });
+    } else r = await api(`/api/celcam/${me.id}/air`, {});
+    if (!r.ok) { if (r.blocked || /replay/i.test(r.error || '')) showLock(r.error); else say($('msg2'), r.error); }
+    tally();
+    return !!r.ok;
+  }
+  let fuiProAr = false; // foi o GRAVAR que pôs a câmera no ar (o PARAR tira)
   $('btnRec').onclick = async () => {
     const ligado = $('autoRec').checked;
     if (!rec) {
-      // ☑ "gravar sempre que minha câmera estiver no ar": GRAVAR também PÕE NO AR (e já começa a gravar)
-      if (ligado && !document.body.classList.contains('onair')) return $('btnAir').onclick();
+      // ☑ "gravar sempre que minha câmera estiver no ar": GRAVAR também põe no ar (tela cheia ou dividida).
+      // Se o replay estiver no ar, a câmera NÃO entra (aparece o aviso) — mas a gravação começa do mesmo jeito.
+      fuiProAr = false;
+      if (ligado && !document.body.classList.contains('onair')) fuiProAr = await vaiProAr();
       return startRec();
     }
-    // PARAR: com a caixa marcada, a câmera sai do ar junto (volta pro jogo)
-    if (ligado && document.body.classList.contains('onair')) { autoGravando = false; stopRec(); return $('btnBack').onclick(); }
+    // PARAR: se foi o GRAVAR que pôs no ar, a câmera sai junto (volta pro jogo)
+    const voltar = ligado && fuiProAr;
+    fuiProAr = false;
+    autoGravando = false;
     stopRec();
+    if (voltar) $('btnBack').onclick();
   };
+  const PADRAO = 'aranas.cel.padraoDividida';
+  try { $('padraoDiv').checked = localStorage.getItem(PADRAO) === '1'; } catch { /* */ }
+  $('padraoDiv').onchange = (e) => { try { localStorage.setItem(PADRAO, e.target.checked ? '1' : '0'); } catch { /* */ } };
+
+  /* ── MEUS TAKES: ver, pôr no ar (como a imagem da câmera, não como replay) e apagar ── */
+  let mtKey = '';
+  async function meusTakes() {
+    if (!me?.name || $('step2').classList.contains('hidden')) return;
+    const r = await api(`/api/cine/clipes?who=${encodeURIComponent(me.name)}`);
+    if (!r.ok) return;
+    const list = (r.clipes || []).slice().reverse().slice(0, 12);
+    const k = list.map((c) => c.file).join('|');
+    if (k === mtKey) return;
+    mtKey = k;
+    const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    $('meusTakes').innerHTML = list.length ? list.map((c, i) => `<div class="mt">
+        <button class="th" data-ver="${i}"><img src="${c.thumb}" alt=""><b>▶</b></button>
+        <span class="tx">${hora(c.at)} · ${Math.round(c.dur)} s<br><small>${/-celular\./.test(c.file) ? 'cópia do celular' : 'gravado pelo PC'}</small></span>
+        <button class="ar" data-ar="${i}">NO AR</button>
+        <button class="del" data-del="${i}" title="apagar">🗑</button>
+      </div>`).join('') : '<div class="hint">nenhum take ainda — aperte ⏺ GRAVAR</div>';
+    $('meusTakes').querySelectorAll('[data-ver]').forEach((b) => (b.onclick = () => { $('tkVideo').src = list[+b.dataset.ver].url; $('tkPlayer').classList.add('open'); $('tkVideo').play().catch(() => {}); }));
+    $('meusTakes').querySelectorAll('[data-ar]').forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      const c = list[+b.dataset.ar];
+      const x = await api('/api/cine/takes/tocar', { who: me.name, file: c.file, modo: $('padraoDiv').checked ? 'dividida' : 'cheia' });
+      if (!x.ok && (x.blocked || /replay/i.test(x.error || ''))) showLock(x.error);
+      else say($('msg2'), x.ok ? '✔ take no ar' : x.error, x.ok);
+      setTimeout(() => { b.disabled = false; }, 2500);
+    }));
+    $('meusTakes').querySelectorAll('[data-del]').forEach((b) => {
+      let armado = 0;
+      b.onclick = async () => {
+        if (Date.now() - armado > 3000) { armado = Date.now(); b.textContent = 'apagar?'; setTimeout(() => { b.textContent = '🗑'; }, 3000); return; }
+        const x = await api('/api/cine/takes/apagar', { who: me.name, file: list[+b.dataset.del].file });
+        say($('msg2'), x.ok ? '✔ take apagado' : x.error, x.ok);
+        mtKey = '';
+        meusTakes();
+      };
+    });
+  }
+  setInterval(meusTakes, 4000);
+  $('tkFechar').onclick = () => { $('tkVideo').pause(); $('tkVideo').removeAttribute('src'); $('tkPlayer').classList.remove('open'); };
 
   /** cópia do celular pronta: vai pra GALERIA sozinha (download) e sobe pro PC */
   const SALVOS = 'aranas.cel.galeria';

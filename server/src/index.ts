@@ -86,6 +86,7 @@ import { registerRede } from './rede.js';
 import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
+import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
 import { dados, registerDados } from './dados.js';
@@ -1205,6 +1206,8 @@ const dividida = registerDividida(app, {
   patch: (p) => broadcastState(store.patch(p as any)),
   airLock,
   fonte: async (f) => {
+    // take do cinegrafista (vídeo gravado) entrando como imagem de câmera
+    if (f === 'take') return { source: TAKE_SOURCE, label: 'TAKE' };
     if (f === 'replay') {
       // a saída do Replay Studio (o que está sendo navegado: posição, pausa, velocidade, zoom)
       const src = studioNames().source;
@@ -1225,11 +1228,14 @@ const dividida = registerDividida(app, {
   },
 });
 void dividida;
+/* TAKE DO CINEGRAFISTA NO AR como imagem de câmera (tela cheia ou dividida), não como replay */
+const takeAr = registerTakeAr({ airLock, dividida });
 /* EDITOR DO CINEGRAFISTA: vídeos gravados no celular (com pausa) → galeria + edição na batida da trilha */
 registerEditorCine(app, {
   air: (file, dur) => lances.airTake(file, dur),
   canAir: async () => (store.get().replay?.active ? 'já tem um replay no ar' : null),
   cut: (camId, from, to, label) => cameras.cutRaw(camId, from, to, label),
+  tocar: (file, dur, modo) => takeAr.tocar(file, dur, modo),
   gravandoCam: (camId) => cameras.recording(camId),
 });
 /* SPOTIFY nas músicas do jogo (app do Spotify no PC; conecta uma vez pelo painel) */

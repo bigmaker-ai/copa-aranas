@@ -92,6 +92,8 @@ export function registerEditorCine(app: Express, deps: {
   cut?: (camId: string, from: number, to: number, label: string) => Promise<string | null>;
   /** o OBS está gravando essa câmera agora? */
   gravandoCam?: (camId: string) => boolean;
+  /** põe o take no ar COMO CÂMERA (tela cheia/dividida), sem replay */
+  tocar?: (file: string, dur: number, modo: 'cheia' | 'dividida') => Promise<{ ok: boolean; error?: string; blocked?: boolean }>;
 } = {}) {
   fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
@@ -328,6 +330,25 @@ export function registerEditorCine(app: Express, deps: {
     const p = deps.air(full, dur);
     const r = await Promise.race([p, new Promise<{ ok: boolean }>((ok) => setTimeout(() => ok({ ok: true }), 4000))]);
     res.json(r);
+  });
+  /* ── tela do cinegrafista: o take vai pro ar como a imagem da câmera / apagar ── */
+  app.post('/api/cine/takes/tocar', async (req, res) => {
+    if (!deps.tocar) return res.json({ ok: false, error: 'indisponível' });
+    const full = path.join(dirOf(String(req.body?.who ?? '')), safe(String(req.body?.file ?? '')));
+    if (!VIDEO.test(full) || !fs.existsSync(full)) return res.json({ ok: false, error: 'vídeo não encontrado' });
+    res.json(await deps.tocar(full, await duracao(full), req.body?.modo === 'dividida' ? 'dividida' : 'cheia'));
+  });
+  app.post('/api/cine/takes/apagar', (req, res) => {
+    const dir = dirOf(String(req.body?.who ?? ''));
+    const f = safe(String(req.body?.file ?? ''));
+    const full = path.join(dir, f);
+    if (!VIDEO.test(f) || !fs.existsSync(full)) return res.json({ ok: false, error: 'vídeo não encontrado' });
+    try {
+      fs.rmSync(full);
+      fs.rmSync(thumbOf(full), { force: true });
+    } catch (e) { return res.json({ ok: false, error: `não consegui apagar (${(e as Error).message}) — está tocando no ar?` }); }
+    console.log('[cine] take apagado:', path.basename(dir), f);
+    res.json({ ok: true });
   });
   app.get('/editor-cine', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/editor-cine.html')));
 }
