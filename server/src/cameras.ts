@@ -229,6 +229,7 @@ export function registerCameras(app: Express, deps: {
      replay ao vivo), a fonte fica "visível" pro OBS e a imagem não congela fora do ar. */
   const phoneOff = new Map<string, number>();
   const phonePort = new Map<string, number>();
+  const phoneListen = new Map<string, ReturnType<typeof obsRecListen>>();
   setInterval(async () => {
     if (!cfg.auto || !deps.phones || !obsStatus().connected) return;
     const list = deps.phones();
@@ -238,11 +239,17 @@ export function registerCameras(app: Express, deps: {
       let r = recs[id];
       if (!r) {
         phonePort.set(id, phonePort.size);
+        // a fonte é buscada NA HORA (troca de nome recria a fonte com outro nome)
+        const phId = ph.id;
+        const listen = obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => deps.phones?.().find((p) => p.id === phId)?.source ?? ph.source, url: `rtmp://127.0.0.1:${19351 + (phonePort.size)}/live/${id}` });
+        phoneListen.set(id, listen);
         r = recs[id] = createRecorder({
           id, label: ph.name, emoji: '📱', device: `OBS · cena [CA] Cel ${ph.name} · gravação`, crf: 22,
-          listen: obsRecListen({ scene: `[CA] Cel ${ph.name} · gravação`, source: async () => ph.source, url: `rtmp://127.0.0.1:${19351 + (phonePort.size)}/live/${id}` }),
+          listen,
         });
       }
+      // gravando: confere se a imagem da câmera continua na cena gravada (senão o take sai preto)
+      if (r.recording() && copa) await phoneListen.get(id)?.check().catch(() => {});
       // começa quando o celular conecta e NÃO para se ele cair (a rede pisca): fica UMA gravação
       // contínua por celular no jogo todo (para junto com a câmera limpa, 15 min depois do fim)
       const ftLong = ftAt > 0 && Date.now() - ftAt > 15 * 60_000;

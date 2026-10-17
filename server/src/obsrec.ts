@@ -72,6 +72,24 @@ export function obsRecListen(t: ObsRecTarget) {
       });
       await obs.call('SetSourceFilterEnabled', { sourceName: t.scene, filterName: FILTER, filterEnabled: true });
     },
+    /** confere (sem parar nada) se a fonte ATUAL da câmera está na cena gravada — se a fonte foi recriada
+     *  (troca de nome, fonte órfã), ela some da cena e a gravação fica PRETA; aqui volta */
+    async check() {
+      const src = await t.source().catch(() => '');
+      if (!src) return;
+      const obs = await obsRaw();
+      const items = ((await obs.call('GetSceneItemList', { sceneName: t.scene })) as unknown as { sceneItems: Array<{ sourceName: string; sceneItemId: number }> }).sceneItems;
+      if (items.some((i) => i.sourceName === src)) return;
+      // tira o que sobrou de outra fonte e põe a atual em tela cheia
+      for (const i of items) await obs.call('RemoveSceneItem', { sceneName: t.scene, sceneItemId: i.sceneItemId }).catch(() => {});
+      const { sceneItemId } = (await obs.call('CreateSceneItem', { sceneName: t.scene, sourceName: src, sceneItemEnabled: true })) as { sceneItemId: number };
+      const { w, h } = await baseSize();
+      await obs.call('SetSceneItemTransform', {
+        sceneName: t.scene, sceneItemId,
+        sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: w, boundsHeight: h } as any,
+      }).catch(() => {});
+      console.log(`[obsrec] a fonte "${src}" tinha sumido de "${t.scene}" (gravação preta) — recolocada`);
+    },
     async onStop() {
       await (await obsRaw()).call('SetSourceFilterEnabled', { sourceName: t.scene, filterName: FILTER, filterEnabled: false }).catch(() => {});
     },
