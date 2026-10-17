@@ -535,6 +535,11 @@
       </div>
       <div class="card">
         <div class="head"><div class="lbl" data-ic="musica">Músicas do jogo <span class="tag pc">SÓ NO PC</span></div><button class="gear" data-pick="jogo" data-ic="folder" title="escolher a pasta no PC"></button></div>
+        <div class="seg" id="muFonte"><button data-f="pasta">PASTA</button><button data-f="spotify">SPOTIFY</button></div>
+        <div id="muSp" class="hidden" style="margin-bottom:10px">
+          <input type="text" id="muSpList" placeholder="link da playlist do Spotify" autocomplete="off" style="width:100%;background:var(--s2);color:var(--text);border:1px solid var(--line2);border-radius:12px;padding:12px;font:500 14px 'Inter'" />
+          <div class="hint" id="muSpInfo" style="margin-top:6px"></div>
+        </div>
         <button id="muShuffle" data-ic="shuffle" style="margin-bottom:10px">Tocar todas</button>
         <div class="tracks" id="mu-jogo"></div>
       </div>
@@ -1027,10 +1032,18 @@
         }));
       }
     }
+    // músicas do jogo: PASTA ou SPOTIFY
+    const sp = r.fonteJogo === 'spotify';
+    $('muFonte').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === r.fonteJogo));
+    $('muSp').classList.toggle('hidden', !sp);
+    $('mu-jogo').classList.toggle('hidden', sp);
+    $('muShuffle').textContent = sp ? 'Tocar a playlist do Spotify' : 'Tocar todas';
+    if (document.activeElement !== $('muSpList') && !$('muSpList').dataset.dirty) $('muSpList').value = r.spotifyPlaylist || '';
+    $('muSpInfo').textContent = 'toca no app do Spotify do PC, embaralhado — só nas caixas do PC (não vai pra live). Conectar a conta: painel do PC → Preparar → Spotify.';
     const n = r.now;
     $('muNow').classList.toggle('hidden', !n);
     if (n) {
-      $('muTitle').innerHTML = `${n.paused ? '⏸' : '▶'} ${nice(n.file)} <span class="tag ${n.live ? 'live' : 'pc'}">${n.live ? 'NA LIVE' : 'SÓ NO PC'}</span>`;
+      $('muTitle').innerHTML = `${n.paused ? '⏸' : '▶'} ${n.spotify ? n.file.replace(/</g, '&lt;') : nice(n.file)} <span class="tag ${n.live ? 'live' : 'pc'}">${n.spotify ? 'SPOTIFY · SÓ NO PC' : n.live ? 'NA LIVE' : 'SÓ NO PC'}</span>`;
       $('muProg').style.width = n.dur ? `${Math.min(100, (n.pos / n.dur) * 100)}%` : '0';
       $('muPause').dataset.ic = n.paused ? 'play' : 'pause';
       $('muPause').textContent = n.paused ? 'Continuar' : (n.dur ? mmss(n.pos / 1000) + ' / ' + mmss(n.dur / 1000) : 'Pausar');
@@ -1045,6 +1058,14 @@
   function alertMu(t) { $('muWarn').classList.remove('hidden'); $('muWarn').textContent = t; }
   setInterval(() => { if (tab === 'mu') loadMu(); }, 1000);
   $('muShuffle').onclick = async () => { const x = await api('/api/musica/play', { kind: 'jogo' }); if (!x.ok) alertMu(x.error); loadMu(); };
+  $('muFonte').querySelectorAll('button').forEach((b) => (b.onclick = async () => { await api('/api/musica/fonte', { fonte: b.dataset.f }); loadMu(); }));
+  $('muSpList').oninput = () => { $('muSpList').dataset.dirty = '1'; };
+  $('muSpList').onchange = async () => {
+    const x = await api('/api/spotify/cfg', { playlist: $('muSpList').value.trim() });
+    delete $('muSpList').dataset.dirty;
+    if (!x.ok) alertMu(x.error); else say($('scMsg'), '✔ playlist salva', true);
+    loadMu();
+  };
   $('muPause').onclick = async () => { await api(mu?.now?.paused ? '/api/musica/resume' : '/api/musica/pause', {}); loadMu(); };
   $('muNext').onclick = async () => { await api('/api/musica/next', {}); loadMu(); };
   $('muStop').onclick = async () => { await api('/api/musica/stop', {}); loadMu(); };

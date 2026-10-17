@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import { MARK, obsRaw } from './obs.js';
 import { pickFolder } from './pasta.js';
 import { corrigir, dados, onPastaChange, pastaGeral } from './dados.js';
+import type { Spotify } from './spotify.js';
 
 /**
  * MÚSICA (aba Música do app da equipe) — três pastas:
@@ -20,7 +21,8 @@ export const MUS_LIVE = MARK + 'Música · transmissão';
 export const MUS_PC = MARK + 'Música · só no PC';
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|wma|opus)$/i;
 type Kind = 'hino' | 'copa' | 'jogo';
-interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number }
+/** fonteJogo: as músicas do jogo vêm da PASTA (OBS, só no PC) ou do SPOTIFY (app no PC) */
+interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number; fonteJogo?: 'pasta' | 'spotify' }
 
 // pastas padrão = dentro da PASTA GERAL da Copa (dados.ts)
 const padroes = () => ({
@@ -34,7 +36,7 @@ const DEFAULTS: Cfg = {
   volPc: 0.8,
 };
 
-export function registerMusica(app: Express, deps: { scenes: () => Promise<string[]> }) {
+export function registerMusica(app: Express, deps: { scenes: () => Promise<string[]>; spotify?: Spotify }) {
   let cfg: Cfg = { ...DEFAULTS };
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* padrão */ }
   const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
@@ -101,7 +103,16 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     console.log(`[musica] tocando (${kind === 'jogo' ? 'só no PC' : 'na transmissão'}): ${file}`);
   }
   const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const viaSpotify = () => cfg.fonteJogo === 'spotify' && !!deps.spotify;
   async function play(kind: Kind, file?: string): Promise<{ ok: boolean; error?: string }> {
+    // hino / música da Copa entrando: o Spotify pausa (não toca duas coisas juntas)
+    if (kind !== 'jogo' && now?.src === 'spotify') { await deps.spotify!.pausar().catch(() => {}); now = null; }
+    if (kind === 'jogo' && viaSpotify()) {
+      await silence().catch(() => {});
+      const r = await deps.spotify!.tocar('');
+      if (r.ok) { now = { kind: 'jogo', file: 'Spotify', src: 'spotify' }; queue = []; console.log('[musica] músicas do jogo pelo Spotify'); }
+      return r;
+    }
     const list = files(kind);
     if (!list.length) return { ok: false, error: `a pasta ${kind === 'hino' ? 'do Hino Nacional' : kind === 'copa' ? 'da música da Copa' : 'das músicas do jogo'} está vazia — ponha os arquivos em: ${cfg[kind]}` };
     let f = file && list.includes(file) ? file : list[0];
@@ -112,6 +123,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   }
   async function next() {
     if (now?.kind !== 'jogo') return { ok: false, error: 'só as músicas do jogo têm "próxima"' };
+    if (now.src === 'spotify') { await deps.spotify!.proxima(); return { ok: true }; }
     if (!queue.length) queue = shuffle(files('jogo').filter((x) => x !== now?.file));
     const f = queue.shift();
     if (!f) return { ok: false, error: 'sem mais músicas' };
@@ -131,6 +143,13 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   }
   async function media(action: 'PAUSE' | 'PLAY' | 'STOP') {
     if (!now) { if (action === 'STOP') await silence().catch(() => {}); return { ok: true }; }
+    if (now.src === 'spotify') {
+      const sp = deps.spotify!;
+      if (action === 'PAUSE') await sp.pausar();
+      else if (action === 'PLAY') await sp.continuar();
+      else { await sp.pausar(); now = null; }
+      return { ok: true };
+    }
     const obs = await obsRaw();
     if (action === 'STOP') { const src = now.src; now = null; queue = []; await silence(src).catch(() => {}); return { ok: true }; }
     await obs.call('TriggerMediaInputAction', { inputName: now.src, mediaAction: `OBS_WEBSOCKET_MEDIA_INPUT_ACTION_${action}` }).catch(() => {});
@@ -162,7 +181,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     let desktopOn = false;
     try {
       const obs = await obsRaw();
-      if (now) {
+      if (now && now.src !== 'spotify') {
         const m = (await obs.call('GetMediaInputStatus', { inputName: now.src })) as { mediaState: string; mediaCursor: number | null; mediaDuration: number | null };
         pos = m.mediaCursor ?? 0; dur = m.mediaDuration ?? 0; state = m.mediaState;
         if (state === 'OBS_MEDIA_STATE_ENDED' || state === 'OBS_MEDIA_STATE_STOPPED') { if (now.kind !== 'jogo') now = null; }
@@ -171,11 +190,18 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
       const sp = (await obs.call('GetSpecialInputs')) as { desktop1?: string | null };
       if (sp.desktop1) desktopOn = !((await obs.call('GetInputMute', { inputName: sp.desktop1 })) as { inputMuted: boolean }).inputMuted;
     } catch { /* OBS fora */ }
+    let nowOut = now ? { kind: now.kind, file: now.file, live: now.src === MUS_LIVE, pos, dur, paused: state === 'OBS_MEDIA_STATE_PAUSED', spotify: false } : null;
+    if (now?.src === 'spotify') {
+      const a = await deps.spotify!.agora().catch(() => null);
+      nowOut = { kind: 'jogo', file: a ? `${a.artist} – ${a.title}` : 'Spotify', live: false, pos: a?.pos ?? 0, dur: a?.dur ?? 0, paused: a ? !a.playing : false, spotify: true };
+    }
     res.json({
       ok: true,
+      fonteJogo: viaSpotify() ? 'spotify' : 'pasta',
+      spotifyPlaylist: deps.spotify?.playlist() ?? '',
       folders: { hino: cfg.hino, copa: cfg.copa, jogo: cfg.jogo },
       files: { hino: files('hino'), copa: files('copa'), jogo: files('jogo') },
-      now: now ? { kind: now.kind, file: now.file, live: now.src === MUS_LIVE, pos, dur, paused: state === 'OBS_MEDIA_STATE_PAUSED' } : null,
+      now: nowOut,
       queue: queue.length,
       vol: { live: cfg.volLive, pc: cfg.volPc },
       desktopOn,
@@ -196,6 +222,15 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     if (which === 'pc') cfg.volPc = v; else cfg.volLive = v;
     save();
     try { await (await obsRaw()).call('SetInputVolume', { inputName: which === 'pc' ? MUS_PC : MUS_LIVE, inputVolumeMul: v }); } catch { /* */ }
+    if (which === 'pc' && viaSpotify()) await deps.spotify!.volume(v).catch(() => {});
+    res.json({ ok: true });
+  });
+  /** de onde vêm as músicas do jogo: pasta ou Spotify (+ link da playlist) */
+  app.post('/api/musica/fonte', async (req, res) => {
+    const f = req.body?.fonte === 'spotify' ? 'spotify' : 'pasta';
+    if (f !== cfg.fonteJogo && now?.kind === 'jogo') await media('STOP').catch(() => {});
+    cfg.fonteJogo = f;
+    save();
     res.json({ ok: true });
   });
   app.post('/api/musica/cfg', (req, res) => {

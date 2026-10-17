@@ -85,6 +85,7 @@ import { registerEditorCine } from './editorcine.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
 import { registerDados } from './dados.js';
+import { registerSpotify } from './spotify.js';
 import { registerAtualizar } from './atualizar.js';
 import { MDNS_NAME, startMdns } from './mdns.js';
 import { makeRostos, photoFallback } from './fotos.js';
@@ -1179,7 +1180,10 @@ registerObsColecao(app);
 registerDrone(app, { airLock });
 /* EDITOR DO CINEGRAFISTA: vídeos gravados no celular (com pausa) → galeria + edição na batida da trilha */
 registerEditorCine(app);
+/* SPOTIFY nas músicas do jogo (app do Spotify no PC; conecta uma vez pelo painel) */
+const spotify = registerSpotify(app, PORT);
 const musica = registerMusica(app, {
+  spotify,
   scenes: async () => {
     const all = await listObsScenes().catch(() => [] as string[]);
     const live = loadSettings().replay.liveScene;
