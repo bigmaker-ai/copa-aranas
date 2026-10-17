@@ -125,11 +125,15 @@ export function registerAtualizar(app: Express) {
 
   app.post('/api/atualizar/aplicar', async (_req, res) => {
     if (state.applying) return res.json({ ok: false, error: 'já está atualizando' });
-    // nunca no meio da transmissão
+    // nunca no meio da transmissão — e só com o OBS FECHADO: atualizar reinicia o servidor, e as gravações das
+    // câmeras dentro do OBS perdem a conexão no meio (isso já fez o OBS travar e fechar)
+    let obsAberto = false;
     try {
       const s = (await (await obsRaw()).call('GetStreamStatus')) as { outputActive: boolean };
       if (s.outputActive) return res.json({ ok: false, error: 'a transmissão está NO AR — atualize depois do jogo' });
+      obsAberto = true;
     } catch { /* OBS fechado: pode */ }
+    if (obsAberto) return res.json({ ok: false, error: 'feche o OBS antes de atualizar (o sistema reinicia e o OBS pode travar) — depois abra de novo' });
     state.applying = true;
     state.step = 'baixando a versão nova…';
     res.json({ ok: true });
