@@ -1545,7 +1545,7 @@ export async function obsSetupWireless(name: string, port: number): Promise<ObsR
       await fillCanvas(scene, source).catch(() => {});
     } else {
       await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
-      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+      await poeOuRecria(scene, source, 'ffmpeg_source', settings);
     }
     // placar por cima (se já existir a fonte do overlay)
     const ovs = await overlayInputs();
@@ -1587,7 +1587,7 @@ export async function obsSetupDrone(udpUrl: string): Promise<ObsResult & { scene
       await fillCanvas(scene, source).catch(() => {});
     } else {
       await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
-      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+      await poeOuRecria(scene, source, 'ffmpeg_source', settings);
     }
     const ovs = await overlayInputs();
     if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
@@ -1652,6 +1652,19 @@ export async function setRecordDir(dir: string): Promise<ObsResult & { dir?: str
 
 /* ─────────────── câmera de CELULAR pelo navegador (WebRTC) → cena no OBS ─────────────── */
 
+/** põe a fonte (que já existe) na cena. Se ela ficou ÓRFÃ (sobrou de outra coleção de cenas / OBS reiniciado),
+ *  o OBS recusa ("Failed to create the scene item") → apaga a travada e cria de novo */
+async function poeOuRecria(scene: string, source: string, inputKind: string, settings: object) {
+  if ((await sceneSources(scene)).includes(source)) return;
+  try {
+    await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+  } catch {
+    await obs.call('RemoveInput', { inputName: source }).catch(() => {});
+    for (let k = 0; k < 20 && (await listObsInputs()).some((i) => i.name === source); k++) await new Promise((r) => setTimeout(r, 100));
+    await obs.call('CreateInput', { sceneName: scene, inputName: source, inputKind, inputSettings: settings as any });
+  }
+}
+
 /** cena "[CA] Cel — <nome>" com uma fonte navegador que mostra a imagem do celular (+ placar por cima) */
 export async function obsSetupPhoneCam(name: string, viewUrl: string): Promise<ObsResult & { scene?: string; source?: string; created?: boolean }> {
   const scene = `${MARK}Cel — ${name}`;
@@ -1673,7 +1686,7 @@ export async function obsSetupPhoneCam(name: string, viewUrl: string): Promise<O
       await obs.call('CreateInput', { sceneName: scene, inputName: source, inputKind: 'browser_source', inputSettings: settings as any });
     } else {
       await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
-      if (!(await sceneSources(scene)).includes(source)) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: source });
+      await poeOuRecria(scene, source, 'browser_source', settings);
     }
     const ovs = await overlayInputs();
     if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
