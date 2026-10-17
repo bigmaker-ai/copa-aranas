@@ -565,7 +565,14 @@
   const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const fmtMB = (b) => b > 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`;
   async function opfs() { try { return await navigator.storage?.getDirectory?.(); } catch { return null; } }
+  let ligandoRec = false;
   async function startRec() {
+    // um gravador só: o GRAVAR e o "entrou no ar" chegavam juntos e ligavam DOIS (um ficava solto, travando a câmera)
+    if (rec || ligandoRec) return;
+    ligandoRec = true;
+    try { await startRec2(); } finally { ligandoRec = false; }
+  }
+  async function startRec2() {
     if (!stream) return say($('msg2'), 'ligue a câmera primeiro');
     const mime = pickRecMime();
     if (!window.MediaRecorder) return say($('msg2'), 'este navegador não grava vídeo — use o Chrome (Android) ou o Safari atualizado (iPhone)');
@@ -587,7 +594,8 @@
     rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}`, pausedMs: 0, pauseAt: 0,
       // AO VIVO: cada segundo gravado já vai pro PC (aparece no app na hora, não espera parar)
       up: { who: quem(), pos: 0, q: Promise.resolve(), ok: true } };
-    const up = rec.up;
+    const R = rec;
+    const up = R.up;
     const sobe = async (blob) => {
       if (!up.ok || !up.who) return;
       const base = `who=${encodeURIComponent(up.who)}&name=${encodeURIComponent(name)}`;
@@ -602,14 +610,14 @@
     };
     mr.ondataavailable = (e) => {
       if (!e.data?.size) return;
-      rec.bytes += e.data.size;
+      R.bytes += e.data.size;
       up.q = up.q.then(() => sobe(e.data));
-      if (rec.writable) rec.chain = rec.chain.then(() => rec.writable.write(e.data)).catch(() => { rec.chunks.push(e.data); });
-      else rec.chunks.push(e.data);
+      if (R.writable) R.chain = R.chain.then(() => R.writable.write(e.data)).catch(() => { R.chunks.push(e.data); });
+      else R.chunks.push(e.data);
     };
     mr.onstop = async () => {
-      const r = rec;
-      rec = null;
+      const r = R;
+      if (rec === R) rec = null;
       paintRec();
       await r.chain;
       let file;
@@ -670,12 +678,6 @@
     it.className = 'it';
     it.innerHTML = `✔ <b>${file.name}</b> · ${fmtMB(file.size)}<div class="row"></div>`;
     const row = it.querySelector('.row');
-    if (navigator.canShare?.({ files: [file] })) {
-      const sh = document.createElement('button');
-      sh.textContent = '📲 salvar na galeria';
-      sh.onclick = () => navigator.share({ files: [file], title: file.name }).catch(() => {});
-      row.appendChild(sh);
-    }
     const a = document.createElement('a');
     a.className = 'btn';
     a.href = url;
@@ -693,7 +695,16 @@
     up.className = 'up';
     it.appendChild(up);
     $('saved').prepend(it);
-    say($('msg2'), '✔ gravação pronta — indo pro computador (editor) · também dá pra salvar na galeria', true);
+    // GALERIA sozinho: baixa o vídeo na hora (pasta Downloads, que aparece na galeria) — sem perguntar
+    const SALVOS = 'aranas.cel.galeria';
+    let salvos = [];
+    try { salvos = JSON.parse(localStorage.getItem(SALVOS) || '[]'); } catch { /* */ }
+    if (!salvos.includes(file.name)) {
+      a.click();
+      try { localStorage.setItem(SALVOS, JSON.stringify([...salvos, file.name].slice(-300))); } catch { /* */ }
+      a.textContent = '✔ salvo na galeria · baixar de novo';
+    }
+    say($('msg2'), '✔ gravação salva na galeria e indo pro computador', true);
     enviarPC(file, up, who);
   }
 

@@ -1177,7 +1177,9 @@ async function browserInputs(re: RegExp): Promise<string[]> {
   }
   return out;
 }
-const overlayInputs = () => browserInputs(/:5173\b/);
+/** o overlay do PLACAR (página principal :5173, ou ?view=all). As telas cheias (?view=split, inicio, intervalo…)
+ *  NÃO contam — senão o fundo da tela dividida (logo grande da Copa) ia parar em cima da câmera do celular */
+const overlayInputs = () => browserInputs(/:5173\b(?!.*[?&]view=(?!all\b))/);
 
 /** acha a cena/fonte do Replay Studio que já existe (nome antigo, nosso marcado) */
 async function resolveStudio(scenes?: string[]): Promise<void> {
@@ -1687,6 +1689,10 @@ export async function obsSetupPhoneCam(name: string, viewUrl: string): Promise<O
     } else {
       await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
       await poeOuRecria(scene, source, 'browser_source', settings);
+    }
+    // limpa telas cheias que entraram por engano (fundo/molduras da tela dividida cobriam a imagem)
+    for (const it of ((await obs.call('GetSceneItemList', { sceneName: scene })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>) {
+      if (it.sourceName.startsWith(`${MARK}Dividida`)) await obs.call('RemoveSceneItem', { sceneName: scene, sceneItemId: it.sceneItemId }).catch(() => {});
     }
     const ovs = await overlayInputs();
     if (ovs[0] && !(await sceneSources(scene)).includes(ovs[0])) await obs.call('CreateSceneItem', { sceneName: scene, sourceName: ovs[0] }).catch(() => {});
