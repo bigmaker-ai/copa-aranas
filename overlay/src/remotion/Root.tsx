@@ -12,6 +12,7 @@ import { sampleAway, sampleHome, sampleLineup } from './sample.js';
 import { SubStinger, SUB_DURATION } from './SubStinger.js';
 import { CardStinger, CARD_DURATION } from './CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './PeriodCard.js';
+import { GroupTable, TABLE_DURATION } from './GroupTable.js';
 
 const { fps, width, height } = CANVAS;
 
@@ -49,6 +50,9 @@ export const RemotionRoot: React.FC = () => {
           playerOut: 'FREITAS', numberOut: 6, playerIn: 'CORDEIRO', numberIn: 12 }} />
       <Composition id="Cartao" component={CardStinger} durationInFrames={CARD_DURATION} fps={fps} width={width} height={height}
         defaultProps={{ card: 'yellow' as const, player: 'PASCOAL', number: 4, teamName: sampleHome.name, teamLogo: sampleHome.logoUrl }} />
+      {/* tabela do grupo (exemplo pra conferir no Studio) */}
+      <Composition id="Tabela" component={GroupTable} durationInFrames={TABLE_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ title: 'COPA ARANÃS 2026 · GRUPO B', before: [{ id: 1, name: 'ARANÃS', pts: 10, j: 4, v: 3, sg: 4 },{ id: 2, name: 'RANCA TOCO', pts: 6, j: 4, v: 2, sg: 0 },{ id: 3, name: 'ASTON VILLA', pts: 4, j: 4, v: 1, sg: -2 },{ id: 4, name: 'THE DOGS', pts: 4, j: 4, v: 1, sg: -2 },{ id: 5, name: 'TDG', pts: 1, j: 4, v: 0, sg: -5 }], after: [{ id: 1, name: 'ARANÃS', pts: 10, j: 4, v: 3, sg: 4 },{ id: 2, name: 'RANCA TOCO', pts: 6, j: 4, v: 2, sg: 0 },{ id: 3, name: 'ASTON VILLA', pts: 4, j: 4, v: 1, sg: -2 },{ id: 4, name: 'THE DOGS', pts: 4, j: 4, v: 1, sg: -2 },{ id: 5, name: 'TDG', pts: 1, j: 4, v: 0, sg: -5 }] }} />
       <Composition id="Periodo" component={PeriodCard} durationInFrames={PERIOD_DURATION} fps={fps} width={width} height={height}
         defaultProps={{ kind: 'halftime' as const, competition: 'COPA ARANÃS 2026', homeName: sampleHome.name, awayName: sampleAway.name,
           homeLogo: sampleHome.logoUrl, awayLogo: sampleAway.logoUrl, homeColor: sampleHome.color, awayColor: sampleAway.color,

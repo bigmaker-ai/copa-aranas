@@ -17,11 +17,15 @@ export interface GroupTableProps {
 
 const W = 700;
 const ROW = 42;
+/** tamanho na tela (a tabela de 5 times fica ~560 px de largura no canto) */
+const SCALE = 0.8;
 const HEAD = 92;
 
 export const GroupTable: React.FC<GroupTableProps> = (p) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
+  // título "COPA ARANÃS 2026 · GRUPO B" → o grupo em destaque, o campeonato pequeno
+  const [camp, grupo] = (() => { const t = p.title ?? ''; const i = t.lastIndexOf(' · '); return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, '']; })();
   const before = p.before ?? [];
   const after = p.after?.length ? p.after : before;
   if (!after.length) return null;
@@ -44,21 +48,24 @@ export const GroupTable: React.FC<GroupTableProps> = (p) => {
   return (
     <AbsoluteFill>
       <div style={{
-        position: 'absolute', right: 56, top: (1080 - H) / 2, width: W, height: H,
-        transform: `translateX(${(1 - enter) * 120 + exit * 120}px)`, opacity: Math.min(1, enter * 1.4) * (1 - exit),
+        // canto INFERIOR DIREITO (como o Craque do Jogo) e menor — não tampa lance nem o placar
+        position: 'absolute', right: 56, bottom: 56, width: W, height: H, transformOrigin: 'bottom right',
+        transform: `translateX(${(1 - enter) * 120 + exit * 120}px) scale(${SCALE})`, opacity: Math.min(1, enter * 1.4) * (1 - exit),
         background: `linear-gradient(180deg, ${copa.panelTop}, ${copa.panelBottom})`,
         border: `3px solid ${copa.green}`, borderRadius: 18, boxShadow: `0 0 26px ${copa.green}88, 0 24px 60px rgba(0,0,0,.6)`, overflow: 'hidden',
       }}>
         {/* cabeçalho */}
         <div style={{ height: HEAD - 34, display: 'flex', alignItems: 'center', gap: 14, padding: '0 22px', borderBottom: `1px solid ${copa.green}44` }}>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, color: '#fff', letterSpacing: 2 }}>CLASSIFICAÇÃO</div>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 34, color: '#fff', letterSpacing: 2, whiteSpace: 'nowrap' }}>
+            CLASSIFICAÇÃO{grupo ? <span style={{ color: copa.green }}> · {grupo}</span> : null}
+          </div>
           {anyLive && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#3a0d0b', border: '1px solid #ff3b30', borderRadius: 999, padding: '3px 12px' }}>
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ff3b30', opacity: blink ? 1 : 0.25 }} />
               <span style={{ fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 18, color: '#ffb3ad', letterSpacing: 3 }}>AO VIVO</span>
             </div>
           )}
-          <div style={{ marginLeft: 'auto', fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 16, color: `${copa.green}cc`, letterSpacing: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{p.title ?? ''}</div>
+          <div style={{ marginLeft: 'auto', fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 16, color: `${copa.green}cc`, letterSpacing: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{camp}</div>
         </div>
         {/* nomes das colunas */}
         <div style={{ height: 34, display: 'flex', alignItems: 'center', padding: '0 18px', fontFamily: FONT_CONDENSED, fontWeight: 700, fontSize: 16, letterSpacing: 2, color: copa.inkDim }}>
