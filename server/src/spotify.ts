@@ -130,6 +130,7 @@ export function registerSpotify(app: Express, port: number) {
   }
 
   const conectado = async () => !!(await auth());
+  let ultima: { artist: string; title: string } | null = null;
 
   async function tocar(playlist: string): Promise<{ ok: boolean; error?: string }> {
     const uri = playlistUri(playlist || cfg.playlist);
@@ -145,10 +146,8 @@ export function registerSpotify(app: Express, port: number) {
       await api('POST', `/me/player/next?device_id=${dev}`); // começa numa música sorteada (o shuffle vale a partir da 2ª)
       return { ok: true };
     }
-    // sem conexão: abre a playlist no app e aperta "tocar"
-    abrir();
-    if (uri) spawn('cmd', ['/c', 'start', '', uri], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    await sleep(2500);
+    // sem conexão: só dá PLAY no que já está no Spotify (o operador deixa a playlist certa aberta)
+    if (!running()) { abrir(); await sleep(4000); }
     if (!/ - /.test(janela())) tecla(VK_PLAY_PAUSE);
     return { ok: true };
   }
@@ -174,9 +173,11 @@ export function registerSpotify(app: Express, port: number) {
       if (!it) return null;
       return { title: it.name, artist: (it.artists ?? []).map((a: { name: string }) => a.name).join(', '), pos: r.json.progress_ms ?? 0, dur: it.duration_ms ?? 0, playing: !!r.json.is_playing };
     }
+    // tocando: "Artista - Música"; pausado: "Spotify Premium/Free" → mostra a última que tocou, pausada
     const t = janela();
     const m = /^(.+?) - (.+)$/.exec(t);
-    return m ? { artist: m[1], title: m[2], pos: 0, dur: 0, playing: true } : null;
+    if (m) { ultima = { artist: m[1], title: m[2] }; return { ...ultima, pos: 0, dur: 0, playing: true }; }
+    return running() ? { ...(ultima ?? { artist: 'Spotify', title: 'pausado' }), pos: 0, dur: 0, playing: false } : null;
   }
 
   /* ── rotas (painel) ── */
