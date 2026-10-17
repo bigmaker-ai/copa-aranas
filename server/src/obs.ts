@@ -102,6 +102,9 @@ export const obsEvents = new EventEmitter();
 // 'seam'  -> trocou de take dentro do mesmo replay (wipe curto)
 // 'live'  -> replay terminou / cortou -> voltou ao vivo (desliga o selo)
 
+/** chamados a cada conexão nova com o OBS (OBS aberto/reaberto, servidor reiniciado) */
+const aoConectar: Array<() => void> = [];
+export function onObsConectado(cb: () => void) { aoConectar.push(cb); }
 async function ensure(): Promise<void> {
   if (connected) return;
   if (connecting) return connecting;
@@ -111,6 +114,7 @@ async function ensure(): Promise<void> {
       connected = true;
       lastError = '';
       console.log('[obs] conectado em', obsUrl());
+      for (const cb of aoConectar) { try { cb(); } catch { /* */ } }
     } finally {
       connecting = null;
     }

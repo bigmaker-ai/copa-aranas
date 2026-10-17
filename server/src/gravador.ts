@@ -224,8 +224,9 @@ export function createRecorder(o: RecorderOpts) {
           kickAt = Date.now();
           lastError = 'esperando a imagem do OBS — religando o envio';
           console.log(`[gravador:${o.id}] sem imagem do OBS há 90 s: religando o envio`);
-          void kick(true);
-        } else if (Date.now() - Math.max(lastData, spawnAt) > 12_000) lastError = 'esperando a imagem do OBS (ele reconecta sozinho)';
+          try { fs.mkdirSync(path.resolve(process.cwd(), 'logs'), { recursive: true }); fs.appendFileSync(path.resolve(process.cwd(), 'logs', 'gravador.log'), `${new Date().toLocaleString('pt-BR')} [${o.id}] sem imagem há 90 s: religando o envio no OBS\n`); } catch { /* */ }
+          void kick(true).then(() => { lastError = `religuei o envio no OBS às ${new Date().toLocaleTimeString('pt-BR')} — esperando a imagem`; });
+        } else if (Date.now() - Math.max(lastData, spawnAt) > 12_000 && Date.now() - kickAt > 30_000 && !lastError.startsWith('religuei')) lastError = 'esperando a imagem do OBS (ele reconecta sozinho)';
       }, 2000);
     }
     console.log(`[gravador:${o.id}] gravando ${o.label} (${L ? 'pelo OBS' : device})`);

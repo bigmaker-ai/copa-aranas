@@ -74,7 +74,7 @@ import { registerPenalties } from './penalties.js';
 import { registerCraque } from './craque.js';
 import { registerMarca } from './marca.js';
 import { registerDividida } from './dividida.js';
-import { DRONE_SOURCE, obsRaw } from './obs.js';
+import { DRONE_SOURCE, obsRaw, onObsConectado } from './obs.js';
 import { registerBanco } from './banco.js';
 import { INICIO, INTERVALO, registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
@@ -1401,6 +1401,32 @@ app.post('/api/match/reset', (_req, res) => {
 const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
 /* atualizar o programa pelo painel (baixa do GitHub e religa) */
 registerAtualizar(app);
+
+/* AUTOCURA DAS PÁGINAS DO OBS: se o OBS abriu enquanto o servidor estava fora (reinício), as fontes de
+   navegador dele (replay, câmeras, telas, placar) ficam PRETAS pra sempre — uma página que não abriu não
+   tenta de novo. A cada conexão com o OBS: 15 s depois, recarrega as que NÃO estão no ar (seguro) e o
+   placar no ar só se ele não conectou (morto). */
+onObsConectado(() => {
+  setTimeout(async () => {
+    try {
+      const obs = await obsRaw();
+      const prog = await currentProgramScene();
+      const noAr = prog ? (((await obs.call('GetSceneItemList', { sceneName: prog })) as any).sceneItems as Array<{ sourceName: string }>).map((i) => i.sourceName) : [];
+      const placarVivo = hub.list().some((c: any) => c.role === 'overlay');
+      const inp = ((await obs.call('GetInputList', { inputKind: 'browser_source' })) as any).inputs as Array<{ inputName: string }>;
+      const feitas: string[] = [];
+      for (const i of inp) {
+        const st = (await obs.call('GetInputSettings', { inputName: i.inputName })) as { inputSettings: { url?: string } };
+        const url = String(st.inputSettings?.url ?? '');
+        if (!/(127\.0\.0\.1|localhost):(4000|4443|5173)\b/.test(url)) continue;
+        if (noAr.includes(i.inputName) && (!/:5173\b/.test(url) || placarVivo)) continue; // no ar e vivo: não pisca
+        await obs.call('PressInputPropertiesButton', { inputName: i.inputName, propertyName: 'refreshnocache' }).catch(() => {});
+        feitas.push(i.inputName);
+      }
+      if (feitas.length) console.log('[obs] páginas recarregadas (autocura):', feitas.join(', '));
+    } catch { /* OBS fechou de novo */ }
+  }, 15_000);
+});
 
 registerIfut(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p)), resetGame,
   onNewMatch: (m) => {
