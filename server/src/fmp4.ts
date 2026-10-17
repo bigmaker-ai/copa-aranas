@@ -57,6 +57,18 @@ export function partIndex(file: string): PartIdx | null {
   try { st = fs.statSync(file); } catch { return null; }
   let idx = cache.get(file);
   if (idx && idx.size === st.size) return idx;
+  // índice SALVO de um pedaço que já terminou: o servidor reiniciado não relê o vídeo inteiro
+  // (no HD do notebook isso levava minutos e travava tudo)
+  if (!idx) {
+    try {
+      const salvo = JSON.parse(fs.readFileSync(file + '.idx.json', 'utf8')) as Omit<PartIdx, 'file' | 'frags'> & { frags: Array<Omit<Frag, 'file' | 't'>> };
+      if (salvo.size === st.size) {
+        idx = { ...salvo, file, frags: salvo.frags.map((f) => ({ ...f, file, t: f.rt })) };
+        cache.set(file, idx);
+        return idx;
+      }
+    } catch { /* sem índice salvo */ }
+  }
   const fd = fs.openSync(file, 'r');
   try {
     if (!idx) {
@@ -86,6 +98,13 @@ export function partIndex(file: string): PartIdx | null {
     }
     idx.scanned = p;
     idx.size = st.size;
+    // pedaço terminado (parado há 20 s; o fim pode ter uma caixa extra depois do último fragmento): guarda o índice do lado
+    if (Date.now() - st.mtimeMs > 20_000 && idx.frags.length) {
+      try {
+        const { file: _f, ...resto } = idx;
+        fs.writeFileSync(file + '.idx.json', JSON.stringify({ ...resto, frags: idx.frags.map(({ file: _x, t: _t, ...f }) => f) }));
+      } catch { /* sem permissão: tudo bem, só relê */ }
+    }
     return idx;
   } finally {
     fs.closeSync(fd);
