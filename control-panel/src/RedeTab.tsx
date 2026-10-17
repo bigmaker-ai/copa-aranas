@@ -12,6 +12,7 @@ interface Data {
   stream: { active: boolean; kbps: number; dropPct: number; congestion: number; reconnecting: boolean };
   cams: Array<{ name: string; kbps: number; detail?: string }>;
   intercom: Array<{ name: string; tx: number; rx: number }>;
+  apps?: Array<{ name: string; device: string; ip: string; tab: string; ativo: boolean; seg: number; cam: number; intercom: boolean }>;
   totals: { camsKbps: number; intercomKbps: number };
   pc: { rxKbps: number; txKbps: number };
   wifi: { ssid: string; signal: number; rssi: number; band: string; rxMbps: number; txMbps: number } | null;
@@ -19,6 +20,7 @@ interface Data {
   testing: boolean;
 }
 
+const TAB_NOME: Record<string, string> = { rep: 'Replay', sc: 'Placar', tl: 'Telas', mu: 'Música', esc: 'Escalação', sub: 'Substituição', cq: 'Craque', dr: 'Drone', pt: 'Patrocínio', tb: 'Tabela', eq: 'Câmera', cel: 'Câmera do celular' };
 const mb = (kbps: number) => (kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${kbps} kbps`);
 const color = (lvl: 'ok' | 'warn' | 'bad') => (lvl === 'ok' ? '#33e02a' : lvl === 'warn' ? '#ffb020' : '#ff3b30');
 
@@ -165,6 +167,24 @@ export function RedeTab() {
             </tr>
           </tbody>
         </table>
+        <span className="field">📱 celulares com o app da equipe ({d.apps?.length ?? 0})</span>
+        {!d.apps?.length ? <p className="hint">ninguém com o app aberto agora</p> : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15, marginBottom: 10 }}>
+            <thead><tr style={{ color: '#8fae9b', textAlign: 'left' }}><th>pessoa</th><th>celular</th><th>IP</th><th>aba</th><th>agora</th></tr></thead>
+            <tbody>
+              {d.apps.map((a) => (
+                <tr key={a.name + a.ip} style={{ borderTop: '1px solid #1f2d26' }}>
+                  <td><b>{a.name}</b></td>
+                  <td className="hint">{a.device || '—'}</td>
+                  <td className="hint">{a.ip}</td>
+                  <td className="hint">{TAB_NOME[a.tab] ?? a.tab}</td>
+                  <td>{a.ativo ? <span style={{ color: '#33e02a' }}>● ativo</span> : <span className="hint">em segundo plano · {a.seg}s</span>}
+                    {a.cam > 0 && <> · 📱 câmera {mb(a.cam)}</>}{a.intercom && <> · 🎧 intercom</>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <p className="hint">Câmeras de celular e intercom passam só pelo Wi-Fi do roteador (não gastam internet). Só a transmissão sobe pra internet.
           O Larix (celular sem fio pelo app) não aparece aqui — o consumo dele aparece no próprio app.</p>
       </section>

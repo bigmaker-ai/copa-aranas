@@ -11,8 +11,8 @@ import { obsRaw } from './obs.js';
  *  - internet disponível: teste na hora (botão) baixando/subindo dados de speed.cloudflare.com
  */
 
-type Kind = 'cam' | 'intercom' | 'view';
-interface Report { who: string; kind: Kind; name: string; tx: number; rx: number; at: number; detail?: string }
+type Kind = 'cam' | 'intercom' | 'view' | 'app';
+interface Report { who: string; kind: Kind; name: string; tx: number; rx: number; at: number; detail?: string; ip?: string; device?: string; tab?: string; visible?: boolean }
 
 const sh = (cmd: string, args: string[]) =>
   new Promise<string>((resolve) => {
@@ -121,14 +121,17 @@ export function registerRede(app: Express) {
   app.post('/api/rede/report', (req, res) => {
     const b = req.body ?? {};
     const who = String(b.who ?? '').slice(0, 60);
-    const kind = (['cam', 'intercom', 'view'] as const).find((k) => k === b.kind);
+    const kind = (['cam', 'intercom', 'view', 'app'] as const).find((k) => k === b.kind);
     if (!who || !kind) return res.json({ ok: false });
-    reports.set(`${kind}:${who}`, { who, kind, name: String(b.name ?? who).slice(0, 40), tx: Math.max(0, Number(b.tx) || 0), rx: Math.max(0, Number(b.rx) || 0), at: Date.now(), detail: b.detail ? String(b.detail).slice(0, 80) : undefined });
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].replace(/^::ffff:/, '').trim();
+    reports.set(`${kind}:${who}`, { who, kind, name: String(b.name ?? who).slice(0, 40), tx: Math.max(0, Number(b.tx) || 0), rx: Math.max(0, Number(b.rx) || 0), at: Date.now(), detail: b.detail ? String(b.detail).slice(0, 80) : undefined,
+      ip, device: b.device ? String(b.device).slice(0, 60) : undefined, tab: b.tab ? String(b.tab).slice(0, 20) : undefined, visible: b.visible !== false });
     res.json({ ok: true });
   });
   app.post('/api/rede/speedtest', async (_req, res) => res.json({ ok: true, speed: await speedTest() }));
   app.get('/api/rede', (_req, res) => {
-    for (const [k, r] of reports) if (Date.now() - r.at > 12_000) reports.delete(k);
+    // app: o navegador do celular em segundo plano avisa devagar (até 1 min) — guarda por 2 min
+    for (const [k, r] of reports) if (Date.now() - r.at > (r.kind === 'app' ? 120_000 : 12_000)) reports.delete(k);
     const list = [...reports.values()];
     const cams = list.filter((r) => r.kind === 'cam');
     const ic = list.filter((r) => r.kind === 'intercom');
@@ -138,6 +141,11 @@ export function registerRede(app: Express) {
       stream,
       cams: cams.map((r) => ({ name: r.name, kbps: r.tx, detail: r.detail })),
       intercom: ic.map((r) => ({ name: r.name, tx: r.tx, rx: r.rx })),
+      /** quem está com o APP DA EQUIPE aberto: nome, aparelho, IP, aba, ativo agora ou em segundo plano */
+      apps: list.filter((r) => r.kind === 'app').sort((a, z) => a.name.localeCompare(z.name, 'pt-BR')).map((r) => ({
+        name: r.name, device: r.device ?? '', ip: r.ip ?? '', tab: r.tab ?? '', ativo: !!r.visible && Date.now() - r.at < 25_000, seg: Math.round((Date.now() - r.at) / 1000),
+        cam: cams.find((c) => c.name === r.name)?.tx ?? 0, intercom: ic.some((c) => c.name === r.name),
+      })),
       totals: {
         camsKbps: sum(cams, 'tx'),
         // cada fala vai uma vez pra cada pessoa: o que todos enviam = o que passa no Wi-Fi

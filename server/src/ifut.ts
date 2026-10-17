@@ -40,6 +40,8 @@ interface Cache {
   at: number;
   champName: string;
   games: IfutGame[];
+  /** grupos da fase de classificação (Grupo A/B/C…) com os ids dos times — vazio = tabela única */
+  groups?: Array<{ name: string; teams: number[] }>;
 }
 type Preset = Pick<TeamInfo, 'name' | 'shortName' | 'city' | 'color' | 'secondaryColor' | 'logoUrl' | 'logoScale'>;
 
@@ -117,6 +119,21 @@ export async function loadGames(force = false): Promise<Cache & { stale: boolean
         phase: g.phase_order ?? null,
       })),
     };
+    // GRUPOS: o torneio da fase de rodadas → vagas (grupo + inscrição) → inscrição → time
+    try {
+      const g1 = (games as any[]).find((g) => (g.phase_order ?? 1) === 1 && g.tournament_id);
+      if (g1) {
+        const t = await getJson(`${API}/tournaments/${g1.tournament_id}`);
+        const fase = (t.phases ?? []).find((p: any) => p.id === g1.phase_id) ?? (t.phases ?? [])[0];
+        const regTeam = new Map<number, number>((t.registers ?? []).map((r: any) => [r.id, r.team_id]));
+        const spots = (t.spots ?? []) as Array<{ group_id: number; register_id: number; phase_id: number }>;
+        const grupos = ((fase?.groups ?? []) as Array<{ id: number; name: string }>).map((gr) => ({
+          name: String(gr.name ?? '').trim(),
+          teams: spots.filter((s) => s.group_id === gr.id && (!fase || s.phase_id === fase.id)).map((s) => regTeam.get(s.register_id)).filter((x): x is number => !!x),
+        })).filter((gr) => gr.teams.length);
+        if (grupos.length > 1) out.groups = grupos.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+      }
+    } catch { /* sem grupos: tabela única */ }
     mem = out;
     try {
       fs.writeFileSync(CACHE, JSON.stringify(out));

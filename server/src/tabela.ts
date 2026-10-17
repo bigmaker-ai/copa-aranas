@@ -26,6 +26,7 @@ const sameDay = (iso: string | null, d = new Date()) => !!iso && new Date(iso).t
 
 export function registerTabela(app: Express, deps: { get: () => OverlayState; cue: (c: Cue) => void }) {
   let cfg: Cfg = { auto: true, otherGoals: true, minGapSec: 90 };
+  let groups: Array<{ name: string; teams: number[] }> = [];
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { /* padrão */ }
   const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
 
@@ -56,6 +57,7 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     try {
       const c = await loadGames(force);
       champ = c.champName;
+      groups = c.groups ?? [];
       error = c.error ?? '';
       const prev = new Map(games.map((g) => [g.id, g]));
       games = c.games;
@@ -83,6 +85,14 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     const p = st.clock.period;
     return p !== 'PRE' && p !== 'FT' ? { home: st.score.home, away: st.score.away } : null;
   };
+
+  /** a classificação de CADA GRUPO (mesma conta da geral, só os times do grupo); sem grupos = uma tabela só */
+  function porGrupo(): Array<{ name: string; rows: TableRow[] }> {
+    const all = table();
+    if (!groups.length) return [{ name: '', rows: all }];
+    return groups.map((g) => ({ name: g.name, rows: all.filter((r) => g.teams.includes(r.id)) }));
+  }
+  const tituloDe = (grupo: string) => `${champ || 'CLASSIFICAÇÃO'}${grupo ? ` · ${grupo}` : ''}`.toUpperCase();
 
   /** a classificação agora (com os placares ao vivo) */
   function table(): TableRow[] {
@@ -114,22 +124,24 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
   }
 
   /* ── quando alguém passa alguém: anima ── */
-  let last: TableRow[] = [];
+  const last = new Map<string, TableRow[]>(); // por grupo
   let lastShow = 0;
-  let pendingShow: { before: TableRow[]; after: TableRow[]; mover?: number } | null = null;
+  let pendingShow: { before: TableRow[]; after: TableRow[]; mover?: number; grupo: string } | null = null;
   function check(_why: string) {
-    const now = table();
-    if (!last.length) { last = now; return; }
-    const pos = (list: TableRow[]) => new Map(list.map((r, i) => [r.id, i]));
-    const a = pos(last);
-    // quem subiu mais (só conta mudança de ORDEM)
-    let mover: number | undefined;
-    let best = 0;
-    for (const [i, r] of now.entries()) { const was = a.get(r.id); if (was != null && was - i > best) { best = was - i; mover = r.id; } }
-    if (mover != null && cfg.auto && deps.get().clock.period !== 'PRE') {
-      pendingShow = { before: pendingShow?.before ?? last, after: now, mover };
+    for (const g of porGrupo()) {
+      const now = g.rows;
+      const prev = last.get(g.name);
+      last.set(g.name, now);
+      if (!prev?.length) continue;
+      const a = new Map(prev.map((r, i) => [r.id, i]));
+      // quem subiu mais (só conta mudança de ORDEM dentro do grupo)
+      let mover: number | undefined;
+      let best = 0;
+      for (const [i, r] of now.entries()) { const was = a.get(r.id); if (was != null && was - i > best) { best = was - i; mover = r.id; } }
+      if (mover != null && cfg.auto && deps.get().clock.period !== 'PRE') {
+        pendingShow = { before: pendingShow?.grupo === g.name ? pendingShow.before : prev, after: now, mover, grupo: g.name };
+      }
     }
-    last = now;
   }
   // entra só ao vivo (sem replay), com intervalo mínimo entre uma e outra
   setInterval(() => {
@@ -139,11 +151,11 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     if (Date.now() - lastShow < cfg.minGapSec * 1000) return;
     const p = pendingShow;
     pendingShow = null;
-    show(p.before, p.after, p.mover);
+    show(p.before, p.after, p.mover, p.grupo);
   }, 1000);
-  function show(before: TableRow[], after: TableRow[], mover?: number) {
+  function show(before: TableRow[], after: TableRow[], mover?: number, grupo = '') {
     lastShow = Date.now();
-    deps.cue({ name: 'table', title: `${champ || 'CLASSIFICAÇÃO'}`.toUpperCase(), before, after, mover });
+    deps.cue({ name: 'table', title: tituloDe(grupo), before, after, mover });
     console.log(`[tabela] no ar${mover ? ` — ${after.find((r) => r.id === mover)?.name} subiu` : ''}`);
   }
 
@@ -183,7 +195,7 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
         const lv = live.get(g.id);
         return { id: g.id, home: g.home.name, away: g.away.name, date: g.date, homeScore: lv?.home ?? g.homeScore, awayScore: lv?.away ?? g.awayScore, finished: g.finished, manual: !!lv?.manual, league: isLeague(g) };
       });
-  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), others: others(), pending: !!pendingShow }));
+  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), groups: porGrupo(), others: others(), pending: !!pendingShow }));
   app.post('/api/tabela/cfg', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.auto === 'boolean') cfg.auto = b.auto;
@@ -207,10 +219,12 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     res.json({ ok: true, homeScore: next.home, awayScore: next.away });
   });
   /** mostra a tabela agora (botão do painel) */
-  app.post('/api/tabela/show', (_req, res) => {
-    const t = table();
-    show(t, t);
-    res.json({ ok: true });
+  /** mostra a tabela agora (de um grupo: { grupo: 'Grupo A' }; sem grupo = a primeira/única) */
+  app.post('/api/tabela/show', (req, res) => {
+    const gs = porGrupo();
+    const g = gs.find((x) => x.name === String(req.body?.grupo ?? '')) ?? gs[0];
+    show(g.rows, g.rows, undefined, g.name);
+    res.json({ ok: true, grupo: g.name });
   });
   app.post('/api/tabela/refresh', async (_req, res) => { await refresh(true); res.json({ ok: true, error }); });
 }
