@@ -35,6 +35,8 @@
   #angles button { flex: 1 1 30%; font-size: 13px; padding: 10px 4px; }
   #angles button:disabled { opacity: .35; }
   .air { display: flex; gap: 8px; }
+  #btnSplit { flex: 1; background: #0f2a12; border: 2px solid #33e02a; color: #b9f7b3; font-size: 16px; padding: 14px 6px; }
+  #btnSplit.on { background: #33e02a; color: #041004; }
   #btnAir { flex: 1; background: var(--red); border-color: var(--red); color: #fff; font-size: 18px; padding: 14px 8px; }
   #btnLive { flex: 1; background: #12301c; border: 2px solid var(--green); color: #c8ffc4; font-size: 18px; padding: 14px 8px; }
   /* lista */
@@ -82,6 +84,7 @@
     <div class="row hidden" id="angles" title="mesmo instante em outra câmera"></div>
     <div class="air">
       <button id="btnAir">▶ NO AR</button>
+      <button id="btnSplit">◧ DIVIDIDA</button>
       <button id="btnLive">◀ AO VIVO</button>
     </div>
   </div>
@@ -348,10 +351,25 @@
     v.pause();
     toast('✔ ao vivo');
   }
+  /* TELA DIVIDIDA: o jogo ao vivo de um lado e este replay do outro (de novo = sai) */
+  let split = false;
+  async function goSplit() {
+    if (!clipId) return toast('escolha um lance primeiro', true);
+    armed = true;
+    sendT = 0; send();
+    const r = await post('/api/dividida', { fonte: 'replay' });
+    if (!r.ok) return toast(r.error || 'não foi pro ar', true);
+    split = !split;
+    setOnAir(split);
+    paintSplit();
+    toast(split ? '✔ tela dividida NO AR' : '✔ ao vivo');
+  }
+  function paintSplit() { $('btnSplit').textContent = split ? '◀ SAIR DA DIVIDIDA' : '◧ DIVIDIDA'; $('btnSplit').classList.toggle('on', split); }
   $('btnAir').onclick = goAir;
   $('btnLive').onclick = goLive;
+  $('btnSplit').onclick = goSplit;
   function setOnAir(b) { onAir = b; document.body.classList.toggle('onair', b); }
-  async function pollInfo() { try { const r = await fetch('/api/studio/info').then((x) => x.json()); setOnAir(!!r.onAir); } catch { /* */ } }
+  async function pollInfo() { try { const r = await fetch('/api/studio/info').then((x) => x.json()); setOnAir(!!r.onAir); split = !!r.split; paintSplit(); } catch { /* */ } }
 
   $('btnBack').onclick = (e) => { e.stopPropagation(); if (history.length > 1) history.back(); else { window.close(); location.href = '/movel'; } };
   $('btnBack').addEventListener('pointerdown', (e) => e.stopPropagation());

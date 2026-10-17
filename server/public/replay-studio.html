@@ -51,6 +51,8 @@
   .dot.on { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .spacer { flex: 1; }
   #btnSave { background: #3a1d1d; border-color: #5a2a2a; font-weight: 700; }
+  #btnSplit { background: #0f2a12; border: 2px solid #33e02a; color: #b9f7b3; font-weight: 700; }
+  body.split #btnSplit { background: #33e02a; color: #041004; }
   #btnAir {
     background: var(--red); border-color: var(--red); color: #fff; font-weight: 900;
     letter-spacing: 1px; padding: 8px 18px; font-size: 14px;
@@ -207,6 +209,7 @@
   <button id="btnSave" title="Salva os últimos segundos do Replay Buffer do OBS">⏺ GRAVAR REPLAY</button>
   <label class="muted" title="Liga o selo REPLAY e o wipe do overlay ao entrar/sair"><input type="checkbox" id="chkSelo" checked> selo + wipe</label>
   <button id="btnAir" title="Corta o programa do OBS pra este replay (Enter)">▶ NO AR</button>
+  <button id="btnSplit" title="Tela dividida: o jogo ao vivo de um lado e este replay do outro">◧ DIVIDIDA</button>
   <button id="btnLive" title="Volta pra cena ao vivo (Esc)">AO VIVO</button>
   <details class="setup">
     <summary><span class="gear" title="Configurar a saída no OBS">⚙</span></summary>
@@ -1331,14 +1334,27 @@
     setOnAir(false);
     v.pause();
   }
+  /* TELA DIVIDIDA: o jogo ao vivo de um lado e este replay (com zoom, câmera lenta…) do outro */
+  async function goSplit() {
+    if (!clipId) return toast('escolha um clipe primeiro', true);
+    armed = true;
+    send();
+    const r = await post('/api/dividida', { fonte: 'replay' });
+    if (!r.ok) return toast(r.error || 'falhou', true);
+    setOnAir(!document.body.classList.contains('split'));
+    document.body.classList.toggle('split');
+  }
   $('btnAir').onclick = goAir;
   $('btnLive').onclick = goLive;
+  $('btnSplit').onclick = goSplit;
   function setOnAir(b) { onAir = b; document.body.classList.toggle('onair', b); }
   async function pollInfo() {
     try {
       const r = await fetch('/api/studio/info').then((x) => x.json());
       $('obsDot').classList.toggle('on', !!r.connected);
       setOnAir(!!r.onAir);
+      document.body.classList.toggle('split', !!r.split);
+      $('btnSplit').textContent = r.split ? '◀ SAIR DA DIVIDIDA' : '◧ DIVIDIDA';
       $('sceneName').textContent = r.scene;
       $('outUrl').textContent = r.outUrl;
       $('studioUrl').textContent = r.studioUrl;

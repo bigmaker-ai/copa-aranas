@@ -171,5 +171,5 @@ export function registerDividida(
 
   divididaAtual.on = () => on;
   divididaAtual.sair = sair;
-  return { on: () => on, sair };
+  return { on: () => on, sair, fonte: () => fonteAtual };
 }

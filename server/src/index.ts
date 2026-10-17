@@ -74,7 +74,7 @@ import { registerPenalties } from './penalties.js';
 import { registerCraque } from './craque.js';
 import { registerMarca } from './marca.js';
 import { registerDividida } from './dividida.js';
-import { DRONE_SOURCE } from './obs.js';
+import { DRONE_SOURCE, obsRaw } from './obs.js';
 import { registerBanco } from './banco.js';
 import { INICIO, INTERVALO, registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
@@ -562,6 +562,8 @@ async function goLive() {
 /** última vez que as barras de saída do replay foram mandadas (evita disparar duas vezes) */
 let lastExitAt = 0;
 app.post('/api/replay/live', async (_req, res) => {
+  // replay na TELA DIVIDIDA: sai com a animação (o jogo volta a ocupar a tela)
+  if (dividida.on() && dividida.fonte() === 'replay') return res.json(await dividida.sair());
   res.json(await goLive());
 });
 
@@ -911,7 +913,8 @@ app.get('/api/studio/info', async (req, res) => {
   res.json({
     ok: true,
     connected: obsStatus().connected,
-    onAir: await studioOnAir(),
+    onAir: (await studioOnAir()) || (dividida.on() && dividida.fonte() === 'replay'),
+    split: dividida.on() && dividida.fonte() === 'replay',
     scene: n.scene,
     source: n.source,
     outUrl: `http://127.0.0.1:${PORT}/replay-out`,
@@ -1196,6 +1199,13 @@ const dividida = registerDividida(app, {
   patch: (p) => broadcastState(store.patch(p as any)),
   airLock,
   fonte: async (f) => {
+    if (f === 'replay') {
+      // a saída do Replay Studio (o que está sendo navegado: posição, pausa, velocidade, zoom)
+      const src = studioNames().source;
+      const ins = await obsRaw().then((o) => o.call('GetInputList')).then((r: any) => (r.inputs as Array<{ inputName: string }>).map((i) => i.inputName)).catch(() => [] as string[]);
+      if (!ins.includes(src)) return { error: 'a saída do replay ainda não existe no OBS — rode o MONTAR TUDO no painel' };
+      return { source: src, label: 'REPLAY' };
+    }
     if (f === 'drone') {
       const h = await drone.health();
       if (h.level === 'sem') return { error: `não dá pra pôr o drone: ${h.why}` };
