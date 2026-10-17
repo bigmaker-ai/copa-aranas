@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
@@ -102,9 +103,26 @@ export function registerReplayCelular(
     save();
     res.json({ ok: true, airSec: cfg.airSec });
   });
+  /* MINIATURA de cada replay da lista: um quadro perto do FIM (onde está o lance), pequenininha */
+  const THUMBS = path.resolve(process.cwd(), 'cache', 'replay-thumbs');
+  app.get('/api/replay/phone/thumb/:id', async (req, res) => {
+    const r = history.find((x) => x.id === req.params.id);
+    if (!r || !fs.existsSync(r.path)) return res.status(404).end();
+    const out = path.join(THUMBS, `${r.id}.jpg`);
+    if (!fs.existsSync(out)) {
+      fs.mkdirSync(THUMBS, { recursive: true });
+      await new Promise((ok) => {
+        const p = spawn('ffmpeg', ['-v', 'error', '-y', '-sseof', '-4', '-i', r.path, '-frames:v', '1', '-vf', 'scale=192:-2', '-q:v', '5', out], { windowsHide: true, stdio: 'ignore' });
+        p.on('exit', ok); p.on('error', ok);
+      });
+    }
+    if (!fs.existsSync(out)) return res.status(404).end();
+    res.setHeader('cache-control', 'max-age=86400');
+    res.sendFile(out);
+  });
   app.get('/api/replay/phone', (_req, res) => {
     const view = (r: Rep) => ({
-      id: r.id, by: r.by, state: r.state, note: r.note, savedAt: r.savedAt, clean: r.clean,
+      id: r.id, by: r.by, state: r.state, note: r.note, savedAt: r.savedAt, clean: r.clean, thumb: `/api/replay/phone/thumb/${r.id}`,
       // em ms (o celular anima a contagem certinho entre uma consulta e outra)
       inMs: r.airAt && r.state === 'aguardando' ? Math.max(0, r.airAt - Date.now()) : null,
       inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null,

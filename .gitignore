@@ -89,3 +89,6 @@ server/spotify.json
 
 # porta fixa de cada câmera (por PC)
 server/portas-gravacao.json
+
+# miniaturas geradas (replays)
+server/cache/

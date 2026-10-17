@@ -207,10 +207,14 @@ export function createRecorder(o: RecorderOpts) {
     if (L) {
       // o ffmpeg já está ouvindo: liga a transmissão da cena no OBS + foto do "agora" a cada 2 s
       await sleep(600);
+      // cada tentativa tem limite de 15 s, e o vigia começa NA HORA: antes ele esperava a 1ª tentativa
+      // terminar — com o OBS ainda abrindo ela ficava pendurada e o vigia nunca começava (câmera limpa parada)
       const kick = async (forcar = false) => {
-        try { await L.afterSpawn(forcar); } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
+        try {
+          await Promise.race([L.afterSpawn(forcar), sleep(15_000).then(() => { throw new Error('o OBS não respondeu'); })]);
+        } catch (e) { lastError = `o OBS não começou a mandar a imagem: ${String((e as Error)?.message ?? e)}`; }
       };
-      await kick();
+      void kick();
       // VIGIA: o plugin do OBS desiste se tentou mandar antes do gravador estar ouvindo (ex.: OBS abriu
       // antes do sistema) ou se a conexão caiu. Sem imagem por 12 s → religa o envio no OBS sozinho.
       const spawnAt = Date.now();
