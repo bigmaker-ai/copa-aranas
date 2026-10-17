@@ -118,12 +118,19 @@ export function registerRede(app: Express) {
   }
 
   /* ── rotas ── */
+  /** nome de USUÁRIO do app por aparelho (IP) — a câmera do mesmo celular usa sem perguntar */
+  const nomePorIp = new Map<string, string>();
+  app.get('/api/rede/meu-nome', (req, res) => {
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].replace(/^::ffff:/, '').trim();
+    res.json({ ok: true, name: nomePorIp.get(ip) ?? '' });
+  });
   app.post('/api/rede/report', (req, res) => {
     const b = req.body ?? {};
     const who = String(b.who ?? '').slice(0, 60);
     const kind = (['cam', 'intercom', 'view', 'app'] as const).find((k) => k === b.kind);
     if (!who || !kind) return res.json({ ok: false });
     const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].replace(/^::ffff:/, '').trim();
+    if (kind === 'app' && b.name) nomePorIp.set(ip, String(b.name).slice(0, 40));
     reports.set(`${kind}:${who}`, { who, kind, name: String(b.name ?? who).slice(0, 40), tx: Math.max(0, Number(b.tx) || 0), rx: Math.max(0, Number(b.rx) || 0), at: Date.now(), detail: b.detail ? String(b.detail).slice(0, 80) : undefined,
       ip, device: b.device ? String(b.device).slice(0, 60) : undefined, tab: b.tab ? String(b.tab).slice(0, 20) : undefined, visible: b.visible !== false });
     res.json({ ok: true });

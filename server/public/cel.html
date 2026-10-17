@@ -230,7 +230,6 @@
         <div class="msg" id="icMsg"></div>
       </div>
 
-      <button id="btnName" style="background:transparent;font-size:13px">trocar meu nome</button>
       <button id="btnDel" class="danger">🗑 encerrar e apagar minha câmera</button>
     </div>
   </div>
@@ -269,13 +268,18 @@
 
   /* ── 1) nome → cria a cena no OBS ── */
   function showStep(n) {
+    const sabe = !!quem();
+    $('name').classList.toggle('hidden', sabe);
+    $('btnGo').textContent = sabe ? `LIGAR A CÂMERA (${quem()})` : 'CONFIRMAR E LIGAR A CÂMERA';
     $('step1').classList.toggle('hidden', n !== 1);
     $('step2').classList.toggle('hidden', n !== 2);
   }
   $('name').value = me?.name ?? '';
   $('btnGo').onclick = async () => {
-    const name = $('name').value.trim();
+    const name = quem() || $('name').value.trim();
     if (!name) return $('name').focus();
+    // guarda como usuário do app também (o app e a câmera usam o mesmo nome)
+    try { if (!nomeApp()) localStorage.setItem('aranas.equipe.me', JSON.stringify({ name })); } catch { /* */ }
     $('btnGo').disabled = true;
     say($('msg1'), 'criando a sua cena no OBS…', true);
     const r = await api('/api/celcam/register', { name, id: me?.name === name ? me.id : undefined });
@@ -286,7 +290,6 @@
     goFull();
     await start();
   };
-  $('btnName').onclick = () => { showStep(1); $('name').focus(); };
 
   /** tela cheia + trava deitado (Android; no iPhone o navegador não deixa travar) */
   function goFull() {
@@ -856,6 +859,13 @@
     say($('msg1'), 'ligando a câmera…', true);
     api('/api/celcam/register', { name: me.name, id: me.id }).then((r) => {
       if (r.ok) { me.scene = r.cam.scene; start(); } else { diag('recadastro falhou: ' + r.error); showStep(1); say($('msg1'), r.error); }
+    });
+  } else if (!nomeApp()) {
+    // o nome está no app, mas em outro endereço (memória separada): o PC sabe quem usa o app neste celular
+    say($('msg1'), 'ligando a câmera…', true);
+    api('/api/rede/meu-nome').then((r) => {
+      if (r.ok && r.name) { try { localStorage.setItem('aranas.equipe.me', JSON.stringify({ name: r.name })); } catch { /* */ } showStep(1); $('btnGo').onclick(); }
+      else showStep(1);
     });
   } else if (nomeApp()) {
     // já tem nome no app: liga a câmera direto com ele (a tela mostra "ligando…"; se falhar, a mensagem fica visível)
