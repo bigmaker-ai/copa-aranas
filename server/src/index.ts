@@ -87,6 +87,7 @@ import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
 import { registerDados } from './dados.js';
 import { registerSpotify } from './spotify.js';
+import { registerVinhetaIntervalo } from './vinheta-intervalo.js';
 import { registerAtualizar } from './atualizar.js';
 import { MDNS_NAME, startMdns } from './mdns.js';
 import { makeRostos, photoFallback } from './fotos.js';
@@ -1160,13 +1161,13 @@ app.post('/api/cena/apresentador', async (_req, res) => {
   if (program === live) return res.json({ ok: true });
   if (store.get().replay?.active || /replay|vinheta|melhores momentos/i.test(program)) { await goLive(); return res.json({ ok: true }); }
   if (program === PATRO_SCENE) return res.json(await patrocinio.set(false).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
-  res.json(await obsBackLive());
+  res.json(await voltarDoIntervalo());
 });
 app.post('/api/cena/principal', async (_req, res) => {
   const program = await currentProgramScene().catch(() => '');
   // patrocínio no ar: sai com a animação dele (a arte cresce até o buraco cobrir a tela)
   if (program === PATRO_SCENE) return res.json(await patrocinio.set(false).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
-  res.json(await obsBackLive());
+  res.json(await voltarDoIntervalo());
 });
 
 /* MONITOR DE REDE: quanto cada função usa agora (transmissão, câmeras de celular, intercom) */
@@ -1249,7 +1250,18 @@ const melhores = registerMelhores(app, {
   },
   liveScene: () => loadSettings().replay.liveScene,
 });
-const telas = registerTelas(app, { overlayBase: 'http://127.0.0.1:5173', liveScene: () => loadSettings().replay.liveScene });
+/* VINHETA SHOW DO INTERVALO na ida e na volta da tela de intervalo (card de patrocinador sorteado) */
+const vinhetaInt = registerVinhetaIntervalo(app, { liveScene: () => loadSettings().replay.liveScene });
+/** volta pra cena principal: saindo do INTERVALO, passa pela vinheta */
+async function voltarDoIntervalo(): Promise<{ ok: boolean; error?: string }> {
+  const program = await currentProgramScene().catch(() => '');
+  const live = loadSettings().replay.liveScene;
+  if (program === INTERVALO && live) {
+    try { await vinhetaInt.para(live); return { ok: true }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
+  }
+  return obsBackLive();
+}
+const telas = registerTelas(app, { overlayBase: 'http://127.0.0.1:5173', liveScene: () => loadSettings().replay.liveScene, vinheta: (to) => vinhetaInt.para(to), voltar: voltarDoIntervalo });
 
 /* reservas no rodapé: 1 min depois do início (vigia o relógio — vale botão ou voz) */
 registerBanco(app, {

@@ -57,13 +57,17 @@ export interface Piece {
 /**
  * Monta o vídeo. `onProgress(0–1)`. Devolve o caminho do .mp4.
  */
+/** onde o card entra na vinheta "Melhores momentos" (1920x1080): acima da caixa do texto, grande */
+const MM_CARD = { x: 300, y: 70, w: 860 };
+
 export async function buildHighlights(
   pieces: Piece[],
   outName: string,
   vinheta: string | undefined,
   onProgress: (p: number) => void,
   /** outDir = pasta do jogo (dentro da pasta geral); abertura = vinheta do COMEÇO; encerramento = do FIM */
-  opts: { outDir?: string; abertura?: string; encerramento?: string } = {},
+  /** cardAbertura/cardEncerramento: card de patrocinador (png) por cima da vinheta "Melhores momentos" */
+  opts: { outDir?: string; abertura?: string; encerramento?: string; cardAbertura?: string; cardEncerramento?: string } = {},
 ): Promise<{ ok: boolean; file?: string; seconds?: number; error?: string }> {
   const OUT = opts.outDir || OUT_DIR;
   if (!ffmpeg()) return { ok: false, error: 'ffmpeg não encontrado (instale os ajudantes na aba Preparar)' };
@@ -80,15 +84,23 @@ export async function buildHighlights(
       if (r.code !== 0) vin = null;
     }
     // vinhetas de ABERTURA e de ENCERRAMENTO (escolhidas no painel)
-    const prep = async (src: string | undefined, nome: string): Promise<string | null> => {
+    const prep = async (src: string | undefined, nome: string, card?: string): Promise<string | null> => {
       if (!src || !fs.existsSync(src)) return null;
       const out = path.join(tmp, nome);
+      // vinheta "Melhores momentos": o card do patrocinador entra GRANDE no espaço acima do texto
+      if (card && fs.existsSync(card) && /melhores momentos/i.test(path.basename(src))) {
+        const vf = NORM[NORM.indexOf('-vf') + 1];
+        const fc = `[0:v]${vf}[b];[1:v]scale=${MM_CARD.w}:-1,format=rgba,fade=t=in:st=0.35:d=0.35:alpha=1[c];[b][c]overlay=${MM_CARD.x}:${MM_CARD.y}:shortest=1,format=yuv420p[v]`;
+        const rest = NORM.filter((_, i) => i !== NORM.indexOf('-vf') && i !== NORM.indexOf('-vf') + 1);
+        const rc = await run(['-i', src, '-loop', '1', '-i', card, '-filter_complex', fc, '-map', '[v]', '-map', '0:a:0', ...rest, '-shortest', out]);
+        if (rc.code === 0) return out;
+      }
       let r = await run(['-i', src, '-map', '0:v:0', '-map', '0:a:0', ...NORM, out]);
       if (r.code !== 0) r = await run(['-i', src, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, out]);
       return r.code === 0 ? out : null;
     };
-    const ab = await prep(opts.abertura, 'abertura.mp4');
-    const enc = opts.encerramento === opts.abertura ? ab : await prep(opts.encerramento, 'encerramento.mp4');
+    const ab = await prep(opts.abertura, 'abertura.mp4', opts.cardAbertura);
+    const enc = opts.encerramento === opts.abertura && opts.cardEncerramento === opts.cardAbertura ? ab : await prep(opts.encerramento, 'encerramento.mp4', opts.cardEncerramento);
     if (ab) parts.push(ab);
     const inicio = parts.length;
     for (let i = 0; i < pieces.length; i++) {

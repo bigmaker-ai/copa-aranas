@@ -281,7 +281,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
     const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, vinheta('entre'), (p) => {
       hl.progress = p;
-    }, { outDir: hlDir(), abertura: vinheta('abertura'), encerramento: vinheta('encerramento') });
+    }, (() => { const [ca, ce] = doisCards(); return { outDir: hlDir(), abertura: vinheta('abertura'), encerramento: vinheta('encerramento'), cardAbertura: ca, cardEncerramento: ce }; })());
     data.hl[which] = r.ok
       ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now(), jogo: jogo.key }
       : { status: 'error', progress: 0, error: r.error, jogo: jogo.key };
@@ -296,9 +296,21 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   const VIN_DIR = () => dados('06 - Vinhetas transmissão');
   /** padrão: logo da Copa na abertura/encerramento; vinheta do replay entre os lances */
   const padrao = (q: Qual): string | undefined => {
+    // abertura/encerramento: a vinheta "Melhores momentos" (com o card do patrocinador); senão a logo da Copa
+    const mm = dados('06 - Vinhetas transmissão', 'Melhores momentos.mp4');
     const logo = dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
-    return q === 'entre' ? d.vinhetaFile() : fs.existsSync(logo) ? logo : d.vinhetaFile();
+    return q === 'entre' ? d.vinhetaFile() : fs.existsSync(mm) ? mm : fs.existsSync(logo) ? logo : d.vinhetaFile();
   };
+  /** dois cards de patrocinador DIFERENTES, sorteados (abertura / encerramento) */
+  function doisCards(): [string | undefined, string | undefined] {
+    const dir = path.resolve(process.cwd(), '../overlay/public/sponsors-arte/card-png');
+    let list: string[] = [];
+    try { list = fs.readdirSync(dir).filter((f) => f.endsWith('.png')).map((f) => path.join(dir, f)); } catch { /* sem cards */ }
+    if (!list.length) return [undefined, undefined];
+    const a = list[Math.floor(Math.random() * list.length)];
+    const resto = list.filter((f) => f !== a);
+    return [a, resto.length ? resto[Math.floor(Math.random() * resto.length)] : a];
+  }
   /** caminho real da vinheta escolhida (undefined = sem vinheta) */
   function vinheta(q: Qual): string | undefined {
     const v = data.vinhetas?.[q] ?? '';

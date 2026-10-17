@@ -27,7 +27,7 @@ const NOT_CAPTURE = /^(ffmpeg_source|vlc_source|browser_source|image_source|colo
 
 interface Cfg { adsFolder: string; autoMute: boolean; mute: string[] | null }
 
-export function registerTelas(app: Express, deps: { overlayBase: string; liveScene: () => string }) {
+export function registerTelas(app: Express, deps: { overlayBase: string; liveScene: () => string; vinheta?: (to: string) => Promise<boolean>; voltar?: () => Promise<{ ok: boolean; error?: string }> }) {
   let cfg: Cfg = { adsFolder: '', autoMute: true, mute: null };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
@@ -196,13 +196,15 @@ export function registerTelas(app: Express, deps: { overlayBase: string; liveSce
       const obs = await obsRaw();
       const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
       if (!scenes.includes(sc)) await setup(true);
-      await obs.call('SetCurrentProgramScene', { sceneName: sc });
+      // intervalo: entra com a vinheta "Show do intervalo" (card de um patrocinador sorteado)
+      if (sc === INTERVALO && deps.vinheta) await deps.vinheta(sc);
+      else await obs.call('SetCurrentProgramScene', { sceneName: sc });
       res.json({ ok: true });
     } catch (e) {
       res.json({ ok: false, error: String((e as Error)?.message ?? e) });
     }
   });
-  app.post('/api/telas/back', async (_req, res) => res.json(await obsBackLive()));
+  app.post('/api/telas/back', async (_req, res) => res.json(deps.voltar ? await deps.voltar() : await obsBackLive()));
 
   return { setup };
 }
