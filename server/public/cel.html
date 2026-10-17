@@ -606,6 +606,19 @@
     $('quality').disabled = true;
   }
 
+  /** gravando no celular: a imagem AO VIVO cai pra 720p — o celular não dá conta de codificar 1080p duas vezes
+   *  (a câmera caía pra 15 quadros e a cópia da galeria saía travada). Ao parar, volta. */
+  function aliviaAoVivo(on) {
+    for (const pc of pcs.values()) {
+      const sender = pc.getSenders().find((x) => x.track?.kind === 'video');
+      if (!sender) continue;
+      const p = sender.getParameters();
+      p.encodings = p.encodings?.length ? p.encodings : [{}];
+      p.encodings[0].scaleResolutionDownBy = on ? 1.5 : 1;
+      p.encodings[0].maxBitrate = on || quality === '720' ? 3_500_000 : 6_000_000;
+      sender.setParameters(p).catch(() => {});
+    }
+  }
   let ligandoRec = false;
   async function startRec() {
     // um pedido só (o GRAVAR e o "entrou no ar" chegam juntos)
@@ -617,6 +630,7 @@
       if (!r.ok) { say($('msg2'), r.error + ' — gravando só no celular'); diag('gravar: ' + r.error); }
       rec = { t0: Date.now(), id: r.id || carimbo(Date.now()), pc: !!r.ok, who: me.name };
       paintRec();
+      aliviaAoVivo(true);
       try { await gravaLocal(rec); } catch (e) { diag('gravação local falhou: ' + (e.message || e)); }
     } finally { ligandoRec = false; }
   }
@@ -626,6 +640,7 @@
     rec = null;
     paintRec();
     if (R.mr && R.mr.state !== 'inactive') R.mr.stop();
+    aliviaAoVivo(false);
     $('btnFlip').disabled = false;
     $('quality').disabled = false;
     diag('PARAR apertado');
@@ -858,7 +873,7 @@
     $('name').value = me.name;
     say($('msg1'), 'ligando a câmera…', true);
     api('/api/celcam/register', { name: me.name, id: me.id }).then((r) => {
-      if (r.ok) { me.scene = r.cam.scene; start(); } else { diag('recadastro falhou: ' + r.error); showStep(1); say($('msg1'), r.error); }
+      if (r.ok) { me = { id: r.cam.id, name: r.cam.name, scene: r.cam.scene }; try { localStorage.setItem(KEY, JSON.stringify(me)); } catch { /* */ } start(); } else { diag('recadastro falhou: ' + r.error); showStep(1); say($('msg1'), r.error); }
     });
   } else if (!nomeApp()) {
     // o nome está no app, mas em outro endereço (memória separada): o PC sabe quem usa o app neste celular
