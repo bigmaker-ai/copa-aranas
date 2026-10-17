@@ -185,7 +185,8 @@ export function registerCelcam(
   /** quantas telas (fonte do OBS) estão esperando/recebendo essa câmera */
   const viewers = (id: string) => deps.hub.list().filter((c) => c.cel?.cam === id && c.cel.role === 'sub').length;
 
-  app.get('/cel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cel.html')));
+  // no-store: o celular nunca fica com a página velha guardada
+  app.get('/cel', (_req, res) => { res.setHeader('cache-control', 'no-store'); res.sendFile(path.resolve(process.cwd(), 'public/cel.html')); });
   /** versão da página da câmera — o celular compara e mostra "toque pra atualizar" */
   const versaoVista = new Map<string, number>(); // celular (IP) → última vez que a página NOVA perguntou
   app.get('/api/cel/versao', (req, res) => {

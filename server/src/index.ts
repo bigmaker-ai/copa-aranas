@@ -1031,7 +1031,7 @@ const equipe = registerEquipe(app, {
   atemProgram: (n) => atem.program(n),
   liveScene: () => loadSettings().replay.liveScene,
 });
-app.get('/movel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/movel.html')));
+app.get('/movel', (_req, res) => { res.setHeader('cache-control', 'no-store'); res.sendFile(path.resolve(process.cwd(), 'public/movel.html')); });
 /* app da equipe como ÍCONE na tela inicial do celular (Android/iPhone): abre direto em /movel, sem QR code */
 app.get('/movel.webmanifest', (_req, res) => {
   res.setHeader('content-type', 'application/manifest+json');

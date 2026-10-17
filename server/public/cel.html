@@ -428,11 +428,14 @@
     try {
       const r = await (await fetch('/api/cel/versao', { cache: 'no-store' })).json();
       if (!versao0) { versao0 = r.v; return; }
-      if (r.v && r.v !== versao0) $('updBar').classList.remove('hidden');
+      if (r.v && r.v !== versao0) {
+        if (!rec && !document.body.classList.contains('onair')) { diag('atualizando a página sozinho'); location.reload(); return; }
+        $('updBar').classList.remove('hidden');
+      }
     } catch { /* */ }
   }
   confereVersao();
-  setInterval(confereVersao, 30_000);
+  setInterval(confereVersao, 15_000);
   $('updBar').onclick = () => {
     if (rec) { say($('msg2'), 'pare a gravação antes de atualizar'); return; }
     if (document.body.classList.contains('onair')) { say($('msg2'), 'sua câmera está NO AR — volte antes de atualizar'); return; }
@@ -559,7 +562,7 @@
      O OBS já grava a câmera de cada celular o tempo todo. O GRAVAR só marca o INÍCIO e o FIM; o PC recorta
      esse trecho e ele vira um take na aba Replay ("Takes dos cinegrafistas") e no editor rápido.
      O celular não grava, não baixa e não manda arquivo nenhum (a imagem já está no PC). */
-  let rec = null; // { t0 }
+  var rec = null; // { t0 }  (var: usado antes, na checagem de versão)
   const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const fmtMB = (b) => b > 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`;
   async function opfs() { try { return await navigator.storage?.getDirectory?.(); } catch { return null; } }
@@ -569,6 +572,7 @@
     if (rec || ligandoRec || !me) return;
     ligandoRec = true;
     try {
+      diag('GRAVAR apertado');
       const r = await api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'inicio' });
       if (!r.ok) { say($('msg2'), r.error); diag('gravar: ' + r.error); return; }
       rec = { t0: Date.now() };
@@ -580,7 +584,9 @@
     rec = null;
     paintRec();
     say($('msg2'), '✂ salvando o take no PC…', true);
+    diag('PARAR apertado');
     api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'fim' })
+      .then((r) => { if (!r.ok) diag('take falhou: ' + r.error); return r; })
       .then((r) => say($('msg2'), r.ok ? '✔ take salvo no PC — aba Replay → Takes dos cinegrafistas' : r.error, r.ok));
   }
   const recSecs = () => (Date.now() - rec.t0) / 1000;
