@@ -62,8 +62,8 @@ export async function buildHighlights(
   outName: string,
   vinheta: string | undefined,
   onProgress: (p: number) => void,
-  /** outDir = pasta do jogo (dentro da pasta geral); abertura = vinheta do COMEÇO e do FIM do vídeo */
-  opts: { outDir?: string; abertura?: string } = {},
+  /** outDir = pasta do jogo (dentro da pasta geral); abertura = vinheta do COMEÇO; encerramento = do FIM */
+  opts: { outDir?: string; abertura?: string; encerramento?: string } = {},
 ): Promise<{ ok: boolean; file?: string; seconds?: number; error?: string }> {
   const OUT = opts.outDir || OUT_DIR;
   if (!ffmpeg()) return { ok: false, error: 'ffmpeg não encontrado (instale os ajudantes na aba Preparar)' };
@@ -79,14 +79,16 @@ export async function buildHighlights(
       const r = await run(['-i', vinheta, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, vin]);
       if (r.code !== 0) vin = null;
     }
-    // vinheta de ABERTURA/ENCERRAMENTO (logo da Copa) — começa e termina o vídeo
-    let ab: string | null = null;
-    if (opts.abertura && fs.existsSync(opts.abertura)) {
-      ab = path.join(tmp, 'abertura.mp4');
-      let r = await run(['-i', opts.abertura, '-map', '0:v:0', '-map', '0:a:0', ...NORM, ab]);
-      if (r.code !== 0) r = await run(['-i', opts.abertura, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, ab]);
-      if (r.code !== 0) ab = null;
-    }
+    // vinhetas de ABERTURA e de ENCERRAMENTO (escolhidas no painel)
+    const prep = async (src: string | undefined, nome: string): Promise<string | null> => {
+      if (!src || !fs.existsSync(src)) return null;
+      const out = path.join(tmp, nome);
+      let r = await run(['-i', src, '-map', '0:v:0', '-map', '0:a:0', ...NORM, out]);
+      if (r.code !== 0) r = await run(['-i', src, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-map', '0:v:0', '-map', '1:a:0', ...NORM, out]);
+      return r.code === 0 ? out : null;
+    };
+    const ab = await prep(opts.abertura, 'abertura.mp4');
+    const enc = opts.encerramento === opts.abertura ? ab : await prep(opts.encerramento, 'encerramento.mp4');
     if (ab) parts.push(ab);
     const inicio = parts.length;
     for (let i = 0; i < pieces.length; i++) {
@@ -104,7 +106,7 @@ export async function buildHighlights(
       onProgress((i + 1) / (pieces.length + 1));
     }
     if (parts.length === inicio) return { ok: false, error: 'não consegui cortar nenhum lance' };
-    if (ab) parts.push(ab);
+    if (enc) parts.push(enc);
     const list = path.join(tmp, 'lista.txt');
     fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
     const file = path.join(OUT, `${outName}.mp4`);

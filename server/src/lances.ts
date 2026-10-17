@@ -3,7 +3,8 @@ import path from 'node:path';
 import type { Express } from 'express';
 import type { OverlayState, StudioState } from '@aranas/shared';
 import { buildHighlights, duration, type Piece } from './highlights.js';
-import { dados } from './dados.js';
+import { dados, pastaGeral } from './dados.js';
+import { pickFile } from './pasta.js';
 
 /**
  * LANCES — marcados SOZINHOS (gol/cartão confirmados, frases de lance do narrador) ou por um
@@ -90,7 +91,8 @@ export interface LancesApi {
 }
 
 export function registerLances(app: Express, d: Deps): LancesApi {
-  let data: { lances: Lance[]; autoGoal: boolean; hl: Record<string, HL>; tailSec?: number } = {
+  /** vinhetas dos melhores momentos: '' = padrão, 'nenhuma' = sem, ou arquivo (relativo à pasta geral se estiver dentro dela) */
+  let data: { lances: Lance[]; autoGoal: boolean; hl: Record<string, HL>; tailSec?: number; vinhetas?: { abertura?: string; entre?: string; encerramento?: string } } = {
     lances: [], autoGoal: true, hl: { '1T': { status: 'idle', progress: 0 }, jogo: { status: 'idle', progress: 0 } },
   };
   try {
@@ -277,10 +279,9 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     const tag = m ? `${m.homeName}-x-${m.awayName}`.replace(/[^\w-]+/g, '_') : new Date().toISOString().slice(0, 10);
     // nome novo a cada montagem: o OBS pode estar segurando o vídeo anterior (cena dos melhores momentos)
     const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
-    const abertura = dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
-    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, d.vinhetaFile(), (p) => {
+    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, vinheta('entre'), (p) => {
       hl.progress = p;
-    }, { outDir: hlDir(), abertura: fs.existsSync(abertura) ? abertura : d.vinhetaFile() });
+    }, { outDir: hlDir(), abertura: vinheta('abertura'), encerramento: vinheta('encerramento') });
     data.hl[which] = r.ok
       ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now(), jogo: jogo.key }
       : { status: 'error', progress: 0, error: r.error, jogo: jogo.key };
@@ -288,6 +289,86 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     // o anterior sai (se o OBS ainda estiver com ele aberto, fica pra próxima limpeza)
     if (r.ok && prevFile && prevFile !== r.file) setTimeout(() => { try { fs.rmSync(prevFile, { force: true }); } catch { /* em uso */ } }, 8000);
   }
+  /* ── VINHETAS dos melhores momentos (escolhidas no painel) ── */
+  type Qual = 'abertura' | 'entre' | 'encerramento';
+  const QUAIS = ['abertura', 'entre', 'encerramento'] as const;
+  const VID = /\.(mp4|mov|webm|mkv|m4v)$/i;
+  const VIN_DIR = () => dados('06 - Vinhetas transmissão');
+  /** padrão: logo da Copa na abertura/encerramento; vinheta do replay entre os lances */
+  const padrao = (q: Qual): string | undefined => {
+    const logo = dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
+    return q === 'entre' ? d.vinhetaFile() : fs.existsSync(logo) ? logo : d.vinhetaFile();
+  };
+  /** caminho real da vinheta escolhida (undefined = sem vinheta) */
+  function vinheta(q: Qual): string | undefined {
+    const v = data.vinhetas?.[q] ?? '';
+    if (v === 'nenhuma') return undefined;
+    if (!v) return padrao(q);
+    const f = path.isAbsolute(v) ? v : dados(v);
+    return fs.existsSync(f) ? f : padrao(q); // arquivo sumiu (outro PC) → a padrão
+  }
+  /** guarda relativo à pasta geral (continua valendo noutro PC) */
+  const guardar = (f: string) => {
+    const rel = path.relative(pastaGeral(), f);
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : f;
+  };
+  function opcoes(): Array<{ id: string; nome: string }> {
+    const out: Array<{ id: string; nome: string }> = [];
+    const walk = (dir: string, depth: number) => {
+      let ents: fs.Dirent[] = [];
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory() && depth < 2 && !/after effects|salvamento/i.test(e.name)) walk(full, depth + 1);
+        else if (e.isFile() && VID.test(e.name)) out.push({ id: guardar(full), nome: path.relative(VIN_DIR(), full) });
+      }
+    };
+    walk(VIN_DIR(), 0);
+    return out.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  app.get('/api/melhores/vinhetas', (_req, res) => {
+    const v = data.vinhetas ?? {};
+    const nome = (f?: string) => (f ? path.basename(f) : 'sem vinheta');
+    res.json({
+      ok: true, opcoes: opcoes(), pasta: VIN_DIR(),
+      escolha: { abertura: v.abertura ?? '', entre: v.entre ?? '', encerramento: v.encerramento ?? '' },
+      usando: { abertura: nome(vinheta('abertura')), entre: nome(vinheta('entre')), encerramento: nome(vinheta('encerramento')) },
+      padrao: { abertura: nome(padrao('abertura')), entre: nome(padrao('entre')), encerramento: nome(padrao('encerramento')) },
+    });
+  });
+  app.post('/api/melhores/vinhetas', (req, res) => {
+    const nv = { ...(data.vinhetas ?? {}) };
+    for (const q of QUAIS) {
+      const v = req.body?.[q];
+      if (typeof v !== 'string') continue;
+      if (!v || v === 'nenhuma') { nv[q] = v; continue; }
+      const f = path.isAbsolute(v) ? v : dados(v);
+      if (!fs.existsSync(f)) return res.json({ ok: false, error: `arquivo não encontrado: ${v}` });
+      nv[q] = guardar(f);
+    }
+    data.vinhetas = nv;
+    save();
+    res.json({ ok: true });
+  });
+  /** janela do Windows (no PC) pra escolher um vídeo de qualquer lugar */
+  app.post('/api/melhores/vinhetas/procurar', async (req, res) => {
+    const q = QUAIS.find((x) => x === req.body?.qual);
+    if (!q) return res.json({ ok: false, error: 'qual vinheta?' });
+    const r = await pickFile(`Vinheta dos melhores momentos — ${q === 'entre' ? 'entre os lances' : q}`, fs.existsSync(VIN_DIR()) ? VIN_DIR() : pastaGeral());
+    if (!r.ok || !r.file) return res.json({ ok: false, error: r.error || 'nenhum arquivo escolhido' });
+    if (!VID.test(r.file)) return res.json({ ok: false, error: 'escolha um vídeo (mp4, mov, webm…)' });
+    data.vinhetas = { ...(data.vinhetas ?? {}), [q]: guardar(r.file) };
+    save();
+    res.json({ ok: true });
+  });
+  /** assistir a vinheta escolhida no painel */
+  app.get('/api/melhores/vinhetas/ver', (req, res) => {
+    const q = QUAIS.find((x) => x === req.query.qual);
+    const f = q ? vinheta(q) : undefined;
+    if (!f) return res.status(404).end();
+    res.sendFile(f);
+  });
+
   function buildFor(which: '1T' | 'jogo') {
     if (data.hl[which]?.status === 'building') return;
     build(which).catch((e) => {

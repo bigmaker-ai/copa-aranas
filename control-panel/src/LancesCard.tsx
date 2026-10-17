@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { VinhetasHL } from './VinhetasHL.js';
 import { httpBase } from './serverAddr.js';
 
 /**
@@ -122,6 +123,9 @@ export function LancesCard() {
       <HLRow which="1T" title="1º tempo" />
       <HLRow which="jogo" title="Jogo inteiro" />
       <MMBar />
+
+      <span className="field">vinhetas dos melhores momentos</span>
+      <VinhetasHL />
 
       <span className="field">lances ({lances.length})</span>
       {!lances.length && <p className="hint">Nenhum lance ainda.</p>}

@@ -145,10 +145,12 @@
   .avatar { width: 38px; height: 38px; min-height: 0; border-radius: 50%; padding: 0; flex: none; font: 400 17px var(--disp); background: var(--s3); border: 1px solid var(--line2); color: var(--text); }
   .tabs { position: sticky; top: calc(var(--top) + env(safe-area-inset-top)); z-index: 39; display: flex; gap: 0; margin: 0 -16px 16px; padding: 0 4px;
     background: rgba(9,12,11,.94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid var(--line);
-    overflow-x: auto; scrollbar-width: none; }
+    overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { flex: 1 1 0; min-width: 0; width: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; border-radius: 0;
-    padding: 9px 2px 10px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: -.2px; position: relative; white-space: nowrap; }
+  /* tem mais abas pro lado → borda esmaecida (some quando chega no fim) */
+  .tabs.more { -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent); mask-image: linear-gradient(90deg, #000 84%, transparent); }
+  .tabs button { flex: 1 0 74px; min-width: 74px; width: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; border-radius: 0;
+    padding: 9px 8px 10px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: -.2px; position: relative; white-space: nowrap; }
   .tabs button::before { width: 22px; height: 22px; }
   .tabs button.on { color: var(--text); }
   .tabs button.on::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--green); }
@@ -899,6 +901,8 @@
     $('paneCq').classList.toggle('hidden', t !== 'cq');
     $('tabCq').classList.toggle('on', t === 'cq');
     if (t === 'cq') pollCq();
+    // aba aberta sempre à vista (a barra rola pro lado quando não cabe)
+    try { document.querySelector('.tabs button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* */ }
     $('tabDr').classList.toggle('on', t === 'dr');
     if (t === 'dr') droneOpen(); else droneClose();
     $('tabSub').classList.toggle('on', t === 'sub');
@@ -925,6 +929,9 @@
   $('tabMu').onclick = () => showTab('mu');
   $('tabEsc').onclick = () => showTab('esc');
   $('tabSub').onclick = () => showTab('sub');
+  $('tabCq').onclick = () => showTab('cq');
+  { const tb = document.querySelector('.tabs'); const more = () => tb.classList.toggle('more', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 8); tb.addEventListener('scroll', more, { passive: true }); window.addEventListener('resize', more); setTimeout(more, 300); }
+  $('tabDr').onclick = () => showTab('dr');
 
   /* ── ABA SUBSTITUIÇÃO ── */
   const SUBKEY = () => `aranas.subs.${st?.match?.ifutId || nrm(st?.teams?.home?.name) + 'x' + nrm(st?.teams?.away?.name)}`;

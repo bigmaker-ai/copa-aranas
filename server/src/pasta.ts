@@ -37,11 +37,11 @@ public static class CopaPick {
   }
   [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
   static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem item);
-  public static string Pick(IntPtr owner, string title, string start) {
+  public static string Pick(IntPtr owner, string title, string start, bool file) {
     var d = (IFileDialog)new FileOpenDialogRCW();
-    d.SetOptions(0x20 | 0x40 | 0x800); // escolher PASTA · só pastas de verdade · precisa existir
+    d.SetOptions(file ? (uint)(0x40 | 0x800 | 0x1000) : (uint)(0x20 | 0x40 | 0x800)); // PASTA (ou ARQUIVO) · só de verdade · precisa existir
     d.SetTitle(title);
-    d.SetOkButtonLabel("Usar esta pasta");
+    d.SetOkButtonLabel(file ? "Usar este arquivo" : "Usar esta pasta");
     try {
       IShellItem f; SHCreateItemFromParsingName(start, IntPtr.Zero, new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), out f);
       d.SetFolder(f);
@@ -53,7 +53,7 @@ public static class CopaPick {
   }
 }`;
 
-export function pickFolder(title: string, start: string): Promise<{ ok: boolean; folder?: string; error?: string }> {
+export function pickFolder(title: string, start: string, file = false): Promise<{ ok: boolean; folder?: string; error?: string }> {
   if (open) return Promise.resolve({ ok: false, error: 'a janela de escolher pasta já está aberta no PC da transmissão' });
   const esc = (s: string) => s.replace(/'/g, "''");
   const ps = [
@@ -63,7 +63,7 @@ export function pickFolder(title: string, start: string): Promise<{ ok: boolean;
     // dona invisível "sempre na frente": a janela abre por cima do OBS e do navegador
     '$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Width=1;Height=1;StartPosition="CenterScreen";Opacity=0}',
     '$o.Show();$o.Activate()',
-    `$r=[CopaPick]::Pick($o.Handle,'${esc(title)}','${esc(start)}')`,
+    `$r=[CopaPick]::Pick($o.Handle,'${esc(title)}','${esc(start)}',$${file ? 'true' : 'false'})`,
     '$o.Close()',
     'if($r){ $r }',
   ].join('\n');
@@ -87,4 +87,9 @@ export function pickFolder(title: string, start: string): Promise<{ ok: boolean;
     });
     p.on('error', (e) => { clearTimeout(t); open = null; resolve({ ok: false, error: e.message }); });
   });
+}
+
+/** mesma janela, escolhendo um ARQUIVO (ex.: a vinheta dos melhores momentos) */
+export function pickFile(title: string, start: string): Promise<{ ok: boolean; file?: string; error?: string }> {
+  return pickFolder(title, start, true).then((r) => ({ ok: r.ok, file: r.folder, error: r.error }));
 }
