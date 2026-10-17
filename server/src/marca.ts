@@ -11,7 +11,7 @@ import { pastaGeral } from './dados.js';
  * tamanho e transparência. A imagem escolhida é copiada pra overlay/public/marca (o overlay serve de lá).
  */
 const DIR = path.resolve(process.cwd(), '../overlay/public/marca');
-const PADRAO = { on: true, url: '/competition/copa-aranas.png', size: 120, opacity: 0.85 };
+const PADRAO = { on: true, url: '/competition/copa-aranas.png', size: 80, opacity: 0.85 };
 
 export function registerMarca(app: Express, deps: { get: () => OverlayState; patch: (p: Partial<OverlayState>) => void }) {
   const cur = () => ({ ...PADRAO, ...(deps.get().marca ?? {}) });

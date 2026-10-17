@@ -207,8 +207,9 @@ export function OverlayApp() {
       <CraqueLayer state={state} />
       {/* MARCA D'ÁGUA: logo pequena no canto superior direito durante o jogo (o placar fica à esquerda) */}
       {(() => {
-        const m = state.marca ?? { on: true, url: '/competition/copa-aranas.png', size: 120, opacity: 0.85 };
-        const show = m.on && !!m.url && !!vis.scoreboard && !state.penalties?.active;
+        const m = state.marca ?? { on: true, url: '/competition/copa-aranas.png', size: 80, opacity: 0.85 };
+        // o tempo TODO (não depende do placar)
+        const show = m.on && !!m.url;
         return (
           <img src={m.url} alt="" style={{
             position: 'absolute', top: 42, right: 52, height: m.size, maxWidth: m.size * 2.2, objectFit: 'contain',

@@ -378,8 +378,10 @@
   .escBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .escBtns .big { grid-column: 1 / -1; background: var(--green); color: #031a03; border-color: var(--green); min-height: 60px; font-size: 16px; }
   .escBtns .off { grid-column: 1 / -1; background: transparent; color: #ff8a80; border-color: rgba(255,69,58,.3); }
-  .plist { font-size: 14px; line-height: 1.8; columns: 2; column-gap: 14px; margin-top: 4px; }
-  .plist .p { break-inside: avoid; color: var(--dim); }
+  .plist { font-size: 15px; line-height: 1.5; margin-top: 4px; }
+  .plist .p .fn { margin-left: auto; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--green); background: var(--green-d); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .plist .p { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .plist .p b { min-width: 24px; }
   .plist .p.shown { color: var(--text); font-weight: 650; }
   .plist .p.next { color: var(--green); font-weight: 700; }
   .plist b { display: inline-block; min-width: 26px; font: 400 15px var(--disp); color: var(--muted); }
@@ -1094,6 +1096,27 @@
   };
 
   /* ── ABA ESCALAÇÃO ── */
+  /** função no campo pela formação e pela ordem da escalação (igual a shared/src/funcao.ts) */
+  function funcaoNaFormacao(formation, index) {
+    if (index === 0) return 'GOLEIRO';
+    const linhas = String(formation || '').split('-').map(Number).filter((n) => n > 0);
+    if (!linhas.length) return '';
+    let i = index - 1, L = 0;
+    while (L < linhas.length && i >= linhas[L]) { i -= linhas[L]; L++; }
+    if (L >= linhas.length) return '';
+    const n = linhas[L], k = linhas.length;
+    const ponta = (e, d, m) => (i === 0 ? e : i === n - 1 ? d : m);
+    if (L === 0) return n === 4 ? ponta('LATERAL ESQ.', 'LATERAL DIR.', 'ZAGUEIRO') : n >= 5 ? ponta('ALA ESQ.', 'ALA DIR.', 'ZAGUEIRO') : 'ZAGUEIRO';
+    if (L === k - 1 && k > 1) return n === 1 ? 'CENTROAVANTE' : n === 3 ? ponta('PONTA ESQ.', 'PONTA DIR.', 'CENTROAVANTE') : 'ATACANTE';
+    if (k === 3) {
+      if (n <= 2) return 'VOLANTE';
+      if (n === 3) return i === 1 ? 'VOLANTE' : 'MEIO-CAMPO';
+      if (n === 4) return ponta('MEIA ESQ.', 'MEIA DIR.', 'VOLANTE');
+      return ponta('ALA ESQ.', 'ALA DIR.', i === Math.floor(n / 2) ? 'VOLANTE' : 'MEIO-CAMPO');
+    }
+    if (L === 1) return n <= 2 ? 'VOLANTE' : i === Math.floor(n / 2) ? 'VOLANTE' : 'MEIO-CAMPO';
+    return n === 3 ? ponta('MEIA ESQ.', 'MEIA DIR.', 'MEIA') : 'MEIA';
+  }
   function paintEsc() {
     if (!st) return;
     const b = st.lineupBoard || {};
@@ -1109,7 +1132,7 @@
     $('escStatus').textContent = !b.visible ? 'fora do ar' : step <= 1 ? 'no ar: campo + comissão + reservas' : `no ar: ${shown} de ${starters.length} titulares`;
     $('escNext').textContent = !b.visible ? 'Mostrar a escalação' : shown >= starters.length ? 'Todos na tela' : `Próximo: ${starters[shown]?.number ?? ''} ${starters[shown]?.name ?? ''}`;
     $('escList').innerHTML = starters.length
-      ? starters.map((p, i) => `<div class="p ${b.visible && i < shown ? 'shown' : b.visible && i === shown ? 'next' : ''}"><b>${p.number}</b>${p.name}</div>`).join('')
+      ? starters.map((p, i) => `<div class="p ${b.visible && i < shown ? 'shown' : b.visible && i === shown ? 'next' : ''}"><b>${p.number}</b>${p.name}<span class="fn">${funcaoNaFormacao(b.formation, i)}</span></div>`).join('')
       : '<div class="hint">escalação ainda não montada — toque na engrenagem</div>';
   }
   const escApi = async (path, body, okMsg) => {

@@ -7,7 +7,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import type { LineupSlot, StaffMember } from '@aranas/shared';
+import { funcaoNaFormacao, type LineupSlot, type StaffMember } from '@aranas/shared';
 import { FONT_CONDENSED, FONT_DISPLAY, copa } from '../theme.js';
 import { fieldMarkings, formationSlots, type SlotPos } from './fieldLayout.js';
 import { LITE } from '../../env.js';
@@ -97,10 +97,11 @@ const FieldGraphic: React.FC<{ shown: boolean }> = ({ shown }) => {
 
 /* ───────────────────────── card de jogador ───────────────────────── */
 
-const PlayerCard: React.FC<{ slot: SlotPos; player: LineupSlot; shown: boolean }> = ({
+const PlayerCard: React.FC<{ slot: SlotPos; player: LineupSlot; shown: boolean; funcao?: string }> = ({
   slot,
   player,
   shown,
+  funcao,
 }) => {
   const src = asset(player.photo);
   // IMPORTANTE: compõe a âncora -50%/-70% COM a animação (não sobrescrever o transform)
@@ -168,6 +169,31 @@ const PlayerCard: React.FC<{ slot: SlotPos; player: LineupSlot; shown: boolean }
             {player.name}
           </span>
         </div>
+
+        {/* FUNÇÃO no campo (pela formação e pela ordem da escalação) — etiqueta em cima da placa do nome */}
+        {funcao ? (
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              bottom: NAMEBAR_H - 9,
+              transform: 'translateX(-50%)',
+              background: copa.green,
+              color: '#041004',
+              fontFamily: FONT_CONDENSED,
+              fontWeight: 700,
+              fontSize: 15,
+              letterSpacing: 1.5,
+              padding: '1px 9px',
+              borderRadius: 6,
+              whiteSpace: 'nowrap',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.6)',
+              zIndex: 2,
+            }}
+          >
+            {funcao}
+          </div>
+        ) : null}
 
         {/* número — sobreposto ao ombro sup. esquerdo: número + foto + nome = um conjunto */}
         <div
@@ -507,7 +533,7 @@ export const LineupBoard: React.FC<LineupBoardProps> = (props) => {
       <FieldGraphic shown={step >= 1} />
 
       {starters.map((p, i) => (
-        <PlayerCard key={`${i}-${p.number}`} slot={slots[i]} player={p} shown={step >= 2 + i} />
+        <PlayerCard key={`${i}-${p.number}`} slot={slots[i]} player={p} shown={step >= 2 + i} funcao={funcaoNaFormacao(props.formation, i)} />
       ))}
 
       <Header props={props} shown={step >= 1} />
