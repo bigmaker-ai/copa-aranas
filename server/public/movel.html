@@ -99,6 +99,19 @@
   .cqRow button { flex: 0 0 auto; width: auto; min-height: 48px; padding: 0 14px; font: 400 20px var(--disp) !important; }
   .cqRow .plus { background: var(--green); border-color: var(--green); color: #031a03; }
   .cqReveal { margin-top: 12px; background: linear-gradient(180deg, #ffd45a, #c8901a) !important; border-color: #ffd45a !important; color: #241800 !important; }
+  /* ── PATROCÍNIO ── */
+  .ptState { background: var(--s1); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; color: var(--muted); text-align: center; }
+  .ptState.on { background: var(--red-d); border-color: var(--red); color: #ffb3ad; font-weight: 700; }
+  .ptGrid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .ptBtn { position: relative; aspect-ratio: 4.3 / 1; min-height: 0; padding: 0; border-radius: 16px; background: #0c1512; border: 2px solid var(--line2); display: grid; place-items: center; overflow: hidden; }
+  .ptBtn.claro { background: #f4f7f4; }
+  .ptBtn img { width: 100%; height: 100%; object-fit: contain; padding: 10px 16px; box-sizing: border-box; }
+  .ptBtn img.art { object-fit: cover; padding: 0; }
+  .ptBtn b { font: 400 20px var(--disp); letter-spacing: .5px; text-align: center; }
+  .ptBtn.claro b { color: #111; }
+  .ptBtn .ptAir { display: none; position: absolute; top: 6px; right: 8px; background: var(--red); color: #fff; font: 700 11px 'Inter'; padding: 3px 8px; border-radius: 8px; }
+  .ptBtn.on { border-color: var(--red); box-shadow: 0 0 0 3px var(--red), 0 0 22px rgba(255,69,58,.5); }
+  .ptBtn.on .ptAir { display: block; }
   /* ── DRONE ── */
   .dHealth { display: flex; align-items: center; gap: 12px; }
   .dHealth .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); flex: none; }
@@ -145,11 +158,9 @@
   .avatar { width: 38px; height: 38px; min-height: 0; border-radius: 50%; padding: 0; flex: none; font: 400 17px var(--disp); background: var(--s3); border: 1px solid var(--line2); color: var(--text); }
   .tabs { position: sticky; top: calc(var(--top) + env(safe-area-inset-top)); z-index: 39; display: flex; gap: 0; margin: 0 -16px 16px; padding: 0 4px;
     background: rgba(9,12,11,.94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid var(--line);
-    overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+    flex-wrap: wrap; row-gap: 2px; }
   .tabs::-webkit-scrollbar { display: none; }
-  /* tem mais abas pro lado → borda esmaecida (some quando chega no fim) */
-  .tabs.more { -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent); mask-image: linear-gradient(90deg, #000 84%, transparent); }
-  .tabs button { flex: 1 0 74px; min-width: 74px; width: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; border-radius: 0;
+  .tabs button { flex: 0 0 20%; min-width: 0; width: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; border-radius: 0;
     padding: 9px 8px 10px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: -.2px; position: relative; white-space: nowrap; }
   .tabs button::before { width: 22px; height: 22px; }
   .tabs button.on { color: var(--text); }
@@ -426,9 +437,10 @@
       <button id="tabTl" data-ic="telas">Telas</button>
       <button id="tabMu" data-ic="musica">Música</button>
       <button id="tabEsc" data-ic="esc">Escalação</button>
-      <button id="tabSub" data-ic="trocas">Trocas</button>
+      <button id="tabSub" data-ic="trocas">Substituição</button>
       <button id="tabCq" data-ic="trophy">Craque</button>
       <button id="tabDr" data-ic="drone">Drone</button>
+      <button id="tabPt" data-ic="tag">Patrocínio</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
 
@@ -451,6 +463,13 @@
       <div id="cqTie" class="card hidden"><div class="lbl">Empate — quem é o craque?</div><div id="cqTieBtns" class="row" style="flex-wrap:wrap;margin-top:8px"></div></div>
       <button id="cqReset" style="margin-top:10px">zerar votação</button>
       <div class="msg" id="cqMsg"></div>
+    </div>
+
+    <!-- PATROCÍNIO: um botão com a logo de cada patrocinador → tela do patrocínio no ar; de novo → volta pro jogo -->
+    <div id="panePt" class="hidden">
+      <div class="ptState" id="ptState">…</div>
+      <div class="ptGrid" id="ptGrid"></div>
+      <div class="msg" id="ptMsg"></div>
     </div>
 
     <!-- DRONE: recebe o RTMP do app do drone, cena no OBS, no ar / gravar, botão flutuante (por cima do app do drone) -->
@@ -899,10 +918,11 @@
     $('paneSub').classList.toggle('hidden', t !== 'sub');
     $('paneDr').classList.toggle('hidden', t !== 'dr');
     $('paneCq').classList.toggle('hidden', t !== 'cq');
+    $('panePt').classList.toggle('hidden', t !== 'pt');
+    $('tabPt').classList.toggle('on', t === 'pt');
+    if (t === 'pt') pollPt();
     $('tabCq').classList.toggle('on', t === 'cq');
     if (t === 'cq') pollCq();
-    // aba aberta sempre à vista (a barra rola pro lado quando não cabe)
-    try { document.querySelector('.tabs button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* */ }
     $('tabDr').classList.toggle('on', t === 'dr');
     if (t === 'dr') droneOpen(); else droneClose();
     $('tabSub').classList.toggle('on', t === 'sub');
@@ -930,7 +950,7 @@
   $('tabEsc').onclick = () => showTab('esc');
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
-  { const tb = document.querySelector('.tabs'); const more = () => tb.classList.toggle('more', tb.scrollLeft + tb.clientWidth < tb.scrollWidth - 8); tb.addEventListener('scroll', more, { passive: true }); window.addEventListener('resize', more); setTimeout(more, 300); }
+  $('tabPt').onclick = () => showTab('pt');
   $('tabDr').onclick = () => showTab('dr');
 
   /* ── ABA SUBSTITUIÇÃO ── */
@@ -1612,9 +1632,9 @@
     c.fillText(`DRONE · ${HTXT[s.health] || '…'}`, 66, 43);
     c.font = '400 92px Anton, Impact, sans-serif'; c.textAlign = 'center';
     c.fillText(s.onAir ? 'NO AR' : 'FORA DO AR', 240, 140);
-    c.font = '600 26px Inter, sans-serif';
-    c.fillStyle = s.recording ? '#ffb3ad' : 'rgba(255,255,255,.55)';
-    c.fillText(s.recording ? `● GRAVANDO ${fmtS(s.recSec || 0)}` : '⏯ no ar   ·   ⏭ gravar', 240, 228);
+    c.font = '700 30px Inter, sans-serif';
+    c.fillStyle = s.recording ? '#ffb3ad' : '#fff';
+    c.fillText(s.recording ? `● GRAVANDO ${fmtS(s.recSec || 0)}  ·  ⏭ parar` : '⏯ NO AR   ·   ⏭ GRAVAR', 240, 228);
     c.textAlign = 'start';
   }
   async function pipOn() {
@@ -1757,6 +1777,41 @@
     paintCq();
   };
   function pollCq() { clearTimeout(cqTimer); loadState().then(paintCq); if (tab === 'cq') cqTimer = setTimeout(pollCq, 2000); }
+
+  /* ══════════ PATROCÍNIO: botão com a logo → tela do patrocínio (animação); de novo → volta pro jogo ══════════ */
+  var ptTimer = 0;
+  var ptData = null;
+  async function loadPt() {
+    const r = await api('/api/patrocinio');
+    if (!r || !r.arts) return;
+    ptData = r;
+    const box = $('ptGrid');
+    const key = r.arts.map((a) => `${a.i}|${a.arte || a.logo || ''}|${a.marca}`).join(',');
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = r.arts.length ? r.arts.map((a) => `
+        <button class="ptBtn ${a.tone === 'dark' ? 'claro' : ''}" data-art="${a.i}">
+          ${a.arte ? `<img class="art" src="${a.arte}" alt="">` : a.logo ? `<img src="${a.logo}" alt="">` : `<b>${a.marca}</b>`}
+          <span class="ptAir">● NO AR</span>
+        </button>`).join('')
+        : '<div class="hint">nenhuma arte de patrocínio — escolha a pasta das artes no painel do PC</div>';
+      box.querySelectorAll('[data-art]').forEach((b) => (b.onclick = () => ptToggle(Number(b.dataset.art))));
+    }
+    const on = !!r.active;
+    box.querySelectorAll('[data-art]').forEach((b) => b.classList.toggle('on', on && Number(b.dataset.art) === r.curArt));
+    const cur = on ? r.arts.find((a) => a.i === r.curArt) : null;
+    $('ptState').textContent = on ? `● NO AR: ${cur ? cur.marca : 'patrocínio'} — toque nela de novo pra voltar pro jogo` : 'toque numa logo pra pôr a tela do patrocínio no ar';
+    $('ptState').classList.toggle('on', on);
+  }
+  async function ptToggle(i) {
+    const on = ptData?.active && ptData.curArt === i;
+    $('ptState').textContent = on ? 'voltando pro jogo…' : 'entrando…';
+    const r = on ? await api('/api/patrocinio/off', {}) : await api('/api/patrocinio/on', { hold: true, art: i });
+    if (r && r.ok === false) say($('ptMsg'), r.error || 'não deu certo');
+    else if (navigator.vibrate) navigator.vibrate(40);
+    loadPt();
+  }
+  function pollPt() { clearTimeout(ptTimer); loadPt(); if (tab === 'pt') ptTimer = setTimeout(pollPt, 2000); }
 })();
 </script>
 <!-- alerta grande: replay no ar, a câmera não entra -->

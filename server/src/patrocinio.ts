@@ -552,6 +552,33 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     'tia', 'sao', 'municipal', 'loja', 'mercado', 'supermercado', 'auto', 'center', 'clube', 'grupo', 'verificar', 'marca',
     'identificada', 'nao', 'de', 'do', 'da', 'dos', 'das', 'e', 'o', 'a',
   ]);
+  /** LOGO do patrocinador da arte (overlay/public/sponsors, pelo nome da marca) — pros botões da aba Patrocínio do app */
+  const SP_DIR = path.resolve(process.cwd(), '../overlay/public/sponsors');
+  let spMan: Array<{ file: string; name: string; tone?: string }> | null = null;
+  function logoOf(artFile: string): { logo?: string; tone?: string; arte?: string } {
+    if (!spMan) {
+      try { spMan = JSON.parse(fs.readFileSync(path.join(SP_DIR, 'manifest.json'), 'utf8').replace(/^﻿/, '')); } catch { spMan = []; }
+      try { for (const f of fs.readdirSync(SP_DIR)) if (/\.png$/i.test(f) && !spMan!.some((m) => m.file === f)) spMan!.push({ file: f, name: f.replace(/\.png$/i, '') }); } catch { /* */ }
+    }
+    const b = norm(brandOf(artFile)).replace(/\s+/g, '');
+    if (!b) return {};
+    const key = (m: { file: string; name: string }) => [norm(m.name).replace(/\s+/g, ''), norm(m.file.replace(/\.png$/i, '').replace(/-/g, ' ')).replace(/\s+/g, '')];
+    const hit = spMan!.find((m) => key(m).some((k) => k === b)) ?? spMan!.find((m) => key(m).some((k) => k.startsWith(b) || b.startsWith(k.slice(0, Math.max(4, Math.min(k.length, b.length))))));
+    // último recurso: palavras em comum ("Secretaria de Esportes e Lazer" ≈ "Secretaria Municipal de Esportes e Lazer")
+    const pal = (x: string) => new Set(norm(x).split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+    const bw = pal(brandOf(artFile));
+    let best: { m: { file: string; name: string; tone?: string }; n: number } | null = null;
+    if (!hit && bw.size) for (const m of spMan!) {
+      const n = [...pal(m.name)].filter((w) => bw.has(w)).length;
+      if (n >= 2 && n >= bw.size * 0.6 && (!best || n > best.n)) best = { m, n };
+    }
+    const h = hit ?? best?.m;
+    if (!h) return {};
+    // a ARTE do card (fundo + logo grande, 4.3:1) — fica bonita e do mesmo tamanho em todos os botões
+    const stem = h.file.replace(/\.png$/i, '');
+    const arte = fs.existsSync(path.resolve(SP_DIR, '..', 'sponsors-arte', 'rodape', `${stem}.jpg`)) ? `/sponsors-arte/rodape/${encodeURIComponent(stem)}.jpg` : undefined;
+    return { logo: `/sponsors/${h.file}`, tone: h.tone ?? 'light', arte };
+  }
   const brandOf = (file: string) =>
     file.replace(/\.(png|jpe?g|webp)$/i, '').replace(/\(.*?\)/g, '').replace(/^moldura\s*-\s*/i, '').trim();
   function brandIndex() {
@@ -666,7 +693,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     curArt: active ? curArt : -1,
     leftSec: active && endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null,
     canvas: { w: W, h: H },
-    arts: cfg.arts.map((a, i) => ({ i, file: a.file, on: a.on, auto: !a.fix, found: !!a.win, game: gameRect(a), aliases: a.aliases ?? '' })),
+    arts: cfg.arts.map((a, i) => ({ i, file: a.file, on: a.on, auto: !a.fix, found: !!a.win, game: gameRect(a), aliases: a.aliases ?? '', marca: brandOf(a.file), ...logoOf(a.file) })),
   });
   app.get('/api/patrocinio', async (_req, res) => {
     await scanObs();

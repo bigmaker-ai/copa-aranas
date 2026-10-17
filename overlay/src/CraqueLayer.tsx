@@ -129,7 +129,6 @@ export function CraqueLayer({ state }: { state: OverlayState }) {
         @keyframes cq-in { from { transform: scale(.6) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
         @keyframes cq-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
         @keyframes cq-plus { 0% { transform: scale(.3); opacity: 0; } 20% { transform: scale(1.15); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
-        @keyframes cq-shine { from { background-position: -200% 0; } to { background-position: 200% 0; } }
         @keyframes cq-rays { to { transform: translate(-50%, -50%) rotate(360deg); } }
         @keyframes cq-drop { 0% { transform: translateY(-260px) scale(.6) rotate(-14deg); opacity: 0; } 55% { transform: translateY(14px) scale(1.08) rotate(4deg); opacity: 1; } 75% { transform: translateY(-6px) scale(.98); } 100% { transform: none; } }
         @keyframes cq-grow { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
@@ -148,14 +147,21 @@ export function CraqueLayer({ state }: { state: OverlayState }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, position: 'relative' }}>
           <div style={{ animation: 'cq-float 2.4s ease-in-out infinite' }}><Trofeu size={64} glow={!!winner} /></div>
           <div style={{ flex: 1 }}>
-            <div style={{
-              fontFamily: DISP, fontSize: 46, lineHeight: 1, letterSpacing: 1.5,
-              background: `linear-gradient(90deg, #fff 0%, #fff 40%, ${winner ? GOLD : GREEN} 50%, #fff 60%, #fff 100%)`, backgroundSize: '200% 100%',
-              WebkitBackgroundClip: 'text', color: 'transparent', animation: 'cq-shine 3.2s linear infinite',
-            }}>CRAQUE DO JOGO</div>
-            <div style={{ fontFamily: COND, fontWeight: 700, fontSize: 18, letterSpacing: 5, color: winner ? GOLD : GREEN, marginTop: 4 }}>
-              {winner ? 'É O CRAQUE! · COPA ARANÃS' : cands.length ? 'VOTAÇÃO DOS COMENTARISTAS' : 'COPA ARANÃS'}
-            </div>
+            {winner ? (
+              // revelação: o texto vai pro lugar do título (sem a barra de brilho)
+              <div style={{ fontFamily: DISP, fontSize: 46, lineHeight: 1, letterSpacing: 1.5, color: GOLD, textShadow: `0 0 18px ${GOLD}88, 0 3px 8px rgba(0,0,0,.6)` }}>
+                É O CRAQUE! <span style={{ color: '#fff', fontSize: 30 }}>· COPA ARANÃS</span>
+              </div>
+            ) : (
+              <>
+                <div style={{ fontFamily: DISP, fontSize: 46, lineHeight: 1, letterSpacing: 1.5, color: '#fff', textShadow: '0 3px 8px rgba(0,0,0,.6)' }}>
+                  CRAQUE <span style={{ color: GREEN }}>DO JOGO</span>
+                </div>
+                <div style={{ fontFamily: COND, fontWeight: 700, fontSize: 18, letterSpacing: 5, color: GREEN, marginTop: 4 }}>
+                  {cands.length ? 'VOTAÇÃO DOS COMENTARISTAS' : 'COPA ARANÃS'}
+                </div>
+              </>
+            )}
           </div>
           <img src="/competition/copa-aranas.png" alt="" style={{ height: 66, filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.6))' }} />
         </div>
