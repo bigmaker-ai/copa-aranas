@@ -69,6 +69,12 @@
   .res a { display: block; text-align: center; margin-top: 6px; color: var(--green); font-size: 13px; font-weight: 600; }
   .edicoes a { display: block; color: var(--green); margin-top: 6px; font-size: 13px; }
   .vazio { color: var(--muted); padding: 30px 0; text-align: center; }
+  .clip .sh { position: absolute; top: 8px; right: 52px; background: rgba(0,0,0,.65); color: #fff; border: 0; border-radius: 10px; padding: 5px 9px; font: 600 12px 'Inter'; cursor: pointer; }
+  .sh.pronto, .shBtn.pronto { background: var(--green) !important; color: #041004 !important; }
+  .shBtn { display: block; width: 100%; margin-top: 6px; background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 9px; font: 600 13px 'Inter'; cursor: pointer; }
+  .ed { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .ed a { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 !important; }
+  .ed .shBtn { width: auto; margin: 0; padding: 7px 10px; }
   dialog { background: var(--s1); color: var(--text); border: 1px solid var(--line2); border-radius: 18px; padding: 12px; width: min(900px, 92vw); }
   dialog::backdrop { background: rgba(0,0,0,.7); }
 </style>
@@ -78,7 +84,10 @@
   <p class="sub">Toque nos clipes na ordem que quer. Os cortes saem aleatórios, no ritmo da trilha, e no fim entra a logo da Copa.</p>
   <div class="pessoas" id="pessoas"></div>
   <div class="wrap">
-    <div class="card"><h2>GALERIA</h2><div class="grid" id="grid"><div class="vazio">escolha o cinegrafista</div></div></div>
+    <div class="card"><h2>GALERIA</h2>
+      <div class="row" style="margin-bottom:12px"><button class="btn" id="addGal" style="flex:1">➕ vídeo da galeria do celular</button><input type="file" id="arqGal" accept="video/*" multiple hidden /></div>
+      <div class="msg" id="galMsg" style="margin:-6px 0 10px"></div>
+      <div class="grid" id="grid"><div class="vazio">escolha o cinegrafista</div></div></div>
     <div class="card">
       <h2>EDIÇÃO</h2>
       <label>Clipes na ordem (<span id="nSel">0</span>) <button class="btn" id="todos" style="margin-left:8px;padding:4px 10px;font-size:13px">✔ usar todos na ordem gravada</button></label>
@@ -139,15 +148,18 @@
       const d = document.createElement('div');
       d.className = 'clip';
       d.dataset.file = c.file;
-      d.innerHTML = `<img loading="lazy" src="${c.thumb}" /><span class="n"></span><button class="ver">▶</button><div class="meta"><span>${new Date(c.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><span>${fmt(c.dur)}</span></div>`;
+      d.innerHTML = `<img loading="lazy" src="${c.thumb}" /><span class="n"></span><button class="sh">📤</button><button class="ver">▶</button><div class="meta"><span>${new Date(c.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><span>${fmt(c.dur)}</span></div>`;
       d.onclick = (e) => {
         if (e.target.classList.contains('ver')) { $('dlgV').src = c.url; $('dlg').showModal(); return; }
+        if (e.target.classList.contains('sh')) { compartilhar(c.url, c.file, e.target); return; }
         sel = sel.includes(c.file) ? sel.filter((f) => f !== c.file) : [...sel, c.file];
         paintSel();
       };
       g.appendChild(d);
+      if (prontos.has(c.url)) d.querySelector('.sh').classList.add('pronto');
     }
-    $('edicoes').innerHTML = r.edicoes.length ? '<label>Edições prontas</label>' + r.edicoes.slice(0, 8).map((e) => `<a href="${e.url}" download>⬇ ${e.file}</a>`).join('') : '';
+    $('edicoes').innerHTML = r.edicoes.length ? '<label>Edições prontas</label>' + r.edicoes.slice(0, 8).map((e, i) => `<div class="ed"><a href="${e.url}" download>⬇ ${e.file}</a><button class="shBtn${prontos.has(e.url) ? ' pronto' : ''}" data-ed="${i}">📤 compartilhar</button></div>`).join('') : '';
+    $('edicoes').querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => { const e = r.edicoes[+b.dataset.ed]; compartilhar(e.url, e.file, b); }));
     paintSel();
   }
   function paintSel() {
@@ -204,7 +216,8 @@
       $('go').disabled = !sel.length;
       if (j.state === 'pronto') {
         $('res').innerHTML = (j.outs || [{ formato: 'h', url: j.out }]).map((o) =>
-          `<div class="${o.formato}"><video controls src="${o.url}"></video><a href="${o.url}" download>⬇ baixar ${o.formato === 'v' ? 'vertical 9:16' : 'horizontal 16:9'}</a></div>`).join('');
+          `<div class="${o.formato}"><video controls src="${o.url}"></video><a href="${o.url}" download>⬇ baixar ${o.formato === 'v' ? 'vertical 9:16' : 'horizontal 16:9'}</a><button class="shBtn" data-res="${o.url}">📤 compartilhar</button></div>`).join('');
+        $('res').querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => compartilhar(b.dataset.res, decodeURIComponent(b.dataset.res.split('/').pop()), b)));
         galeria();
       }
     };
@@ -212,6 +225,54 @@
   };
 
   $('todos').onclick = () => { sel = clipes.map((c) => c.file); paintSel(); };
+
+  /* ── COMPARTILHAR nas redes (WhatsApp, Instagram, TikTok…): menu de compartilhar do celular ──
+     o celular só abre o menu logo depois de um toque, e o vídeo precisa estar baixado antes:
+     1º toque prepara (baixa) → 2º toque "COMPARTILHAR AGORA" abre o menu */
+  const prontos = new Map(); // url → File já baixado
+  async function compartilhar(url, nome, btn) {
+    const pronto = prontos.get(url);
+    if (pronto) {
+      if (navigator.canShare?.({ files: [pronto] })) { navigator.share({ files: [pronto], title: nome }).catch(() => {}); return; }
+      const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); return;
+    }
+    if (!navigator.share) { const a = document.createElement('a'); a.href = url; a.download = nome; a.click(); $('msg').textContent = 'este navegador não compartilha direto — o vídeo foi baixado'; return; }
+    const antes = btn.textContent;
+    btn.textContent = '⏳ preparando…';
+    btn.disabled = true;
+    try {
+      const blob = await (await fetch(url)).blob();
+      const nomeMp4 = /\.mp4$/i.test(nome) ? nome : nome.replace(/\.\w+$/, '') + '.mp4';
+      prontos.set(url, new File([blob], nomeMp4, { type: 'video/mp4' }));
+      btn.textContent = btn.classList.contains('sh') ? '📤' : '📤 COMPARTILHAR AGORA';
+      btn.classList.add('pronto');
+    } catch { btn.textContent = antes; $('msg').textContent = 'não consegui baixar o vídeo — tente de novo'; }
+    btn.disabled = false;
+  }
+
+  /* ── VÍDEO DA GALERIA DO CELULAR → sobe pro PC e entra nos clipes deste cinegrafista ── */
+  $('addGal').onclick = () => { if (!who) { $('galMsg').textContent = 'escolha o cinegrafista primeiro'; return; } $('arqGal').click(); };
+  $('arqGal').onchange = async () => {
+    const files = [...$('arqGal').files];
+    $('arqGal').value = '';
+    for (const [k, f] of files.entries()) {
+      const nome = `galeria-${Date.now()}-${f.name.replace(/[^\w.-]+/g, '_')}`;
+      const base = `who=${encodeURIComponent(who)}&name=${encodeURIComponent(nome)}`;
+      let pos = 0;
+      try {
+        while (pos < f.size) {
+          const r = await (await fetch(`/api/cine/upload?${base}&offset=${pos}&total=${f.size}`, { method: 'POST', body: f.slice(pos, pos + 4e6) })).json();
+          pos = r.size;
+          $('galMsg').textContent = `enviando ${k + 1}/${files.length} · ${Math.floor((pos / f.size) * 100)}%`;
+        }
+        $('galMsg').textContent = `preparando ${k + 1}/${files.length}…`;
+        const r = await (await fetch(`/api/cine/upload/fim?${base}`, { method: 'POST' })).json();
+        if (!r.ok) throw new Error(r.error);
+      } catch (e) { $('galMsg').textContent = `⚠ não consegui enviar ${f.name}: ${e.message || e}`; return; }
+    }
+    $('galMsg').textContent = `✔ ${files.length} vídeo(s) da galeria adicionados`;
+    pessoas(); galeria();
+  };
   // dentro da câmera do celular (?embed=1): só os vídeos de quem está filmando
   if (new URLSearchParams(location.search).get('voltar') === '1') {
     const b = document.createElement('button'); b.className = 'btn'; b.textContent = '↩ voltar pro app'; b.style.marginBottom = '12px';
