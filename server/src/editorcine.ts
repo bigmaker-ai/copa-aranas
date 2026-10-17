@@ -85,15 +85,50 @@ async function miniatura(file: string) {
 
 interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; outs?: Array<{ formato: 'h' | 'v'; url: string }>; startedAt: number }
 
-export function registerEditorCine(app: Express, deps: { air?: (file: string, dur: number) => Promise<{ ok: boolean; error?: string }>; canAir?: () => Promise<string | null> } = {}) {
+export function registerEditorCine(app: Express, deps: {
+  air?: (file: string, dur: number) => Promise<{ ok: boolean; error?: string }>;
+  canAir?: () => Promise<string | null>;
+  /** recorta [from, to] (hora real) da gravação que o OBS faz da câmera `camId` ("cel-<id>") */
+  cut?: (camId: string, from: number, to: number, label: string) => Promise<string | null>;
+  /** o OBS está gravando essa câmera agora? */
+  gravandoCam?: (camId: string) => boolean;
+} = {}) {
   fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
-  /** celulares gravando AGORA (avisam a cada 3 s) — pra lista de takes mostrar "gravando…" */
-  const gravando = new Map<string, { who: string; secs: number; at: number }>();
-  app.post('/api/cine/gravando', express.json(), (req, res) => {
+  /* ── GRAVAR do celular = o PC recorta a gravação que o OBS já faz da câmera dele ──
+     início/fim marcados pelo celular → o trecho vira um take (mp4) na pasta do cinegrafista */
+  const gravando = new Map<string, { who: string; cam: string; start: number }>();
+  const preparando = new Set<string>();
+  const camIdOf = (cam: string) => `cel-${String(cam ?? '')}`.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const carimbo = (ms: number) => { const d = new Date(ms); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+  app.post('/api/cine/gravar', async (req, res) => {
     const who = safe(String(req.body?.who ?? ''));
-    if (who) { if (req.body?.fim) gravando.delete(who); else gravando.set(who, { who, secs: Number(req.body?.secs) || 0, at: Date.now() }); }
-    res.json({ ok: true });
+    const camId = camIdOf(req.body?.cam);
+    if (!who || camId === 'cel-') return res.json({ ok: false, error: 'câmera sem nome — recarregue a página' });
+    if (req.body?.acao === 'inicio') {
+      if (!deps.cut || !deps.gravandoCam?.(camId)) return res.json({ ok: false, error: 'o PC ainda não está gravando a sua câmera (começa uns segundos depois que ela conecta) — tente de novo já já' });
+      gravando.set(who, { who, cam: camId, start: Date.now() });
+      console.log(`[cine] ⏺ ${who} gravando (${camId})`);
+      return res.json({ ok: true });
+    }
+    const g = gravando.get(who);
+    if (!g) return res.json({ ok: false, error: 'não estava gravando' });
+    gravando.delete(who);
+    preparando.add(who);
+    try {
+      const out = await deps.cut!(g.cam, g.start, Date.now(), 'take');
+      if (!out) return res.json({ ok: false, error: 'não consegui recortar o take da gravação do PC' });
+      const dir = dirOf(who);
+      fs.mkdirSync(dir, { recursive: true });
+      const dest = path.join(dir, `take-${carimbo(g.start)}.mp4`);
+      fs.copyFileSync(out, dest);
+      try { fs.rmSync(out, { force: true }); } catch { /* */ }
+      await miniatura(dest);
+      console.log('[cine] take salvo:', who, path.basename(dest));
+      res.json({ ok: true, file: path.basename(dest) });
+    } finally {
+      preparando.delete(who);
+    }
   });
   const dirOf = (who: string) => path.join(ROOT(), safe(who) || 'sem-nome');
 
@@ -249,14 +284,22 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
       }
     }
     await Promise.all(top.map(async (t) => { const full = path.join(ROOT(), t.who, t.file); await miniatura(full); t.dur = await duracao(full); }));
-    const grav = [...gravando.values()].filter((g) => Date.now() - g.at < 10_000).map((g) => ({ who: g.who, secs: g.secs + (Date.now() - g.at) / 1000 }));
-    res.json({ ok: true, takes: top, chegando, gravando: grav });
+    const grav = [...gravando.values()].map((g) => ({ who: g.who, secs: (Date.now() - g.start) / 1000 }));
+    res.json({ ok: true, takes: top, chegando, gravando: grav, preparando: [...preparando] });
   });
   app.post('/api/cine/takes/ar', async (req, res) => {
     if (!deps.air) return res.json({ ok: false, error: 'indisponível' });
     const pasta = dirOf(String(req.body?.who ?? ''));
     let full = path.join(pasta, safe(String(req.body?.file ?? '')));
-    if (req.body?.parcial) {
+    if (req.body?.aoVivo) {
+      // ainda gravando: os ÚLTIMOS 25 s da gravação do PC
+      const g = gravando.get(safe(String(req.body?.who ?? '')));
+      if (!g || !deps.cut) return res.json({ ok: false, error: 'não está gravando agora' });
+      const now = Date.now();
+      const out = await deps.cut(g.cam, Math.max(g.start, now - 25_000), now, 'ao-vivo');
+      if (!out) return res.json({ ok: false, error: 'ainda não tem imagem suficiente — espere uns segundos' });
+      full = out;
+    } else if (req.body?.parcial) {
       // ainda gravando/chegando: pega os ÚLTIMOS 25 s do que já chegou e põe no ar
       const src = path.join(pasta, '.enviando', safe(String(req.body?.file ?? '')));
       if (!fs.existsSync(src)) return res.json({ ok: false, error: 'vídeo não encontrado' });

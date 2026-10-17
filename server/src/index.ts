@@ -1223,6 +1223,8 @@ void dividida;
 registerEditorCine(app, {
   air: (file, dur) => lances.airTake(file, dur),
   canAir: async () => (store.get().replay?.active ? 'já tem um replay no ar' : null),
+  cut: (camId, from, to, label) => cameras.cutRaw(camId, from, to, label),
+  gravandoCam: (camId) => cameras.recording(camId),
 });
 /* SPOTIFY nas músicas do jogo (app do Spotify no PC; conecta uma vez pelo painel) */
 const spotify = registerSpotify(app, PORT);

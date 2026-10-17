@@ -185,10 +185,10 @@
       <div class="msg" id="msg2" style="margin-top:0"></div>
 
       <div class="row recRow">
-        <button id="btnRec" class="recBtn">⏺ GRAVAR NO CELULAR</button>
+        <button id="btnRec" class="recBtn">⏺ GRAVAR</button>
         <button id="btnPause" class="pauseBtn hidden">⏸ PAUSAR</button>
       </div>
-      <div class="hint" id="recInfo" style="margin:4px 0 0">grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar</div>
+      <div class="hint" id="recInfo" style="margin:4px 0 0">o PC grava a imagem da sua câmera — o take aparece na aba Replay (Takes dos cinegrafistas) e no editor rápido</div>
       <div class="saved" id="saved"></div>
       <div class="row">
         <button id="btnGuide">▯ guia vertical</button>
@@ -555,110 +555,43 @@
   window.addEventListener('resize', placeGuide);
   setInterval(placeGuide, 1500);
 
-  /* ── GRAVAR NO CELULAR (alta qualidade, com som) — enquanto a imagem continua indo pro ar ──
-     O arquivo vai sendo escrito no armazenamento do próprio app (não enche a memória num jogo longo);
-     no fim: "salvar na galeria" (compartilhar) ou baixar. Se a página fechar no meio, o que já foi
-     gravado fica guardado e aparece aqui pra salvar. */
-  let rec = null; // { mr, mic, writable, chunks, name, t0, bytes, handle }
-  const pickRecMime = () => ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
-    .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  /* ── GRAVAR = o PC (OBS) grava a imagem desta câmera ──
+     O OBS já grava a câmera de cada celular o tempo todo. O GRAVAR só marca o INÍCIO e o FIM; o PC recorta
+     esse trecho e ele vira um take na aba Replay ("Takes dos cinegrafistas") e no editor rápido.
+     O celular não grava, não baixa e não manda arquivo nenhum (a imagem já está no PC). */
+  let rec = null; // { t0 }
   const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const fmtMB = (b) => b > 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`;
   async function opfs() { try { return await navigator.storage?.getDirectory?.(); } catch { return null; } }
   let ligandoRec = false;
   async function startRec() {
-    // um gravador só: o GRAVAR e o "entrou no ar" chegavam juntos e ligavam DOIS (um ficava solto, travando a câmera)
-    if (rec || ligandoRec) return;
+    // um pedido só (o GRAVAR e o "entrou no ar" chegam juntos)
+    if (rec || ligandoRec || !me) return;
     ligandoRec = true;
-    try { await startRec2(); } finally { ligandoRec = false; }
-  }
-  async function startRec2() {
-    if (!stream) return say($('msg2'), 'ligue a câmera primeiro');
-    const mime = pickRecMime();
-    if (!window.MediaRecorder) return say($('msg2'), 'este navegador não grava vídeo — use o Chrome (Android) ou o Safari atualizado (iPhone)');
-    let mic = null;
     try {
-      // som "de verdade" (sem o filtro de chamada): ambiente do jogo, torcida, narração de perto
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch { say($('msg2'), 'sem permissão do microfone: gravando só a imagem'); }
-    const tracks = [stream.getVideoTracks()[0], ...(mic ? mic.getAudioTracks() : [])];
-    const h = stream.getVideoTracks()[0].getSettings().height || 1080;
-    const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime || undefined, videoBitsPerSecond: h >= 1000 ? 10_000_000 : 6_000_000, audioBitsPerSecond: 192_000 });
-    const ext = /mp4/.test(mr.mimeType || mime) ? 'mp4' : 'webm';
-    const d = new Date();
-    const name = `copa-${(me?.name || 'camera').replace(/[^\w-]+/g, '_')}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}.${ext}`;
-    let writable = null, handle = null;
-    const dir = await opfs();
-    try { await navigator.storage?.persist?.(); } catch { /* */ }
-    if (dir) { try { handle = await dir.getFileHandle(name, { create: true }); writable = await handle.createWritable(); } catch { writable = null; handle = null; } }
-    rec = { mr, mic, writable, handle, chunks: [], name, t0: Date.now(), bytes: 0, chain: Promise.resolve(), type: mr.mimeType || mime || `video/${ext}`, pausedMs: 0, pauseAt: 0,
-      // AO VIVO: cada segundo gravado já vai pro PC (aparece no app na hora, não espera parar)
-      up: { who: quem(), pos: 0, q: Promise.resolve(), ok: true } };
-    const R = rec;
-    const up = R.up;
-    const sobe = async (blob) => {
-      if (!up.ok || !up.who) return;
-      const base = `who=${encodeURIComponent(up.who)}&name=${encodeURIComponent(name)}`;
-      for (let tent = 0; tent < 3; tent++) {
-        try {
-          const r = await (await fetch(`/api/cine/upload?${base}&offset=${up.pos}&ao_vivo=1`, { method: 'POST', body: blob })).json();
-          if (r.ok) { up.pos = r.size; return; }
-          up.ok = false; return; // fora de ordem: no fim o envio normal continua de onde o PC parou
-        } catch { await sleep(800); }
-      }
-      up.ok = false; // sem rede: no fim manda o que faltou
-    };
-    mr.ondataavailable = (e) => {
-      if (!e.data?.size) return;
-      R.bytes += e.data.size;
-      up.q = up.q.then(() => sobe(e.data));
-      if (R.writable) R.chain = R.chain.then(() => R.writable.write(e.data)).catch(() => { R.chunks.push(e.data); });
-      else R.chunks.push(e.data);
-    };
-    mr.onstop = async () => {
-      const r = R;
-      if (rec === R) rec = null;
+      const r = await api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'inicio' });
+      if (!r.ok) { say($('msg2'), r.error); diag('gravar: ' + r.error); return; }
+      rec = { t0: Date.now() };
       paintRec();
-      await r.chain;
-      let file;
-      if (r.writable) { try { await r.writable.close(); file = await r.handle.getFile(); } catch { /* */ } }
-      if (!file) file = new File(r.chunks, r.name, { type: r.type });
-      r.mic?.getTracks().forEach((t) => t.stop());
-      await Promise.race([r.up.q, sleep(20_000)]);
-      offerSave(file, !!r.handle, r.up.who);
-    };
-    mr.start(1000);
-    $('btnFlip').disabled = true; // trocar a câmera no meio quebraria a gravação
-    $('quality').disabled = true;
-    paintRec();
+    } finally { ligandoRec = false; }
   }
-  function stopRec() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); $('btnFlip').disabled = false; $('quality').disabled = false; }
-  /** tempo gravado (sem contar as pausas) */
-  const recSecs = () => (Date.now() - rec.t0 - rec.pausedMs - (rec.pauseAt ? Date.now() - rec.pauseAt : 0)) / 1000;
+  function stopRec() {
+    if (!rec) return;
+    rec = null;
+    paintRec();
+    say($('msg2'), '✂ salvando o take no PC…', true);
+    api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'fim' })
+      .then((r) => say($('msg2'), r.ok ? '✔ take salvo no PC — aba Replay → Takes dos cinegrafistas' : r.error, r.ok));
+  }
+  const recSecs = () => (Date.now() - rec.t0) / 1000;
   function paintRec() {
     const b = $('btnRec');
-    const paused = !!rec?.pauseAt;
-    b.classList.toggle('on', !!rec && !paused);
-    b.classList.toggle('paused', paused);
-    b.textContent = rec ? `⏹ PARAR · ${fmtT(recSecs())} · ${fmtMB(rec.bytes)}` : '⏺ GRAVAR NO CELULAR';
-    $('btnPause').classList.toggle('hidden', !rec);
-    $('btnPause').textContent = paused ? '▶ CONTINUAR' : '⏸ PAUSAR';
+    b.classList.toggle('on', !!rec);
+    b.classList.remove('paused');
+    b.textContent = rec ? `⏹ PARAR · ${fmtT(recSecs())}` : '⏺ GRAVAR';
+    $('btnPause').classList.add('hidden');
   }
-  /* PAUSAR / CONTINUAR: o mesmo arquivo continua (igual à câmera do celular) — vira UM vídeo só */
-  $('btnPause').onclick = () => {
-    if (!rec) return;
-    if (rec.mr.state === 'recording') { rec.mr.pause(); rec.pauseAt = Date.now(); }
-    else if (rec.mr.state === 'paused') { rec.mr.resume(); rec.pausedMs += Date.now() - rec.pauseAt; rec.pauseAt = 0; }
-    paintRec();
-  };
   setInterval(() => { if (rec) paintRec(); }, 1000);
-  // avisa o PC: aparece "⏺ gravando" na lista de takes do app (aba Replay)
-  let avisouGrav = false;
-  setInterval(() => {
-    if (!me?.name) return;
-    if (rec) { avisouGrav = true; api('/api/cine/gravando', { who: me.name, secs: recSecs() }); }
-    else if (avisouGrav) { avisouGrav = false; api('/api/cine/gravando', { who: me.name, fim: true }); }
-  }, 3000);
   $('btnRec').onclick = async () => {
     const ligado = $('autoRec').checked;
     if (!rec) {
@@ -695,16 +628,6 @@
     up.className = 'up';
     it.appendChild(up);
     $('saved').prepend(it);
-    // GALERIA sozinho: baixa o vídeo na hora (pasta Downloads, que aparece na galeria) — sem perguntar
-    const SALVOS = 'aranas.cel.galeria';
-    let salvos = [];
-    try { salvos = JSON.parse(localStorage.getItem(SALVOS) || '[]'); } catch { /* */ }
-    if (!salvos.includes(file.name)) {
-      a.click();
-      try { localStorage.setItem(SALVOS, JSON.stringify([...salvos, file.name].slice(-300))); } catch { /* */ }
-      a.textContent = '✔ salvo na galeria · baixar de novo';
-    }
-    say($('msg2'), '✔ gravação salva na galeria e indo pro computador', true);
     enviarPC(file, up, who);
   }
 
@@ -748,8 +671,6 @@
     if (!dir?.values) return;
     try { for await (const h of dir.values()) if (h.kind === 'file' && /^copa-.*\.(mp4|webm)$/.test(h.name)) offerSave(await h.getFile(), true); } catch { /* */ }
   })();
-  const est = async () => { try { const e = await navigator.storage?.estimate?.(); if (e?.quota) $('recInfo').textContent = `grava em alta qualidade, com som, aqui no aparelho — sem tirar a imagem do ar (espaço livre ≈ ${fmtMB(e.quota - e.usage)}, ~${Math.max(1, Math.floor((e.quota - e.usage) / 2e6 / 60))} min)`; } catch { /* */ } };
-  est();
 
   /* ── ☰ menu do modo câmera ── */
   const QS = new URLSearchParams(location.search);
