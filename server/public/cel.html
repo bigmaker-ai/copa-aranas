@@ -308,6 +308,8 @@
       setTimeout(() => { if (Date.now() - delArmed >= 3000) $('btnDel').textContent = '🗑 encerrar e apagar minha câmera'; }, 3100);
       return;
     }
+    // gravando? para antes e espera a cópia do celular salvar (galeria) — senão sair da página perderia o take
+    if (rec) { stopRec(); say($('msg2'), 'salvando a gravação…', true); await sleep(3000); }
     const r = await api(`/api/celcam/${me.id}/delete`, {});
     if (!r.ok) return say($('msg2'), r.error);
     for (const pc of pcs.values()) pc.close();
@@ -318,10 +320,9 @@
     localStorage.removeItem(KEY);
     me = null;
     document.body.classList.remove('onair');
-    showStep(1);
-    $('name').value = '';
-    say($('msg1'), '✔ câmera encerrada e apagada do OBS', true);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    // volta pro APP, na aba Câmera (de onde liga a câmera de novo)
+    location.href = '/movel?tab=eq';
   };
 
   /* ── 2) câmera ── */
