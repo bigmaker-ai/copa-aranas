@@ -250,6 +250,10 @@
   const pcs = new Map();       // viewer -> RTCPeerConnection
   const api = (p, body) => fetch(p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  /** manda pro PC o que aconteceu (diagnóstico) */
+  const diag = (msg) => { try { fetch('/api/cel/diag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: `${msg} | ${navigator.userAgent.slice(0, 80)}` }) }).catch(() => {}); } catch { /* */ } };
+  window.addEventListener('error', (e) => diag('ERRO JS: ' + e.message + ' @' + e.lineno));
+  window.addEventListener('unhandledrejection', (e) => diag('ERRO: ' + (e.reason?.message || e.reason)));
   const say = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (ok ? ' ok' : ''); if (t) setTimeout(() => { if (el.textContent === t) el.textContent = ''; }, 4000); };
   const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
   try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { me = null; }
@@ -276,7 +280,7 @@
     say($('msg1'), 'criando a sua cena no OBS…', true);
     const r = await api('/api/celcam/register', { name, id: me?.name === name ? me.id : undefined });
     $('btnGo').disabled = false;
-    if (!r.ok) return say($('msg1'), r.error);
+    if (!r.ok) { diag('cadastro falhou: ' + r.error); showStep(1); return say($('msg1'), r.error); }
     me = { id: r.cam.id, name: r.cam.name, scene: r.cam.scene };
     localStorage.setItem(KEY, JSON.stringify(me));
     goFull();
@@ -357,11 +361,15 @@
   $('quality').onchange = async (e) => { quality = e.target.value; try { await openCamera(); } catch (er) { say($('msg2'), String(er.message || er)); } };
 
   async function start() {
-    if (!navigator.mediaDevices?.getUserMedia) return say($('msg1'), 'este navegador não libera a câmera aqui — abra pelo link seguro');
+    if (!navigator.mediaDevices?.getUserMedia) { diag('sem getUserMedia (http?) ' + location.href); showStep(1); return say($('msg1'), 'este navegador não libera a câmera aqui — abra pelo link seguro'); }
     try {
       await openCamera();
     } catch (e) {
-      return say($('msg1'), 'câmera não liberada: ' + (e.message || e) + ' — permita a câmera pro site');
+      diag('câmera falhou: ' + (e.name || '') + ' ' + (e.message || e));
+      showStep(1);
+      $('msg1').textContent = 'câmera não abriu: ' + (e.message || e) + ' — feche outros apps que usam a câmera, permita a câmera pro site e toque em LIGAR de novo';
+      $('msg1').className = 'msg';
+      return;
     }
     showStep(2);
     try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
@@ -842,12 +850,16 @@
   connect();
   // já cadastrado antes: pede de novo pra garantir a cena (o OBS pode ter reiniciado) e liga direto
   if (me) {
+    showStep(1);
+    $('name').value = me.name;
+    say($('msg1'), 'ligando a câmera…', true);
     api('/api/celcam/register', { name: me.name, id: me.id }).then((r) => {
-      if (r.ok) { me.scene = r.cam.scene; start(); } else { showStep(1); say($('msg1'), r.error); }
+      if (r.ok) { me.scene = r.cam.scene; start(); } else { diag('recadastro falhou: ' + r.error); showStep(1); say($('msg1'), r.error); }
     });
   } else if (nomeApp()) {
-    // já tem nome no app: liga a câmera direto com ele
+    // já tem nome no app: liga a câmera direto com ele (a tela mostra "ligando…"; se falhar, a mensagem fica visível)
     $('name').value = nomeApp();
+    showStep(1);
     $('btnGo').onclick();
   } else showStep(1);
   window.__cel = { pcs, get stream() { return stream; } };
