@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { divididaAtual } from './dividida.js';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { OutboundMessage } from '@aranas/shared';
@@ -226,7 +227,7 @@ export function registerCelcam(
     if (lock) return res.json({ ok: false, blocked: true, error: lock });
     res.json(await obsCutTo(c.scene));
   });
-  app.post('/api/celcam/:id/back', async (_req, res) => res.json(await obsBackLive()));
+  app.post('/api/celcam/:id/back', async (_req, res) => res.json(divididaAtual.on() ? await divididaAtual.sair() : await obsBackLive()));
   app.post('/api/celcam/:id/delete', async (req, res) => {
     const c = cams.find((x) => x.id === req.params.id);
     if (!c) return res.json({ ok: true });

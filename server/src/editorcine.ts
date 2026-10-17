@@ -78,7 +78,7 @@ async function miniatura(file: string) {
 
 interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; pct: number; msg: string; out?: string; outs?: Array<{ formato: 'h' | 'v'; url: string }>; startedAt: number }
 
-export function registerEditorCine(app: Express) {
+export function registerEditorCine(app: Express, deps: { air?: (file: string, dur: number) => Promise<{ ok: boolean; error?: string }>; canAir?: () => Promise<string | null> } = {}) {
   fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
   const dirOf = (who: string) => path.join(ROOT(), safe(who) || 'sem-nome');
@@ -200,6 +200,36 @@ export function registerEditorCine(app: Express) {
   app.get('/api/cine/job/:id', (req, res) => {
     const j = jobs.get(req.params.id);
     res.json(j ? { ok: true, ...j } : { ok: false, error: 'não achei' });
+  });
+  /* ── TAKES pro AR (aquecimento, vestiário, detalhes…): os vídeos mais novos de todos os cinegrafistas ── */
+  app.get('/api/cine/takes', async (_req, res) => {
+    const out: Array<{ who: string; file: string; dur: number; at: number; thumb: string }> = [];
+    let pessoas: string[] = [];
+    try { pessoas = fs.readdirSync(ROOT(), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.')).map((d) => d.name); } catch { /* */ }
+    for (const who of pessoas) {
+      let fs2: string[] = [];
+      try { fs2 = fs.readdirSync(path.join(ROOT(), who)).filter((f) => VIDEO.test(f)); } catch { /* */ }
+      for (const f of fs2) {
+        const full = path.join(ROOT(), who, f);
+        out.push({ who, file: f, dur: 0, at: fs.statSync(full).mtimeMs, thumb: `/cine-arquivos/${encodeURIComponent(who)}/.thumbs/${encodeURIComponent(f)}.jpg` });
+      }
+    }
+    out.sort((a, b) => b.at - a.at);
+    const top = out.slice(0, 20);
+    await Promise.all(top.map(async (t) => { const full = path.join(ROOT(), t.who, t.file); await miniatura(full); t.dur = await duracao(full); }));
+    res.json({ ok: true, takes: top });
+  });
+  app.post('/api/cine/takes/ar', async (req, res) => {
+    if (!deps.air) return res.json({ ok: false, error: 'indisponível' });
+    const full = path.join(dirOf(String(req.body?.who ?? '')), safe(String(req.body?.file ?? '')));
+    if (!fs.existsSync(full)) return res.json({ ok: false, error: 'vídeo não encontrado' });
+    const why = await deps.canAir?.().catch(() => null);
+    if (why) return res.json({ ok: false, error: why });
+    const dur = await duracao(full);
+    // responde assim que entrar no ar (o take toca até 60 s e volta sozinho pro ao vivo)
+    const p = deps.air(full, dur);
+    const r = await Promise.race([p, new Promise<{ ok: boolean }>((ok) => setTimeout(() => ok({ ok: true }), 4000))]);
+    res.json(r);
   });
   app.get('/editor-cine', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/editor-cine.html')));
 }

@@ -205,6 +205,18 @@ export function OverlayApp() {
 
       <PenaltyBoard state={state} />
       <CraqueLayer state={state} />
+      {/* MARCA D'ÁGUA: logo pequena no canto superior direito durante o jogo (o placar fica à esquerda) */}
+      {(() => {
+        const m = state.marca ?? { on: true, url: '/competition/copa-aranas.png', size: 120, opacity: 0.85 };
+        const show = m.on && !!m.url && !!vis.scoreboard && !state.penalties?.active;
+        return (
+          <img src={m.url} alt="" style={{
+            position: 'absolute', top: 42, right: 52, height: m.size, maxWidth: m.size * 2.2, objectFit: 'contain',
+            opacity: show ? m.opacity : 0, transform: show ? 'none' : 'translateY(-14px)', transition: 'opacity 600ms ease, transform 600ms ease',
+            filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.55))', pointerEvents: 'none',
+          }} />
+        );
+      })()}
 
       <OneShotLayer cues={cueLog} state={state} match={isBench} component={BenchStrip} duration={BENCH_DURATION}
         toProps={(c, st) => ({

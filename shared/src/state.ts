@@ -272,6 +272,10 @@ export interface OverlayState {
   penalties?: import('./penalties.js').Penalties;
   /** CRAQUE DO JOGO: votação dos comentaristas no canto da tela + revelação do vencedor */
   craque?: Craque;
+  /** MARCA D'ÁGUA no canto superior direito durante o jogo (padrão: logo da Copa) — sem config = ligada */
+  marca?: { on: boolean; url: string; size: number; opacity: number };
+  /** TELA DIVIDIDA no ar (jogo + drone/celular): o overlay ?view=split anima molduras e títulos */
+  split?: { on: boolean; label: string; kind: 'drone' | 'cel'; at: number };
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;

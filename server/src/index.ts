@@ -72,6 +72,9 @@ import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
 import { registerCraque } from './craque.js';
+import { registerMarca } from './marca.js';
+import { registerDividida } from './dividida.js';
+import { DRONE_SOURCE } from './obs.js';
 import { registerBanco } from './banco.js';
 import { INICIO, INTERVALO, registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
@@ -85,7 +88,7 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
-import { registerDados } from './dados.js';
+import { dados, registerDados } from './dados.js';
 import { registerSpotify } from './spotify.js';
 import { registerVinhetaIntervalo } from './vinheta-intervalo.js';
 import { registerAtualizar } from './atualizar.js';
@@ -159,6 +162,8 @@ makeRostos();
 app.use('/players', express.static(path.join(OVERLAY_PUBLIC, 'players')));
 app.use('/coaches', express.static(path.join(OVERLAY_PUBLIC, 'coaches')));
 app.use('/logos', express.static(path.join(OVERLAY_PUBLIC, 'logos')));
+app.use('/competition', express.static(path.join(OVERLAY_PUBLIC, 'competition')));
+app.use('/marca', express.static(path.join(OVERLAY_PUBLIC, 'marca')));
 app.get('/rosters.json', (_req, res) => res.sendFile(path.join(OVERLAY_PUBLIC, 'rosters.json')));
 
 /* ─────────────────────── ESCALAÇÃO (lineup board) ─────────────────────── */
@@ -784,6 +789,8 @@ async function studioAllowedDirs(): Promise<string[]> {
   for (const t of replayState().takes) if (t.path) dirs.add(path.dirname(path.resolve(t.path)));
   dirs.add(HIGHLIGHTS_DIR); // melhores momentos (pasta antiga)
   try { dirs.add(lances.hlDir()); } catch { /* ainda ligando */ } // melhores momentos do jogo atual (pasta geral)
+  // vídeos dos cinegrafistas e do drone (takes pro ar)
+  try { const cin = dados('08 - Cinegrafistas'); for (const d of fs.readdirSync(cin, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith('.')) dirs.add(path.join(cin, d.name)); } catch { /* sem pasta */ }
   // gravação completa de cada celular (pedaços de 5 min)
   for (const r of await recordingDirs()) dirs.add(r.dir);
   return [...dirs];
@@ -1165,6 +1172,7 @@ app.post('/api/cena/apresentador', async (_req, res) => {
 });
 app.post('/api/cena/principal', async (_req, res) => {
   const program = await currentProgramScene().catch(() => '');
+  if (dividida.on()) return res.json(await dividida.sair());
   // patrocínio no ar: sai com a animação dele (a arte cresce até o buraco cobrir a tela)
   if (program === PATRO_SCENE) return res.json(await patrocinio.set(false).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
   res.json(await voltarDoIntervalo());
@@ -1179,9 +1187,33 @@ registerDados(app);
 /* COLEÇÃO DE CENAS DO OBS: escolhida no painel, salva; ao ligar abre o OBS nela */
 registerObsColecao(app);
 /* DRONE: recebe o RTMP do app do drone → cena no OBS + gravação (aba Drone do app da equipe) */
-registerDrone(app, { airLock });
+const drone = registerDrone(app, { airLock });
+/* TELA DIVIDIDA: jogo + drone (ou câmera de celular), fundo animado, entra com movimento */
+const dividida = registerDividida(app, {
+  overlayBase: 'http://127.0.0.1:5173',
+  liveScene: () => loadSettings().replay.liveScene,
+  get: () => store.get(),
+  patch: (p) => broadcastState(store.patch(p as any)),
+  airLock,
+  fonte: async (f) => {
+    if (f === 'drone') {
+      const h = await drone.health();
+      if (h.level === 'sem') return { error: `não dá pra pôr o drone: ${h.why}` };
+      return { source: DRONE_SOURCE, label: 'IMAGEM DO DRONE' };
+    }
+    const id = f.startsWith('cel:') ? f.slice(4) : '';
+    const c = celcam.list().find((x) => x.id === id);
+    if (!c) return { error: 'câmera de celular não encontrada' };
+    if (!c.online) return { error: `a câmera de ${c.name} não está conectada` };
+    return { source: c.source, label: c.name.toUpperCase() };
+  },
+});
+void dividida;
 /* EDITOR DO CINEGRAFISTA: vídeos gravados no celular (com pausa) → galeria + edição na batida da trilha */
-registerEditorCine(app);
+registerEditorCine(app, {
+  air: (file, dur) => lances.airTake(file, dur),
+  canAir: async () => (store.get().replay?.active ? 'já tem um replay no ar' : null),
+});
 /* SPOTIFY nas músicas do jogo (app do Spotify no PC; conecta uma vez pelo painel) */
 const spotify = registerSpotify(app, PORT);
 const musica = registerMusica(app, {
@@ -1278,6 +1310,8 @@ const penalties = registerPenalties(app, {
   clock: (op) => broadcastState(store.clock(op)),
 });
 
+/* MARCA D'ÁGUA: logo no canto superior direito durante o jogo */
+registerMarca(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 /* CRAQUE DO JOGO: votação no canto da tela + revelação (aba Craque do app da equipe) */
 const craque = registerCraque(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 

@@ -90,6 +90,7 @@
     box-shadow: 0 0 0 100vmax rgba(0,0,0,.28); }
   .guide b { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 1px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 8px; }
   .guide i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgba(255,255,255,.6); border-radius: 50%; }
+  .splitBtn { background: #0f2a12; border: 2px solid #33e02a; color: #b9f7b3; margin-top: 8px; }
   .recBtn { background: #2a1416; border: 2px solid #ff3b30; color: #ffb3ad; }
   .recBtn.on { background: #ff3b30; color: #fff; animation: recp 1.2s infinite; }
   .recBtn.paused { background: #2b2108; border-color: #ffb020; color: #ffd27a; animation: none; }
@@ -171,6 +172,7 @@
     </div>
     <div class="side">
       <button id="btnAir" class="air">🔴 PÔR NO AR</button>
+      <button id="btnSplit" class="splitBtn">◧ TELA DIVIDIDA (jogo + minha câmera)</button>
       <label class="autoRec"><input type="checkbox" id="autoRec"> Pôr no ar também grava no celular</label>
       <div class="row">
         <button id="btnBack">⤺ VOLTAR</button>
@@ -411,6 +413,12 @@
     say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok);
     tally();
     if (r.ok && $('autoRec').checked && !rec) startRec();
+  };
+  $('btnSplit').onclick = async () => {
+    const r = await api('/api/dividida', { fonte: `cel:${me.id}` });
+    if (r.blocked) showLock(r.error);
+    say($('msg2'), r.ok ? '✔ tela dividida' : r.error, r.ok);
+    tally();
   };
   $('btnBack').onclick = async () => { const r = await api(`/api/celcam/${me.id}/back`, {}); say($('msg2'), r.ok ? '✔ voltou' : r.error, r.ok); tally(); };
   $('btnLance').onclick = async () => { const r = await api('/api/lances/mark', { label: `⚑ ${me.name} (celular)` }); say($('msg2'), r.ok ? '✔ lance marcado' : r.error, r.ok); navigator.vibrate?.(60); };

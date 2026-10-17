@@ -152,6 +152,8 @@
   .dBig.air.on { background: var(--s3); border-color: var(--line2); color: var(--text); }
   .dBig.rec.on { background: var(--red-d); border-color: var(--red); color: #ffb3ad; }
   .dBig:disabled { opacity: .4; }
+  .dSplit { background: #0f2a12 !important; border-color: var(--green) !important; color: #b9f7b3 !important; }
+  .dSplit.on { background: var(--s3) !important; color: var(--text) !important; }
   .dHint { color: var(--muted); font-size: 13px; margin-top: 8px; line-height: 1.45; }
   #paneDr input[type=text] { width: 100%; background: var(--s2); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 12px; font: 500 14px 'Inter'; }
   [data-ic="down"] { --m: url(/ui/icons/arrow-down.svg); }
@@ -316,7 +318,17 @@
   .repState:empty { display: none; }
   .repState.wait { color: var(--amber); }
   .repState.ok { color: var(--green); }
-  .repHist { font-size: 14px; color: var(--muted); line-height: 1.75; }
+  .repHist { font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .repItem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .repItem:last-child { border-bottom: 0; }
+  .repItem span { flex: 1; min-width: 0; }
+  .tkItem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .tkItem:last-child { border-bottom: 0; }
+  .tkItem img { width: 84px; height: 48px; object-fit: cover; border-radius: 8px; background: #000; flex: none; }
+  .tkItem span { flex: 1; min-width: 0; }
+  .tkItem b { color: var(--text); }
+  .tkItem button { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 14px; font-size: 14px; background: var(--red-d); border-color: var(--red); color: #ffb3ad; }
+  .repItem button { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 14px; font-size: 14px; background: var(--red-d); border-color: var(--red); color: #ffb3ad; }
   .live { background: var(--red-d); border-color: rgba(255,69,58,.35); color: #ffb4ae; }
 
   /* placar */
@@ -519,7 +531,7 @@
         <div class="dHealth" id="dHealth"><span class="dot"></span><div><b id="dHealthT">SEM IMAGEM</b><small id="dHealthW">recepção desligada</small></div>
           <div class="dNums"><span id="dFps">–</span><small>QPS</small></div><div class="dNums"><span id="dMbps">–</span><small>MBPS</small></div></div>
       </div>
-      <button id="dAir" class="dBig air" disabled>PÔR NO AR</button>
+      <div class="row"><button id="dAir" class="dBig air" disabled>TELA CHEIA</button><button id="dSplit" class="dBig dSplit" disabled>◧ DIVIDIDA</button></div>
       <button id="dRec" class="dBig rec" style="margin-top:10px">GRAVAR</button>
       <div class="msg" id="dMsg"></div>
       <div class="card" style="margin-top:12px">
@@ -720,6 +732,11 @@
       <div class="card">
         <div class="lbl" data-ic="replay">Últimos replays</div>
         <div class="repHist" id="repHist">nenhum ainda</div>
+      </div>
+      <div class="card">
+        <div class="lbl" data-ic="film">Takes dos cinegrafistas</div>
+        <div class="dHint" style="margin:0 0 6px">aquecimento, vestiário, detalhes da camisa… gravados pelo celular — toque e vai pro ar (com as barras do replay)</div>
+        <div id="tkList"><div class="hint">carregando…</div></div>
       </div>
     </div>
 
@@ -983,7 +1000,7 @@
     $('paneTl').classList.toggle('hidden', t !== 'tl');
     $('tabTl').classList.toggle('on', t === 'tl');
     if (t === 'tl') loadCena();
-    if (t === 'rep') { pollRep(); pollHl(); }
+    if (t === 'rep') { pollRep(); pollHl(); tkAt = 0; loadTakes(); }
   }
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
@@ -1438,9 +1455,21 @@
       $('repHint').textContent = r.airSec > 0
         ? `Depois de apertar, o replay entra no ar sozinho em ${r.airSec} s (com a vinheta). Dá pra mandar na hora ou cancelar.`
         : 'O replay fica salvo — o diretor põe no ar pelo painel.';
-      $('repHist').innerHTML = r.history.length
-        ? r.history.map((h) => `${new Date(h.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${h.by || '—'} · <b>${STATE_TXT[h.state] || h.state}</b>${h.note ? ` <span style="opacity:.8">(${h.note})</span>` : ''}`).join('<br>')
-        : 'nenhum ainda';
+      // cada replay da lista tem ▶ NO AR: não deu tempo na hora (escanteio rápido…) → põe depois
+      const hk = r.history.map((h) => h.id + h.state).join(',');
+      if ($('repHist').dataset.k !== hk) {
+        $('repHist').dataset.k = hk;
+        $('repHist').innerHTML = r.history.length
+          ? r.history.map((h) => `<div class="repItem"><span>${new Date(h.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${h.by || '—'} · <b>${STATE_TXT[h.state] || h.state}</b>${h.note ? ` <span style="opacity:.8">(${h.note})</span>` : ''}</span><button data-rep="${h.id}" data-ic="play">NO AR</button></div>`).join('')
+          : 'nenhum ainda';
+        $('repHist').querySelectorAll('[data-rep]').forEach((b) => (b.onclick = async () => {
+          b.disabled = true;
+          const x = await api(`/api/replay/phone/air/${b.dataset.rep}`, {});
+          say($('repMsg'), x.ok ? '✔ replay no ar' : x.error, x.ok);
+          b.disabled = false;
+          pollRep();
+        }));
+      }
     }
     if (tab === 'rep') repTimer = setTimeout(pollRep, 1000);
   }
@@ -1631,7 +1660,10 @@
     $('dUrl').textContent = s.pushUrl;
     const air = $('dAir');
     air.classList.toggle('on', !!s.onAir);
-    air.textContent = s.onAir ? 'VOLTAR PRO JOGO' : 'PÔR NO AR';
+    air.textContent = s.onAir ? 'VOLTAR PRO JOGO' : 'TELA CHEIA';
+    $('dSplit').disabled = s.health === 'sem' && !s.split;
+    $('dSplit').classList.toggle('on', !!s.split);
+    $('dSplit').textContent = s.split ? 'VOLTAR PRO JOGO' : '◧ DIVIDIDA';
     // imagem ruim: NÃO deixa pôr no ar (voltar sempre pode)
     air.disabled = !s.onAir && s.health === 'sem';
     $('dRec').classList.toggle('on', !!s.recording);
@@ -1659,6 +1691,7 @@
     if (!r.ok) say($('dMsg'), r.error);
   }
   $('dAir').onclick = toggleAir;
+  $('dSplit').onclick = async () => { const r = await api('/api/dividida', { fonte: 'drone' }); say($('dMsg'), r.ok ? (dr?.split ? '✔ voltou pro jogo' : '✔ tela dividida no ar') : r.error, r.ok); droneTick(); };
   $('dRec').onclick = toggleRec;
 
   /* ── BOTÃO FLUTUANTE: vídeo "picture-in-picture" desenhado aqui (fica por cima do app do drone).
@@ -1930,6 +1963,33 @@
   setInterval(presenca, 10_000);
   setTimeout(presenca, 1500);
   document.addEventListener('visibilitychange', presenca);
+
+  /* ══════════ TAKES DOS CINEGRAFISTAS (aquecimento, vestiário, detalhes) → NO AR ══════════ */
+  var tkAt = 0;
+  async function loadTakes() {
+    if (Date.now() - tkAt < 12_000) return;
+    tkAt = Date.now();
+    const r = await api('/api/cine/takes');
+    if (!r.ok) return;
+    const k = r.takes.map((t) => t.who + t.file).join('|');
+    if ($('tkList').dataset.k === k) return;
+    $('tkList').dataset.k = k;
+    const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+    $('tkList').innerHTML = r.takes.length ? r.takes.map((t, i) => `
+      <div class="tkItem">
+        <img src="${t.thumb}" alt="" loading="lazy">
+        <span><b>${t.who}</b><br>${new Date(t.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${mm(t.dur)}${t.dur > 60 ? ' (vai 1 min)' : ''}</span>
+        <button data-tk="${i}" data-ic="play">NO AR</button>
+      </div>`).join('') : '<div class="hint">nenhum vídeo dos cinegrafistas ainda — grave pela câmera do celular (⏺ GRAVAR) que ele chega aqui sozinho</div>';
+    $('tkList').querySelectorAll('[data-tk]').forEach((b) => (b.onclick = async () => {
+      const t = r.takes[Number(b.dataset.tk)];
+      b.disabled = true;
+      const x = await api('/api/cine/takes/ar', { who: t.who, file: t.file });
+      say($('repMsg'), x.ok ? `✔ take de ${t.who} no ar` : x.error, x.ok);
+      setTimeout(() => { b.disabled = false; }, 3000);
+    }));
+  }
+  setInterval(() => { if (tab === 'rep') loadTakes(); }, 5000);
 })();
 </script>
 <!-- alerta grande: replay no ar, a câmera não entra -->

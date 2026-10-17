@@ -42,7 +42,7 @@ export function registerReplayCelular(
     r.note = note;
     if (pending === r) pending = null;
     history.unshift(r);
-    history.splice(8);
+    history.splice(12);
   };
   async function go(r: Rep) {
     if (timer) { clearTimeout(timer); timer = null; }
@@ -79,6 +79,17 @@ export function registerReplayCelular(
     await go(r);
     res.json({ ok: r.state === 'no ar', state: r.state, error: r.state === 'no ar' ? undefined : r.note });
   });
+  /** um replay ANTIGO da lista (cancelado, pulado, já passou…) vai pro ar agora — pra quando não deu tempo na hora */
+  app.post('/api/replay/phone/air/:id', async (req, res) => {
+    const r = history.find((x) => x.id === req.params.id);
+    if (!r) return res.json({ ok: false, error: 'esse replay não está mais na lista' });
+    if (!fs.existsSync(r.path)) return res.json({ ok: false, error: 'o arquivo desse replay não existe mais' });
+    const why = await deps.canAir().catch(() => null);
+    if (why) return res.json({ ok: false, error: why });
+    const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+    if (a.ok) { r.airedAt = Date.now(); r.state = 'no ar'; r.note = 'foi pro ar depois (da lista)'; }
+    res.json(a);
+  });
   app.post('/api/replay/phone/cancel', (_req, res) => {
     if (!pending) return res.json({ ok: true });
     if (timer) { clearTimeout(timer); timer = null; }
@@ -99,6 +110,6 @@ export function registerReplayCelular(
       inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null,
       airedAgoMs: r.airedAt ? Date.now() - r.airedAt : null,
     });
-    res.json({ ok: true, airSec: cfg.airSec, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 5).map(view) });
+    res.json({ ok: true, airSec: cfg.airSec, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 10).map(view) });
   });
 }

@@ -83,6 +83,7 @@ export interface LancesApi {
   /** ▶ REPLAY: os últimos N s do arquivo, pela tela do Studio (barras na entrada/saída) */
   airTail: (path: string, seconds?: number) => Promise<{ ok: boolean; error?: string }>;
   tailSec: () => number;
+  airTake: (path: string, dur: number, max?: number) => Promise<{ ok: boolean; error?: string }>;
   /** intervalo / fim: monta os melhores momentos */
   buildFor: (which: '1T' | 'jogo') => void;
   reset: () => void;
@@ -247,6 +248,10 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   /** o replay "normal": os últimos N segundos do último replay salvo */
   function airTail(path: string, seconds = data.tailSec ?? 12) {
     return airWindow(path, seconds, seconds, false);
+  }
+  /** TAKE inteiro (cinegrafista: aquecimento, vestiário…) do COMEÇO, até `max` s — depois volta ao vivo */
+  function airTake(path: string, dur: number, max = 60) {
+    return airWindow(path, dur, Math.min(dur, max), false);
   }
 
 
@@ -454,5 +459,5 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     ready.sort((a, b) => (b.h.builtAt ?? 0) - (a.h.builtAt ?? 0));
     return ready[0] ? { which: ready[0].w, file: ready[0].h.file!, seconds: ready[0].h.seconds ?? 0 } : null;
   };
-  return { mark, fromReplay, hlLatest, hlFile: (w: '1T' | 'jogo') => (doJogo(data.hl[w]) && data.hl[w]?.status === 'ready' ? data.hl[w]?.file : undefined), goal, annul, buildFor, reset, airTail, tailSec: () => data.tailSec ?? 12, hlDir };
+  return { mark, fromReplay, hlLatest, hlFile: (w: '1T' | 'jogo') => (doJogo(data.hl[w]) && data.hl[w]?.status === 'ready' ? data.hl[w]?.file : undefined), goal, annul, buildFor, reset, airTail, airTake, tailSec: () => data.tailSec ?? 12, hlDir };
 }

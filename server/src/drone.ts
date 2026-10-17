@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import { ffmpeg } from './highlights.js';
 import { lanIps } from './equipe.js';
+import { divididaAtual } from './dividida.js';
 import { dados } from './dados.js';
 import { DRONE_SCENE, DRONE_SOURCE, obsBackLive, obsCutTo, obsIsOnAir, obsMediaPlaying, obsSetupDrone } from './obs.js';
 
@@ -197,6 +198,7 @@ export function registerDrone(app: Express, deps: { airLock?: () => Promise<stri
     const receiving = !!ing && Date.now() - lastData < 4000;
     const h = await health();
     return {
+      split: divididaAtual.on(),
       health: h.level,
       healthWhy: h.why,
       fps: receiving ? fps : 0,
@@ -246,12 +248,15 @@ export function registerDrone(app: Express, deps: { airLock?: () => Promise<stri
       const r = await obsCutTo(DRONE_SCENE);
       return res.json({ ...(await status()), ok: r.ok, error: r.error ?? '' });
     }
-    const r = await obsBackLive();
+    const r = divididaAtual.on() ? await divididaAtual.sair() : await obsBackLive();
     res.json({ ...(await status()), ok: r.ok, error: r.error ?? '' });
   });
+  // (a tela dividida usa: só entra com imagem boa)
+  const api = { health };
   app.post('/api/drone/gravar', async (req, res) => {
     const want = req.body?.on ?? !rec;
     const r = want ? startRec() : await stopRec();
     res.json({ ...(await status()), ok: r.ok, error: (r as { error?: string }).error ?? '' });
   });
+  return api;
 }
