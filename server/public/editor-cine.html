@@ -81,7 +81,7 @@
     <div class="card"><h2>GALERIA</h2><div class="grid" id="grid"><div class="vazio">escolha o cinegrafista</div></div></div>
     <div class="card">
       <h2>EDIÇÃO</h2>
-      <label>Clipes na ordem (<span id="nSel">0</span>)</label>
+      <label>Clipes na ordem (<span id="nSel">0</span>) <button class="btn" id="todos" style="margin-left:8px;padding:4px 10px;font-size:13px">✔ usar todos na ordem gravada</button></label>
       <div class="ordem" id="ordem"></div>
       <label>Segundos por clipe (média)</label>
       <div class="row"><input type="range" id="media" min="0.4" max="6" step="0.1" value="1.8" /><span class="val" id="mediaV"></span></div>
@@ -211,7 +211,14 @@
     tick();
   };
 
+  $('todos').onclick = () => { sel = clipes.map((c) => c.file); paintSel(); };
+  // dentro da câmera do celular (?embed=1): só os vídeos de quem está filmando
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    $('pessoas').style.display = 'none';
+    document.querySelector('h1').style.display = 'none';
+  }
   pessoas(); galeria(); trilhas();
+  setInterval(galeria, 20000); // vídeos novos que chegarem do celular
   setInterval(() => { pessoas(); }, 15000);
 </script>
 </body>

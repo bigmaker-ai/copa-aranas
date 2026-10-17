@@ -150,6 +150,8 @@
       <button data-go="mu">🎵 Música</button>
       <button data-go="esc">📋 Escalação</button>
       <button data-go="sub">🔄 Substituição</button>
+      <div class="t" style="margin-top:10px">MEUS VÍDEOS</div>
+      <button id="menuEdit">🎬 Edição rápida (sequência + música + logo)</button>
       <div class="t" style="margin-top:10px">SAIR</div>
       <button id="menuBack">↩ voltar pro app da equipe (desliga a câmera)</button>
     </div>
@@ -612,7 +614,24 @@
     paintRec();
   };
   setInterval(() => { if (rec) paintRec(); }, 1000);
-  $('btnRec').onclick = () => (rec ? stopRec() : startRec());
+  // avisa o PC: aparece "⏺ gravando" na lista de takes do app (aba Replay)
+  let avisouGrav = false;
+  setInterval(() => {
+    if (!me?.name) return;
+    if (rec) { avisouGrav = true; api('/api/cine/gravando', { who: me.name, secs: recSecs() }); }
+    else if (avisouGrav) { avisouGrav = false; api('/api/cine/gravando', { who: me.name, fim: true }); }
+  }, 3000);
+  $('btnRec').onclick = async () => {
+    const ligado = $('autoRec').checked;
+    if (!rec) {
+      // ☑ "gravar sempre que minha câmera estiver no ar": GRAVAR também PÕE NO AR (e já começa a gravar)
+      if (ligado && !document.body.classList.contains('onair')) return $('btnAir').onclick();
+      return startRec();
+    }
+    // PARAR: com a caixa marcada, a câmera sai do ar junto (volta pro jogo)
+    if (ligado && document.body.classList.contains('onair')) { autoGravando = false; stopRec(); return $('btnBack').onclick(); }
+    stopRec();
+  };
 
   /** a gravação pronta: salvar na galeria (compartilhar) / baixar / apagar do app */
   function offerSave(file, inOpfs) {
@@ -668,13 +687,14 @@
       } catch { st.textContent = 'sem conexão com o computador — tentando de novo…'; await sleep(5000); }
     }
     while (pos < file.size) {
-      if (document.body.classList.contains('onair')) { st.textContent = '⏸ envio pausado: sua câmera está no ar'; await sleep(3000); continue; }
+      // no ar: continua enviando, mas devagar (1 MB por vez, com pausa) pra não disputar a rede com a imagem ao vivo
+      const noAr = document.body.classList.contains('onair');
       try {
-        const r = await (await fetch(`/api/cine/upload?${base}&offset=${pos}&total=${file.size}`, { method: 'POST', body: file.slice(pos, pos + 4e6) })).json();
+        const r = await (await fetch(`/api/cine/upload?${base}&offset=${pos}&total=${file.size}`, { method: 'POST', body: file.slice(pos, pos + (noAr ? 1e6 : 4e6)) })).json();
         pos = r.size;
       } catch { st.textContent = 'sem conexão — tentando de novo…'; await sleep(4000); continue; }
-      st.textContent = `💻 enviando pro computador · ${Math.floor((pos / file.size) * 100)}%`;
-      await sleep(120);
+      st.textContent = `💻 enviando pro computador · ${Math.floor((pos / file.size) * 100)}%${noAr ? ' (devagar: câmera no ar)' : ''}`;
+      await sleep(noAr ? 1200 : 120);
     }
     st.textContent = '💻 finalizando no computador…';
     try {
@@ -707,6 +727,15 @@
     $('sheet').classList.add('open');
   }));
   $('sheetClose').onclick = () => $('sheet').classList.remove('open');
+  // edição rápida: os MEUS vídeos que já chegaram no PC → escolhe a ordem, música, e sai pronto (com a logo no fim)
+  $('menuEdit').onclick = () => {
+    $('menuDrawer').classList.remove('open');
+    $('sheetTitle').textContent = '🎬 Edição rápida';
+    const f = $('sheetFrame');
+    const url = `/editor-cine?quem=${encodeURIComponent(me?.name || '')}&embed=1`;
+    if (f.dataset.url !== url) { f.src = url; f.dataset.url = url; }
+    $('sheet').classList.add('open');
+  };
   setInterval(() => { $('sheetLive').textContent = document.body.classList.contains('onair') ? '● SUA CÂMERA ESTÁ NO AR' : ''; }, 700);
   $('menuBack').onclick = () => {
     if (document.body.classList.contains('onair') && !confirmBack()) return;

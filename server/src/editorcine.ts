@@ -81,6 +81,13 @@ interface Job { id: string; who: string; state: 'rodando' | 'pronto' | 'erro'; p
 export function registerEditorCine(app: Express, deps: { air?: (file: string, dur: number) => Promise<{ ok: boolean; error?: string }>; canAir?: () => Promise<string | null> } = {}) {
   fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
+  /** celulares gravando AGORA (avisam a cada 3 s) — pra lista de takes mostrar "gravando…" */
+  const gravando = new Map<string, { who: string; secs: number; at: number }>();
+  app.post('/api/cine/gravando', express.json(), (req, res) => {
+    const who = safe(String(req.body?.who ?? ''));
+    if (who) { if (req.body?.fim) gravando.delete(who); else gravando.set(who, { who, secs: Number(req.body?.secs) || 0, at: Date.now() }); }
+    res.json({ ok: true });
+  });
   const dirOf = (who: string) => path.join(ROOT(), safe(who) || 'sem-nome');
 
   /* ── upload do celular: pedaços crus, continua do tamanho que já está no disco ── */
@@ -233,7 +240,8 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
       }
     }
     await Promise.all(top.map(async (t) => { const full = path.join(ROOT(), t.who, t.file); await miniatura(full); t.dur = await duracao(full); }));
-    res.json({ ok: true, takes: top, chegando });
+    const grav = [...gravando.values()].filter((g) => Date.now() - g.at < 10_000).map((g) => ({ who: g.who, secs: g.secs + (Date.now() - g.at) / 1000 }));
+    res.json({ ok: true, takes: top, chegando, gravando: grav });
   });
   app.post('/api/cine/takes/ar', async (req, res) => {
     if (!deps.air) return res.json({ ok: false, error: 'indisponível' });

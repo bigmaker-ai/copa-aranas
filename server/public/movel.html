@@ -1994,11 +1994,12 @@
     tkAt = Date.now();
     const r = await api('/api/cine/takes');
     if (!r.ok) return;
-    const k = r.takes.map((t) => t.who + t.file).join('|') + '#' + (r.chegando || []).map((c) => c.file + c.pct + c.parado).join('|');
+    const k = r.takes.map((t) => t.who + t.file).join('|') + '#' + (r.chegando || []).map((c) => c.file + c.pct + c.parado).join('|') + '#' + (r.gravando || []).map((g) => g.who + Math.floor(g.secs)).join('|');
     if ($('tkList').dataset.k === k) return;
     $('tkList').dataset.k = k;
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-    const ch = (r.chegando || []).map((c) => `<div class="tkItem"><span>⬆ <b>${c.who}</b> — vídeo chegando do celular${c.pct ? ` · ${c.pct}%` : ''}${c.parado ? ' <i>(parado — o celular está no ar ou sem Wi-Fi)</i>' : ''}</span></div>`).join('');
+    const ch = (r.gravando || []).map((g) => `<div class="tkItem"><span>⏺ <b>${g.who}</b> — GRAVANDO · ${Math.floor(g.secs / 60)}:${String(Math.floor(g.secs % 60)).padStart(2, '0')} <i>(quando parar, o vídeo vem pra cá sozinho)</i></span></div>`).join('')
+      + (r.chegando || []).map((c) => `<div class="tkItem"><span>⬆ <b>${c.who}</b> — vídeo chegando do celular${c.pct ? ` · ${c.pct}%` : ''}${c.parado ? ' <i>(parado — o celular está sem Wi-Fi ou com o app fechado)</i>' : ''}</span></div>`).join('');
     $('tkList').innerHTML = ch + (r.takes.length ? r.takes.map((t, i) => `
       <div class="tkItem">
         <img src="${t.thumb}" alt="" loading="lazy">

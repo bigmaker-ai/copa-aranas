@@ -46,7 +46,7 @@ function Cards({ show }: { show: boolean }) {
   );
 }
 
-function Moldura({ r, label, live, show, delay }: { r: typeof L; label: string; live?: boolean; show: boolean; delay: number }) {
+function Moldura({ r, label, live, show, delay }: { r: typeof L; label?: string; live?: boolean; show: boolean; delay: number }) {
   return (
     <>
       <div style={{
@@ -59,7 +59,7 @@ function Moldura({ r, label, live, show, delay }: { r: typeof L; label: string; 
         opacity: show ? 1 : 0, transform: show ? 'translateY(0)' : 'translateY(20px)', transition: `all 600ms cubic-bezier(.16,1,.3,1) ${show ? delay + 150 : 0}ms`,
       }}>
         {live && <span style={{ background: '#ff3b30', color: '#fff', fontFamily: COND, fontWeight: 700, fontSize: 22, letterSpacing: 3, padding: '4px 14px', borderRadius: 8, boxShadow: '0 0 18px rgba(255,59,48,.6)' }}>● AO VIVO</span>}
-        <span style={{ fontFamily: DISP, fontSize: 40, color: '#fff', letterSpacing: 1.5, textShadow: '0 3px 10px rgba(0,0,0,.7)' }}>{label}</span>
+        {label && <span style={{ fontFamily: DISP, fontSize: 40, color: '#fff', letterSpacing: 1.5, textShadow: '0 3px 10px rgba(0,0,0,.7)' }}>{label}</span>}
       </div>
     </>
   );
@@ -79,8 +79,9 @@ export function SplitView() {
       <div style={{ position: 'absolute', left: '50%', top: 34, transform: `translateX(-50%) translateY(${show ? 0 : -30}px)`, opacity: show ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 400ms', display: 'flex', alignItems: 'center', gap: 16 }}>
         <img src="/competition/copa-aranas.png" alt="" style={{ height: 92, filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.6))' }} />
       </div>
-      <Moldura r={L} label="JOGO" live show={show} delay={650} />
-      <Moldura r={R} label={sp?.label || (sp?.kind === 'cel' ? 'CÂMERA' : 'IMAGEM DO DRONE')} show={show} delay={800} />
+      {/* sem texto em cima das telas (pedido): só o selo AO VIVO no jogo */}
+      <Moldura r={L} live show={show} delay={650} />
+      <Moldura r={R} show={show} delay={800} />
       <Cards show={show} />
     </div>
   );
