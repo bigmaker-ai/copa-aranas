@@ -270,6 +270,8 @@ export interface OverlayState {
   goalsLog?: GoalEntry[];
   /** disputa de pênaltis (placar próprio) */
   penalties?: import('./penalties.js').Penalties;
+  /** CRAQUE DO JOGO: votação dos comentaristas no canto da tela + revelação do vencedor */
+  craque?: Craque;
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;
@@ -294,4 +296,27 @@ export interface MatchInfo {
   field: string;
   homeName: string;
   awayName: string;
+}
+
+/* ─────────────── CRAQUE DO JOGO ─────────────── */
+export interface CraqueCand {
+  id: string;
+  name: string;
+  number?: number;
+  /** foto do cadastro (/players/…) */
+  photo?: string;
+  team: Side;
+  votes: number;
+}
+export interface Craque {
+  /** na tela */
+  on: boolean;
+  /** votando → vencedor revelado */
+  phase: 'votacao' | 'vencedor';
+  cands: CraqueCand[];
+  winnerId?: string;
+  /** o último que ganhou voto (o card dele pulsa "+1") */
+  lastId?: string;
+  /** muda a cada voto (anima o +1 mesmo no mesmo jogador) */
+  seq: number;
 }

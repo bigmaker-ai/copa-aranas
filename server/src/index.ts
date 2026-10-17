@@ -71,6 +71,7 @@ import { PATRO_SCENE, registerPatrocinio } from './patrocinio.js';
 import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
+import { registerCraque } from './craque.js';
 import { registerBanco } from './banco.js';
 import { INICIO, INTERVALO, registerTelas } from './telas.js';
 import { registerGravacao } from './gravacao.js';
@@ -1265,6 +1266,9 @@ const penalties = registerPenalties(app, {
   clock: (op) => broadcastState(store.clock(op)),
 });
 
+/* CRAQUE DO JOGO: votação no canto da tela + revelação (aba Craque do app da equipe) */
+const craque = registerCraque(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
+
 /* autor do gol: animação com o nome (e a foto, se for do cadastro) uns minutos depois do gol */
 const artilheiro = registerArtilheiro(app, {
   get: () => store.get(),
@@ -1320,6 +1324,7 @@ const resetGame = () => {
   store.score('away', { value: 0 });
   store.patch({ goalsLog: [] } as any);
   penalties.reset();
+  craque.reset();
   broadcastState(store.clock({ action: 'period', period: 'PRE' }));
 };
 /** "voltar ao pré-jogo": placar 0×0, sem gols registrados, sem pênaltis, relógio parado */

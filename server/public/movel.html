@@ -86,6 +86,19 @@
   .hlAir { flex: 0 0 96px; width: auto; min-height: 50px; font: 400 18px var(--disp) !important; letter-spacing: .6px; }
   .hlRow.ready .hlAir { background: var(--red); border-color: var(--red); color: #fff; }
   .hlAir:disabled { opacity: .35; }
+  /* ── CRAQUE DO JOGO ── */
+  .cqShow { background: var(--green) !important; border-color: var(--green) !important; color: #031a03 !important; }
+  .cqShow.on { background: var(--s3) !important; border-color: var(--line2) !important; color: var(--text) !important; }
+  .cqTeam { min-height: 64px; font: 400 22px var(--disp) !important; letter-spacing: .6px; }
+  .cqList { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .cqRow { display: flex; align-items: center; gap: 10px; background: var(--s2); border-radius: 14px; padding: 8px 10px; }
+  .cqRow.lead { box-shadow: inset 0 0 0 2px var(--green); }
+  .cqRow .ph { width: 48px; height: 48px; border-radius: 50%; background: var(--s3) center/cover; flex: none; display: grid; place-items: center; font: 400 20px var(--disp); }
+  .cqRow .nm { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cqRow .vt { font: 400 30px var(--disp); min-width: 36px; text-align: center; }
+  .cqRow button { flex: 0 0 auto; width: auto; min-height: 48px; padding: 0 14px; font: 400 20px var(--disp) !important; }
+  .cqRow .plus { background: var(--green); border-color: var(--green); color: #031a03; }
+  .cqReveal { margin-top: 12px; background: linear-gradient(180deg, #ffd45a, #c8901a) !important; border-color: #ffd45a !important; color: #241800 !important; }
   /* ── DRONE ── */
   .dHealth { display: flex; align-items: center; gap: 12px; }
   .dHealth .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); flex: none; }
@@ -412,9 +425,31 @@
       <button id="tabMu" data-ic="musica">Música</button>
       <button id="tabEsc" data-ic="esc">Escalação</button>
       <button id="tabSub" data-ic="trocas">Trocas</button>
+      <button id="tabCq" data-ic="trophy">Craque</button>
       <button id="tabDr" data-ic="drone">Drone</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
+
+    <!-- CRAQUE DO JOGO: votação dos comentaristas no canto da tela + revelação com troféu -->
+    <div id="paneCq" class="hidden">
+      <button id="cqShow" class="dBig cqShow">MOSTRAR CRAQUE DO JOGO</button>
+      <div class="card" style="margin-top:12px">
+        <div class="lbl" data-ic="trophy">Voto em…</div>
+        <div class="row" style="margin-top:8px">
+          <button id="cqVoteHome" class="cqTeam">CASA</button>
+          <button id="cqVoteAway" class="cqTeam">FORA</button>
+        </div>
+        <div class="dHint">o comentarista falou um nome → toque no time e escolha o jogador. Voto no mesmo jogador = +1.</div>
+      </div>
+      <div class="card" id="cqListCard">
+        <div class="lbl" data-ic="trophy">Votação</div>
+        <div id="cqList" class="cqList"></div>
+      </div>
+      <button id="cqReveal" class="dBig cqReveal" disabled>🏆 REVELAR O CRAQUE</button>
+      <div id="cqTie" class="card hidden"><div class="lbl">Empate — quem é o craque?</div><div id="cqTieBtns" class="row" style="flex-wrap:wrap;margin-top:8px"></div></div>
+      <button id="cqReset" style="margin-top:10px">zerar votação</button>
+      <div class="msg" id="cqMsg"></div>
+    </div>
 
     <!-- DRONE: recebe o RTMP do app do drone, cena no OBS, no ar / gravar, botão flutuante (por cima do app do drone) -->
     <div id="paneDr" class="hidden">
@@ -861,6 +896,9 @@
     $('paneEsc').classList.toggle('hidden', t !== 'esc');
     $('paneSub').classList.toggle('hidden', t !== 'sub');
     $('paneDr').classList.toggle('hidden', t !== 'dr');
+    $('paneCq').classList.toggle('hidden', t !== 'cq');
+    $('tabCq').classList.toggle('on', t === 'cq');
+    if (t === 'cq') pollCq();
     $('tabDr').classList.toggle('on', t === 'dr');
     if (t === 'dr') droneOpen(); else droneClose();
     $('tabSub').classList.toggle('on', t === 'sub');
@@ -1494,7 +1532,7 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.type === 'atem') { atem = m.status; paintTally(); }
-      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); if (tab === 'esc') paintEsc(); if (tab === 'sub') paintSub(); }
+      else if (m.type === 'state:snapshot' && m.state) { st = m.state; if (tab === 'sc') paintSc(); if (tab === 'esc') paintEsc(); if (tab === 'sub') paintSub(); if (tab === 'cq') paintCq(); }
       else if (m.type?.startsWith('ic:')) ic.handle(m);
     };
   }
@@ -1503,79 +1541,6 @@
   connect();
   loadCfg();
   window.__ic = ic; // diagnóstico
-})();
-</script>
-<!-- alerta grande: replay no ar, a câmera não entra -->
-<div id="lockAlert" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(120,0,0,.94);color:#fff;
-  flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;font-family:system-ui,sans-serif">
-  <div style="font-size:64px;line-height:1">⛔</div>
-  <div style="font-size:34px;font-weight:900;margin:14px 0 8px;letter-spacing:1px">REPLAY NO AR</div>
-  <div id="lockText" style="font-size:20px;max-width:420px;line-height:1.35">Sua câmera não entra agora. Espere voltar ao vivo e aperte de novo.</div>
-  <button onclick="document.getElementById('lockAlert').style.display='none'" style="margin-top:26px;font-size:22px;padding:16px 40px;border-radius:14px;border:0;background:#fff;color:#900;font-weight:900">ENTENDI</button>
-</div>
-<script>
-  function showLock(msg) {
-    const a = document.getElementById('lockAlert');
-    document.getElementById('lockText').textContent = String(msg || '').replace(/^⛔\s*REPLAY NO AR\s*—\s*/, '') || 'Sua câmera não entra agora.';
-    a.style.display = 'flex';
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-    clearTimeout(window.__lockT);
-    window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
-  }
-
-/* ── 📲 APP NA TELA INICIAL: o ícone guarda o NOME FIXO do PC (copa-aranas.local) → abre em qualquer
-   Wi-Fi. O QR já chega aqui pelo nome fixo (página /entrar); aqui só oferece instalar, sem empurrar. ── */
-(() => {
-  const el = (id) => document.getElementById(id);
-  const FIXO = 'copa-aranas.local';
-  const NO = 'aranas.install.no';
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const qs = new URLSearchParams(location.search);
-  if (qs.get('me')) {
-    try { localStorage.setItem('aranas.equipe.me', decodeURIComponent(escape(atob(qs.get('me'))))); } catch { /* */ }
-    history.replaceState(null, '', location.pathname + (qs.get('instalar') ? '?instalar=1' : ''));
-    location.reload();
-    return;
-  }
-  if (standalone || qs.get('embed') === '1') return;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const byNumber = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
-  let deferred = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!el('installSheet').classList.contains('hidden')) open(); });
-  const how = () => ios
-    ? 'Toque em <b>Compartilhar</b> ⬆︎ e depois em <b>Adicionar à Tela de Início</b>.'
-    : 'Toque em <b>⋮</b> e depois em <b>Adicionar à tela inicial</b>.';
-  function show(html) { el('installHow').innerHTML = html; el('installSheet').classList.remove('hidden'); }
-  function open() {
-    if (deferred) {
-      show('Fica junto dos seus apps — da próxima vez é só tocar.<br><br><button id="bigInstall" class="primary">Instalar</button>');
-      el('bigInstall').onclick = async () => { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; el('installSheet').classList.add('hidden'); };
-      return;
-    }
-    if (byNumber) {
-      // endereço com número: o ícone não abriria em outro Wi-Fi → primeiro vai pro nome fixo
-      let me = '';
-      try { me = btoa(unescape(encodeURIComponent(localStorage.getItem('aranas.equipe.me') || ''))); } catch { /* */ }
-      const port = location.protocol === 'https:' ? location.port || '443' : '4443';
-      const url = `https://${FIXO}:${port}/movel?instalar=1${me ? '&me=' + encodeURIComponent(me) : ''}`;
-      show(`<a href="${url}" class="btnlink" style="background:var(--green);color:#052;border:0">Continuar</a><br><small>não abriu? <a href="#" id="installHere" style="color:#cfe6d8">instalar assim mesmo</a></small>`);
-      el('installHere').onclick = (e) => { e.preventDefault(); show(how()); };
-      return;
-    }
-    show(how());
-  }
-  el('btnInstall').onclick = open;
-  el('installOk').onclick = () => { el('installSheet').classList.add('hidden'); try { localStorage.setItem(NO, '1'); } catch { /* */ } };
-  el('installSheet').onclick = (e) => { if (e.target === el('installSheet')) el('installSheet').classList.add('hidden'); };
-  // depois de entrar (nome escolhido): mostra o "Instalar" no topo e, se veio do QR, oferece uma vez
-  let offered = false;
-  const t = setInterval(() => {
-    if (el('main').classList.contains('hidden')) return;
-    let no = false; try { no = localStorage.getItem(NO) === '1'; } catch { /* */ }
-    if (!offered && qs.get('instalar') && !no) { offered = true; setTimeout(open, 600); }
-    clearInterval(t);
-  }, 700);
-})();
 
   /* ══════════ DRONE ══════════ */
   var dr = null; // último status (var: a aba pode abrir antes deste trecho carregar)
@@ -1710,6 +1675,155 @@
       pollHl();
     };
   }
+
+  /* ══════════ CRAQUE DO JOGO ══════════ */
+  var cqTimer = 0;
+  function paintCq() {
+    if (!st) return;
+    const cq = st.craque || { on: false, phase: 'votacao', cands: [] };
+    $('cqShow').classList.toggle('on', !!cq.on);
+    $('cqShow').textContent = cq.on ? 'TIRAR DA TELA' : 'MOSTRAR CRAQUE DO JOGO';
+    for (const [side, id] of [['home', 'cqVoteHome'], ['away', 'cqVoteAway']]) {
+      const c = st.teams[side].color || '#33e02a';
+      $(id).textContent = `+ ${short(st.teams[side])}`;
+      Object.assign($(id).style, { background: c, color: ink(c), borderColor: c });
+      $(id).disabled = cq.phase === 'vencedor';
+    }
+    const list = [...(cq.cands || [])].sort((a, b) => b.votes - a.votes);
+    const max = list[0]?.votes || 0;
+    const solo = list.filter((x) => x.votes === max).length === 1;
+    const face = (u) => (u || '').replace(/^\/?(players|coaches)\//, '/rostos/$1/');
+    $('cqList').innerHTML = list.length ? list.map((c) => `
+      <div class="cqRow ${c.votes === max && solo ? 'lead' : ''}">
+        <span class="ph" style="${c.photo ? `background-image:url('${face(c.photo)}')` : ''}">${c.photo ? '' : (c.number ?? '?')}</span>
+        <span class="nm">${c.number != null ? c.number + ' ' : ''}${c.name}${cq.winnerId === c.id ? ' 🏆' : ''}</span>
+        <span class="vt">${c.votes}</span>
+        ${cq.phase === 'vencedor' ? '' : `<button data-menos="${c.id}">−1</button><button class="plus" data-mais="${c.id}">+1</button>`}
+      </div>`).join('') : '<div class="hint">ninguém votado ainda</div>';
+    $('cqList').querySelectorAll('[data-mais]').forEach((b) => (b.onclick = () => cqVoto({ id: b.dataset.mais, team: list.find((x) => x.id === b.dataset.mais)?.team, name: 'x' })));
+    $('cqList').querySelectorAll('[data-menos]').forEach((b) => (b.onclick = async () => { const r = await api('/api/craque/menos', { id: b.dataset.menos }); if (!r.ok) say($('cqMsg'), r.error); loadState().then(paintCq); }));
+    $('cqReveal').disabled = !list.length || cq.phase === 'vencedor';
+    $('cqReveal').textContent = cq.phase === 'vencedor' ? '🏆 CRAQUE REVELADO' : '🏆 REVELAR O CRAQUE';
+    if (cq.phase === 'vencedor') $('cqTie').classList.add('hidden');
+  }
+  async function cqVoto(body) {
+    const r = await api('/api/craque/voto', body);
+    if (!r.ok) say($('cqMsg'), r.error); else if (navigator.vibrate) navigator.vibrate(40);
+    await loadState();
+    paintCq();
+  }
+  async function cqPick(side) {
+    const pl = await playersOf(side);
+    const p = await pickPlayer(`🏆 Voto pro craque — ${short(st.teams[side])}`, 'quem o comentarista escolheu?', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves]]);
+    if (p) cqVoto({ team: side, name: p.name, number: p.number, photo: p.photo });
+  }
+  $('cqVoteHome').onclick = () => cqPick('home');
+  $('cqVoteAway').onclick = () => cqPick('away');
+  $('cqShow').onclick = async () => { await api('/api/craque/mostrar', { on: !st?.craque?.on }); await loadState(); paintCq(); };
+  $('cqReveal').onclick = async () => {
+    const r = await api('/api/craque/revelar', {});
+    if (r.ok) { say($('cqMsg'), '🏆 craque revelado!', true); $('cqTie').classList.add('hidden'); }
+    else if (r.empate) {
+      $('cqTie').classList.remove('hidden');
+      $('cqTieBtns').innerHTML = r.empate.map((x) => `<button data-win="${x.id}">${x.name} (${x.votes})</button>`).join('');
+      $('cqTieBtns').querySelectorAll('[data-win]').forEach((b) => (b.onclick = async () => {
+        const x = await api('/api/craque/revelar', { id: b.dataset.win });
+        say($('cqMsg'), x.ok ? '🏆 craque revelado!' : x.error, x.ok);
+        $('cqTie').classList.add('hidden');
+        await loadState(); paintCq();
+      }));
+    } else say($('cqMsg'), r.error);
+    await loadState();
+    paintCq();
+  };
+  $('cqReset').onclick = async () => {
+    if ($('cqReset').dataset.armed !== '1') {
+      $('cqReset').dataset.armed = '1';
+      $('cqReset').textContent = 'toque de novo pra ZERAR os votos';
+      setTimeout(() => { $('cqReset').dataset.armed = ''; $('cqReset').textContent = 'zerar votação'; }, 3000);
+      return;
+    }
+    $('cqReset').dataset.armed = '';
+    $('cqReset').textContent = 'zerar votação';
+    await api('/api/craque/zerar', {});
+    await loadState();
+    paintCq();
+  };
+  function pollCq() { clearTimeout(cqTimer); loadState().then(paintCq); if (tab === 'cq') cqTimer = setTimeout(pollCq, 2000); }
+})();
+</script>
+<!-- alerta grande: replay no ar, a câmera não entra -->
+<div id="lockAlert" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(120,0,0,.94);color:#fff;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;font-family:system-ui,sans-serif">
+  <div style="font-size:64px;line-height:1">⛔</div>
+  <div style="font-size:34px;font-weight:900;margin:14px 0 8px;letter-spacing:1px">REPLAY NO AR</div>
+  <div id="lockText" style="font-size:20px;max-width:420px;line-height:1.35">Sua câmera não entra agora. Espere voltar ao vivo e aperte de novo.</div>
+  <button onclick="document.getElementById('lockAlert').style.display='none'" style="margin-top:26px;font-size:22px;padding:16px 40px;border-radius:14px;border:0;background:#fff;color:#900;font-weight:900">ENTENDI</button>
+</div>
+<script>
+  function showLock(msg) {
+    const a = document.getElementById('lockAlert');
+    document.getElementById('lockText').textContent = String(msg || '').replace(/^⛔\s*REPLAY NO AR\s*—\s*/, '') || 'Sua câmera não entra agora.';
+    a.style.display = 'flex';
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+    clearTimeout(window.__lockT);
+    window.__lockT = setTimeout(() => (a.style.display = 'none'), 6000);
+  }
+
+/* ── 📲 APP NA TELA INICIAL: o ícone guarda o NOME FIXO do PC (copa-aranas.local) → abre em qualquer
+   Wi-Fi. O QR já chega aqui pelo nome fixo (página /entrar); aqui só oferece instalar, sem empurrar. ── */
+(() => {
+  const el = (id) => document.getElementById(id);
+  const FIXO = 'copa-aranas.local';
+  const NO = 'aranas.install.no';
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('me')) {
+    try { localStorage.setItem('aranas.equipe.me', decodeURIComponent(escape(atob(qs.get('me'))))); } catch { /* */ }
+    history.replaceState(null, '', location.pathname + (qs.get('instalar') ? '?instalar=1' : ''));
+    location.reload();
+    return;
+  }
+  if (standalone || qs.get('embed') === '1') return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const byNumber = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!el('installSheet').classList.contains('hidden')) open(); });
+  const how = () => ios
+    ? 'Toque em <b>Compartilhar</b> ⬆︎ e depois em <b>Adicionar à Tela de Início</b>.'
+    : 'Toque em <b>⋮</b> e depois em <b>Adicionar à tela inicial</b>.';
+  function show(html) { el('installHow').innerHTML = html; el('installSheet').classList.remove('hidden'); }
+  function open() {
+    if (deferred) {
+      show('Fica junto dos seus apps — da próxima vez é só tocar.<br><br><button id="bigInstall" class="primary">Instalar</button>');
+      el('bigInstall').onclick = async () => { deferred.prompt(); try { await deferred.userChoice; } catch { /* */ } deferred = null; el('installSheet').classList.add('hidden'); };
+      return;
+    }
+    if (byNumber) {
+      // endereço com número: o ícone não abriria em outro Wi-Fi → primeiro vai pro nome fixo
+      let me = '';
+      try { me = btoa(unescape(encodeURIComponent(localStorage.getItem('aranas.equipe.me') || ''))); } catch { /* */ }
+      const port = location.protocol === 'https:' ? location.port || '443' : '4443';
+      const url = `https://${FIXO}:${port}/movel?instalar=1${me ? '&me=' + encodeURIComponent(me) : ''}`;
+      show(`<a href="${url}" class="btnlink" style="background:var(--green);color:#052;border:0">Continuar</a><br><small>não abriu? <a href="#" id="installHere" style="color:#cfe6d8">instalar assim mesmo</a></small>`);
+      el('installHere').onclick = (e) => { e.preventDefault(); show(how()); };
+      return;
+    }
+    show(how());
+  }
+  el('btnInstall').onclick = open;
+  el('installOk').onclick = () => { el('installSheet').classList.add('hidden'); try { localStorage.setItem(NO, '1'); } catch { /* */ } };
+  el('installSheet').onclick = (e) => { if (e.target === el('installSheet')) el('installSheet').classList.add('hidden'); };
+  // depois de entrar (nome escolhido): mostra o "Instalar" no topo e, se veio do QR, oferece uma vez
+  let offered = false;
+  const t = setInterval(() => {
+    if (el('main').classList.contains('hidden')) return;
+    let no = false; try { no = localStorage.getItem(NO) === '1'; } catch { /* */ }
+    if (!offered && qs.get('instalar') && !no) { offered = true; setTimeout(open, 600); }
+    clearInterval(t);
+  }, 700);
+})();
+
 </script>
 </body>
 </html>

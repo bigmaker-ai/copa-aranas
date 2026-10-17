@@ -4,6 +4,7 @@ import { PlayerLayer } from './PlayerLayer.js';
 import { GoalLayer } from './GoalLayer.js';
 import { ReplayLayer } from './ReplayLayer.js';
 import { PenaltyBoard } from './PenaltyBoard.js';
+import { CraqueLayer } from './CraqueLayer.js';
 import { LITE } from './env.js';
 import { useOverlaySocket } from './useOverlaySocket.js';
 import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard.js';
@@ -203,6 +204,7 @@ export function OverlayApp() {
         })} />
 
       <PenaltyBoard state={state} />
+      <CraqueLayer state={state} />
 
       <OneShotLayer cues={cueLog} state={state} match={isBench} component={BenchStrip} duration={BENCH_DURATION}
         toProps={(c, st) => ({
