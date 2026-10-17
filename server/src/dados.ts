@@ -15,9 +15,13 @@ export const ESTRUTURA: Array<{ rel: string; oque: string; precisa?: string[]; t
   { rel: '02 - Patrocinadores/artes lado tela', oque: 'artes de patrocínio que passam na lateral da tela', tipo: 'pasta' },
   { rel: '06 - Vinhetas transmissão/Replay-Vinheta.webm', oque: 'vinheta do replay (e entre os lances dos melhores momentos)', tipo: 'arquivo' },
   { rel: '06 - Vinhetas transmissão/Transição de logo copa aranãs.mp4', oque: 'logo animada: abre e fecha os melhores momentos e fecha os vídeos do cinegrafista', tipo: 'arquivo' },
+  { rel: '06 - Vinhetas transmissão/Começaremos em instantes.mp4', oque: 'vídeo animado da tela "Começaremos em instantes" (com os cards de patrocinador passando)', tipo: 'arquivo' },
+  { rel: '06 - Vinhetas transmissão/Show do intervalo.webm', oque: 'vinheta da ida/volta da tela de intervalo (com card de patrocinador)', tipo: 'arquivo' },
+  { rel: '06 - Vinhetas transmissão/Melhores momentos.mp4', oque: 'abertura/encerramento dos melhores momentos (com card de patrocinador)', tipo: 'arquivo' },
   { rel: '06 - Vinhetas transmissão/01 - Música da copa/MUSICA DA COPA', oque: 'música oficial da Copa', tipo: 'pasta' },
   { rel: '07 - Músicas/1 - Hino Nacional', oque: 'hino nacional', tipo: 'pasta' },
   { rel: '07 - Músicas/3 - Músicas do jogo', oque: 'músicas que tocam no PC durante o jogo', tipo: 'pasta' },
+  { rel: '10 - Propagandas intervalo', oque: 'vídeos de propaganda que passam na tela de intervalo (um atrás do outro)', tipo: 'pasta' },
   { rel: '08 - Cinegrafistas', oque: 'vídeos gravados pelos celulares + edições (criada sozinha)', tipo: 'pasta' },
   { rel: '09 - Melhores momentos', oque: 'vídeos dos melhores momentos, uma pasta por jogo (criada sozinha)', tipo: 'pasta' },
 ];

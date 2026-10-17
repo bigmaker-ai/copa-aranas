@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import type { Express } from 'express';
 import { MARK, currentProgramScene, obsBackLive, obsRaw } from './obs.js';
 import { pickFolder } from './pasta.js';
+import { dados } from './dados.js';
 
 /**
  * TELAS DE PAUSA — "[CA] Intervalo" e "[CA] Começaremos em instantes".
@@ -19,6 +20,11 @@ export const INTERVALO = MARK + 'Intervalo';
 export const INICIO = MARK + 'Começaremos em instantes';
 const BG = MARK + 'Tela fundo';
 const ADS = MARK + 'Propagandas';
+/** vídeo animado do "Começaremos em instantes" (em loop, por baixo dos cards de patrocinador) */
+const VID_INICIO = MARK + 'Começaremos vídeo';
+const videoInicio = () => dados('06 - Vinhetas transmissão', 'Começaremos em instantes.mp4');
+/** pasta padrão dos vídeos de propaganda do intervalo (dentro da pasta geral) */
+const adsPadrao = () => dados('10 - Propagandas intervalo');
 const INFO: Record<string, string> = { [INTERVALO]: MARK + 'Tela intervalo', [INICIO]: MARK + 'Tela começaremos' };
 const VIEW: Record<string, string> = { [INTERVALO]: 'intervalo', [INICIO]: 'inicio' };
 const VIDEO = /\.(mp4|mov|mkv|webm|avi|m4v)$/i;
@@ -35,9 +41,12 @@ export function registerTelas(app: Express, deps: { overlayBase: string; liveSce
     /* padrão */
   }
   const save = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1));
+  // sem pasta escolhida (ou de outro PC): a da pasta geral
+  const adsDir = () => (cfg.adsFolder && fs.existsSync(cfg.adsFolder) ? cfg.adsFolder : adsPadrao());
+  try { fs.mkdirSync(adsPadrao(), { recursive: true }); } catch { /* */ }
   const ads = () => {
     try {
-      return cfg.adsFolder ? fs.readdirSync(cfg.adsFolder).filter((f) => VIDEO.test(f)).sort((a, b) => a.localeCompare(b, 'pt')).map((f) => path.join(cfg.adsFolder, f)) : [];
+      return adsDir() ? fs.readdirSync(adsDir()).filter((f) => VIDEO.test(f)).sort((a, b) => a.localeCompare(b, 'pt')).map((f) => path.join(adsDir(), f)) : [];
     } catch {
       return [];
     }
@@ -56,7 +65,9 @@ export function registerTelas(app: Express, deps: { overlayBase: string; liveSce
       const hasAds = ads().length > 0;
       for (const sc of [INICIO, INTERVALO]) {
         const info = INFO[sc];
-        const url = `${deps.overlayBase}/?view=${VIEW[sc]}&ads=${hasAds ? 1 : 0}`;
+        // Começaremos com o vídeo animado: a página só põe os cards de patrocinador passando por cima
+        const comVideo = sc === INICIO && fs.existsSync(videoInicio());
+        const url = comVideo ? `${deps.overlayBase}/?view=inicio&video=1` : `${deps.overlayBase}/?view=${VIEW[sc]}&ads=${hasAds ? 1 : 0}`;
         if (!scenes.includes(sc)) {
           if (!apply) { notes.push(`criar a cena "${sc}" (propagandas + placar, mic mutado)`); continue; }
           await obs.call('CreateScene', { sceneName: sc });
@@ -74,13 +85,20 @@ export function registerTelas(app: Express, deps: { overlayBase: string; liveSce
         const bg = await put(BG, 'color_source_v3', { color: 0xff0b120d, width: V.baseWidth, height: V.baseHeight });
         const ad = await put(ADS, 'ffmpeg_source', { is_local_file: true, looping: false, restart_on_activate: false, close_when_inactive: false });
         const inf = await put(info, 'browser_source', { url, width: V.baseWidth, height: V.baseHeight, shutdown: false, restart_when_active: false });
+        let vid = -1;
+        if (sc === INICIO) {
+          vid = await put(VID_INICIO, 'ffmpeg_source', { is_local_file: true, local_file: videoInicio(), looping: true, restart_on_activate: true, close_when_inactive: false });
+          await obs.call('SetInputSettings', { inputName: VID_INICIO, inputSettings: { local_file: videoInicio(), looping: true } as any }).catch(() => {});
+          await obs.call('SetSceneItemEnabled', { sceneName: sc, sceneItemId: vid, sceneItemEnabled: comVideo }).catch(() => {});
+        }
         await obs.call('SetInputSettings', { inputName: info, inputSettings: { url } as any }).catch(() => {});
-        for (const [id, i] of [[bg, 0], [ad, 1], [inf, 2]] as const) await obs.call('SetSceneItemIndex', { sceneName: sc, sceneItemId: id, sceneItemIndex: i }).catch(() => {});
-        for (const id of [bg, ad, inf]) await obs.call('SetSceneItemTransform', { sceneName: sc, sceneItemId: id, sceneItemTransform: full as any }).catch(() => {});
-        await obs.call('SetSceneItemEnabled', { sceneName: sc, sceneItemId: ad, sceneItemEnabled: hasAds }).catch(() => {});
+        const ordem = vid >= 0 ? [bg, vid, ad, inf] : [bg, ad, inf];
+        for (const [i, id] of ordem.entries()) await obs.call('SetSceneItemIndex', { sceneName: sc, sceneItemId: id, sceneItemIndex: i }).catch(() => {});
+        for (const id of ordem) await obs.call('SetSceneItemTransform', { sceneName: sc, sceneItemId: id, sceneItemTransform: full as any }).catch(() => {});
+        await obs.call('SetSceneItemEnabled', { sceneName: sc, sceneItemId: ad, sceneItemEnabled: hasAds && !comVideo }).catch(() => {});
       }
       if (apply && !notes.length) notes.push(`telas "${INICIO}" e "${INTERVALO}" conferidas`);
-      if (!hasAds) notes.push(apply ? '(sem pasta de propagandas: as telas mostram o design completo — escolha a pasta no cartão do intervalo)' : '');
+      if (!hasAds) notes.push(apply ? `(sem vídeo de propaganda: o intervalo mostra o design completo — ponha os vídeos em "${adsDir()}")` : '');
     } catch (e) {
       notes.push(`⚠ telas de intervalo: ${String((e as Error)?.message ?? e)}`);
     }

@@ -45,6 +45,8 @@ export interface HL {
 }
 /** lance mais velho que isso nunca entra (segurança extra contra arquivo de outro dia) */
 const MAX_IDADE = 12 * 3600_000;
+/** a animação rápida do replay (faixas diagonais) já renderizada com transparência — fica no projeto */
+const STING = path.resolve(process.cwd(), 'assets', 'replay-sting.webm');
 
 const FILE = path.resolve(process.cwd(), 'lances.json');
 const POST_ROLL = 6000; // salva o buffer 6 s depois do lance (pega o fim da jogada)
@@ -284,9 +286,11 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     const tag = m ? `${m.homeName}-x-${m.awayName}`.replace(/[^\w-]+/g, '_') : new Date().toISOString().slice(0, 10);
     // nome novo a cada montagem: o OBS pode estar segurando o vídeo anterior (cena dos melhores momentos)
     const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
-    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, vinheta('entre'), (p) => {
+    // entre os lances: padrão = a ANIMAÇÃO RÁPIDA do replay (faixas diagonais) por cima de cada corte
+    const usaSting = !(data.vinhetas?.entre ?? '') && fs.existsSync(STING);
+    const r = await buildHighlights(pieces, `melhores-momentos-${which}-${tag}-${stamp}`, usaSting ? undefined : vinheta('entre'), (p) => {
       hl.progress = p;
-    }, (() => { const [ca, ce] = doisCards(); return { outDir: hlDir(), abertura: vinheta('abertura'), encerramento: vinheta('encerramento'), cardAbertura: ca, cardEncerramento: ce }; })());
+    }, (() => { const [ca, ce] = doisCards(); return { outDir: hlDir(), abertura: vinheta('abertura'), encerramento: vinheta('encerramento'), cardAbertura: ca, cardEncerramento: ce, sting: usaSting ? { file: STING, cover: 0.28 } : undefined }; })());
     data.hl[which] = r.ok
       ? { status: 'ready', progress: 1, file: r.file, seconds: r.seconds, count: pieces.length, builtAt: Date.now(), jogo: jogo.key }
       : { status: 'error', progress: 0, error: r.error, jogo: jogo.key };
@@ -304,7 +308,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
     // abertura/encerramento: a vinheta "Melhores momentos" (com o card do patrocinador); senão a logo da Copa
     const mm = dados('06 - Vinhetas transmissão', 'Melhores momentos.mp4');
     const logo = dados('06 - Vinhetas transmissão', 'Transição de logo copa aranãs.mp4');
-    return q === 'entre' ? d.vinhetaFile() : fs.existsSync(mm) ? mm : fs.existsSync(logo) ? logo : d.vinhetaFile();
+    return q === 'entre' ? (fs.existsSync(STING) ? STING : d.vinhetaFile()) : fs.existsSync(mm) ? mm : fs.existsSync(logo) ? logo : d.vinhetaFile();
   };
   /** dois cards de patrocinador DIFERENTES, sorteados (abertura / encerramento) */
   function doisCards(): [string | undefined, string | undefined] {
@@ -345,7 +349,7 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   }
   app.get('/api/melhores/vinhetas', (_req, res) => {
     const v = data.vinhetas ?? {};
-    const nome = (f?: string) => (f ? path.basename(f) : 'sem vinheta');
+    const nome = (f?: string) => (f ? (f === STING ? 'animação rápida do replay (faixas)' : path.basename(f)) : 'sem vinheta');
     res.json({
       ok: true, opcoes: opcoes(), pasta: VIN_DIR(),
       escolha: { abertura: v.abertura ?? '', entre: v.entre ?? '', encerramento: v.encerramento ?? '' },

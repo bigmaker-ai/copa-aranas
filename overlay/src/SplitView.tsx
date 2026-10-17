@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOverlaySocket } from './useOverlaySocket.js';
-import { SPONSOR_ARTS } from './sponsorArts.js';
+import { SponsorCarousel } from './SponsorCarousel.js';
 
 /**
  * TELA DIVIDIDA (cena "[CA] Tela dividida" — duas fontes navegador com esta página):
@@ -39,23 +39,9 @@ function Fundo() {
 }
 
 function Cards({ show }: { show: boolean }) {
-  const lista = [...SPONSOR_ARTS].map((s) => `/sponsors-arte/card-png/${encodeURIComponent(s)}.png`);
-  const [i, setI] = useState(() => Math.floor(Math.random() * Math.max(1, lista.length)));
-  useEffect(() => {
-    if (lista.length < 2) return;
-    const t = setInterval(() => setI((x) => x + 1), 5000);
-    return () => clearInterval(t);
-  }, [lista.length]);
-  if (!lista.length) return null;
-  const cur = lista[i % lista.length];
   return (
-    <div style={{ position: 'absolute', left: '50%', top: 768, transform: `translateX(-50%) translateY(${show ? 0 : 60}px)`, opacity: show ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 500ms', textAlign: 'center' }}>
-      <div style={{ fontFamily: COND, fontWeight: 700, fontSize: 18, letterSpacing: 6, color: GREEN, marginBottom: 2 }}>OFERECIMENTO</div>
-      {/* pré-carrega todos (a troca a cada 5 s fica instantânea) */}
-      <div style={{ display: 'none' }}>{lista.map((u) => <img key={u} src={u} alt="" />)}</div>
-      <div style={{ position: 'relative', width: 640, height: 168, overflow: 'hidden' }}>
-        <img key={cur} src={cur} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', animation: 'sp-card 5s ease both' }} />
-      </div>
+    <div style={{ position: 'absolute', left: '50%', top: 768, transform: `translateX(-50%) translateY(${show ? 0 : 60}px)`, opacity: show ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 500ms' }}>
+      <SponsorCarousel width={640} />
     </div>
   );
 }

@@ -67,7 +67,9 @@ export async function buildHighlights(
   onProgress: (p: number) => void,
   /** outDir = pasta do jogo (dentro da pasta geral); abertura = vinheta do COMEÇO; encerramento = do FIM */
   /** cardAbertura/cardEncerramento: card de patrocinador (png) por cima da vinheta "Melhores momentos" */
-  opts: { outDir?: string; abertura?: string; encerramento?: string; cardAbertura?: string; cardEncerramento?: string } = {},
+  /** sting: a animação rápida do replay (faixas diagonais, com transparência) passa POR CIMA de cada corte —
+   *  `cover` = segundo em que ela cobre a tela inteira (o corte fica escondido ali) */
+  opts: { outDir?: string; abertura?: string; encerramento?: string; cardAbertura?: string; cardEncerramento?: string; sting?: { file: string; cover: number } } = {},
 ): Promise<{ ok: boolean; file?: string; seconds?: number; error?: string }> {
   const OUT = opts.outDir || OUT_DIR;
   if (!ffmpeg()) return { ok: false, error: 'ffmpeg não encontrado (instale os ajudantes na aba Preparar)' };
@@ -122,8 +124,23 @@ export async function buildHighlights(
     const list = path.join(tmp, 'lista.txt');
     fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
     const file = path.join(OUT, `${outName}.mp4`);
-    const r = await run(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', file]);
+    const sting = opts.sting && fs.existsSync(opts.sting.file) && parts.length > 1 ? opts.sting : null;
+    const juntado = sting ? path.join(tmp, 'juntado.mp4') : file;
+    const r = await run(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', juntado]);
     if (r.code !== 0) return { ok: false, error: `ffmpeg falhou ao juntar: ${r.err.slice(-300)}` };
+    if (sting) {
+      // onde ficam os cortes (fim de cada pedaço) → a animação entra centrada no corte
+      const cortes: number[] = [];
+      let acc = 0;
+      for (const p of parts.slice(0, -1)) { acc += await duration(p); cortes.push(acc); }
+      const n = cortes.length;
+      const fc = [`[1:v]format=yuva420p,split=${n}${cortes.map((_, k) => `[s${k}]`).join('')}`];
+      cortes.forEach((t, k) => fc.push(`[s${k}]setpts=PTS-STARTPTS+${Math.max(0, t - sting.cover).toFixed(3)}/TB[t${k}]`));
+      let prev = '[0:v]';
+      cortes.forEach((_, k) => { fc.push(`${prev}[t${k}]overlay=eof_action=pass:format=auto${k === n - 1 ? ',format=yuv420p' : ''}[v${k}]`); prev = `[v${k}]`; });
+      const r2 = await run(['-i', juntado, '-i', sting.file, '-filter_complex', fc.join(';'), '-map', prev, '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'copy', '-movflags', '+faststart', file]);
+      if (r2.code !== 0) fs.copyFileSync(juntado, file); // sem a animação, mas com o vídeo
+    }
     onProgress(1);
     return { ok: true, file, seconds: await duration(file) };
   } finally {

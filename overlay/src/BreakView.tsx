@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Side } from '@aranas/shared';
 import { useOverlaySocket } from './useOverlaySocket.js';
+import { SponsorCarousel } from './SponsorCarousel.js';
 
 /**
  * TELAS DE PAUSA (fonte navegador das cenas "[CA] Intervalo" e "[CA] Começaremos em instantes").
@@ -12,6 +13,15 @@ const GREEN = '#33E02A';
 export function BreakView({ kind }: { kind: 'intervalo' | 'inicio' }) {
   const { state } = useOverlaySocket();
   const ads = new URLSearchParams(location.search).get('ads') === '1';
+  // &video=1: o vídeo animado da tela toca por baixo (ex.: "Começaremos em instantes.mp4") → aqui só os
+  // cards dos patrocinadores passando em loop, embaixo da caixa do título
+  if (new URLSearchParams(location.search).get('video') === '1') {
+    return (
+      <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}>
+        <SponsorCarousel width={540} label={false} style={{ position: 'absolute', left: 700, bottom: 14, transform: 'translateX(-50%)' }} />
+      </div>
+    );
+  }
   const [, tick] = useState(0);
   useEffect(() => {
     const i = setInterval(() => tick((n) => n + 1), 1000);
