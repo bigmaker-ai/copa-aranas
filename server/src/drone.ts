@@ -252,7 +252,13 @@ export function registerDrone(app: Express, deps: { airLock?: () => Promise<stri
     res.json({ ...(await status()), ok: r.ok, error: r.error ?? '' });
   });
   // (a tela dividida usa: só entra com imagem boa)
-  const api = { health };
+  /** MONTAR TUDO: a cena "[CA] Drone" pronta (a imagem chega quando ligar o drone na aba Drone) */
+  async function setup(apply: boolean): Promise<string[]> {
+    if (!apply) return [];
+    const r = await obsSetupDrone(UDP_OBS + '?fifo_size=100000&overrun_nonfatal=1');
+    return [r.ok ? (r.created ? 'cena "[CA] Drone" criada' : 'cena do drone conferida') : `⚠ drone: ${r.error}`];
+  }
+  const api = { health, setup };
   app.post('/api/drone/gravar', async (req, res) => {
     const want = req.body?.on ?? !rec;
     const r = want ? startRec() : await stopRec();

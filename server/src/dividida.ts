@@ -48,6 +48,38 @@ export function registerDividida(
   let ids = { live: -1, src: -1 };
   let voltarPara = '';
 
+  /** MONTAR TUDO: cria/confere a cena da tela dividida (fundo animado + molduras), sem imagens */
+  async function setup(apply: boolean): Promise<string[]> {
+    try {
+      const obs = await obsRaw();
+      const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
+      const falta = !scenes.includes(OUTER) || !scenes.includes(INNER);
+      if (!apply) return falta ? [`criar a cena "${OUTER}" (jogo + drone/celular/replay lado a lado)`] : [];
+      await base();
+      return [falta ? `cena "${OUTER}" criada` : `tela dividida conferida`];
+    } catch (e) {
+      return [`⚠ tela dividida: ${String((e as Error)?.message ?? e)}`];
+    }
+  }
+  async function base() {
+    const obs = await obsRaw();
+    const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
+    const inputs = ((await obs.call('GetInputList')) as unknown as { inputs: Array<{ inputName: string }> }).inputs.map((i) => i.inputName);
+    if (!scenes.includes(INNER)) await obs.call('CreateScene', { sceneName: INNER });
+    if (!scenes.includes(OUTER)) await obs.call('CreateScene', { sceneName: OUTER });
+    const items = async (sc: string) => ((await obs.call('GetSceneItemList', { sceneName: sc })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
+    if (!(await items(OUTER)).some((i) => i.sourceName === INNER)) await obs.call('CreateSceneItem', { sceneName: OUTER, sourceName: INNER });
+    for (const [name, layer] of [[BG, 'bg'], [TOP, 'top']] as const) {
+      const url = `${deps.overlayBase}/?view=split&layer=${layer}`;
+      const st = { url, width: W, height: H, fps: 30, reroute_audio: false, shutdown: false, restart_when_active: false, css: 'body{background:transparent;margin:0;overflow:hidden}' };
+      if (!inputs.includes(name)) await obs.call('CreateInput', { sceneName: INNER, inputName: name, inputKind: 'browser_source', inputSettings: st as any });
+      else {
+        await obs.call('SetInputSettings', { inputName: name, inputSettings: st as any, overlay: true });
+        if (!(await items(INNER)).some((i) => i.sourceName === name)) await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: name });
+      }
+    }
+  }
+
   async function cena(source: string) {
     const obs = await obsRaw();
     const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
@@ -171,5 +203,5 @@ export function registerDividida(
 
   divididaAtual.on = () => on;
   divididaAtual.sair = sair;
-  return { on: () => on, sair, fonte: () => fonteAtual };
+  return { on: () => on, sair, fonte: () => fonteAtual, setup };
 }

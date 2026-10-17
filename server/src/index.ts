@@ -1408,7 +1408,9 @@ registerPreflight(app, {
   get: () => store.get(),
   counts: () => hub.counts(),
   resetGame,
-  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene)), ...(await musica.setup(apply))],
+  extraSetup: async (apply) => [...(await patrocinio.setup(apply)), ...(await telas.setup(apply)), ...(await melhores.setup(apply)), ...(await replayAudio(apply, loadSettings().replay.liveScene)), ...(await musica.setup(apply)),
+    // novidades: drone, tela dividida, vinheta do intervalo (também se criam sozinhas no 1º uso)
+    ...(await drone.setup(apply)), ...(await dividida.setup(apply)), ...(await vinhetaInt.setup(apply, INTERVALO))],
   // câmera limpa = o OBS grava a cena "[CA] Câmera limpa · gravação" (plugin Source Record) — sem Câmera Virtual
   cleanCam: () => {
     const s = cameras.status('limpa');
