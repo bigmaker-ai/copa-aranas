@@ -100,6 +100,8 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
     const offset = Number(req.query.offset) || 0;
     if (offset !== size) return res.json({ ok: false, size }); // fora de ordem → o celular reenvia daqui
     fs.appendFileSync(f, req.body as Buffer);
+    const total = Number(req.query.total) || 0;
+    if (total) try { fs.writeFileSync(f + '.total', String(total)); } catch { /* */ }
     res.json({ ok: true, size: size + (req.body as Buffer).length });
   });
   app.post('/api/cine/upload/fim', async (req, res) => {
@@ -109,6 +111,7 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
     if (!fs.existsSync(tmp)) return res.json({ ok: false, error: 'arquivo não encontrado' });
     const dest = path.join(dirOf(who), name);
     fs.renameSync(tmp, dest);
+    try { fs.rmSync(tmp + '.total', { force: true }); } catch { /* */ }
     const f = await finalizar(dest);
     console.log('[cine] vídeo recebido:', who, path.basename(f));
     res.json({ ok: true, file: path.basename(f) });
@@ -216,8 +219,21 @@ export function registerEditorCine(app: Express, deps: { air?: (file: string, du
     }
     out.sort((a, b) => b.at - a.at);
     const top = out.slice(0, 20);
+    // vídeos ainda CHEGANDO do celular (envio em pedaços)
+    const chegando: Array<{ who: string; file: string; pct: number; parado: boolean }> = [];
+    for (const who of pessoas) {
+      const dir = path.join(ROOT(), who, '.enviando');
+      let fs3: string[] = [];
+      try { fs3 = fs.readdirSync(dir).filter((f) => VIDEO.test(f)); } catch { /* */ }
+      for (const f of fs3) {
+        const st = fs.statSync(path.join(dir, f));
+        let total = 0;
+        try { total = Number(fs.readFileSync(path.join(dir, f + '.total'), 'utf8')) || 0; } catch { /* */ }
+        chegando.push({ who, file: f, pct: total ? Math.min(99, Math.round((st.size / total) * 100)) : 0, parado: Date.now() - st.mtimeMs > 60_000 });
+      }
+    }
     await Promise.all(top.map(async (t) => { const full = path.join(ROOT(), t.who, t.file); await miniatura(full); t.dur = await duracao(full); }));
-    res.json({ ok: true, takes: top });
+    res.json({ ok: true, takes: top, chegando });
   });
   app.post('/api/cine/takes/ar', async (req, res) => {
     if (!deps.air) return res.json({ ok: false, error: 'indisponível' });

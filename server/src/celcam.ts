@@ -186,6 +186,15 @@ export function registerCelcam(
   const viewers = (id: string) => deps.hub.list().filter((c) => c.cel?.cam === id && c.cel.role === 'sub').length;
 
   app.get('/cel', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cel.html')));
+  /** versão da página da câmera — o celular compara e mostra "toque pra atualizar" */
+  const versaoVista = new Map<string, number>(); // celular (IP) → última vez que a página NOVA perguntou
+  app.get('/api/cel/versao', (req, res) => {
+    if (req.query.diag) return res.json({ ok: true, vistos: Object.fromEntries([...versaoVista].map(([k, t]) => [k, Math.round((Date.now() - t) / 1000) + 's atrás'])) });
+    versaoVista.set(String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''), Date.now());
+    let v = '';
+    try { v = String(Math.round(fs.statSync(path.resolve(process.cwd(), 'public/cel.html')).mtimeMs)); } catch { /* */ }
+    res.json({ ok: true, v });
+  });
   app.get('/cel-view', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/cel-view.html')));
 
 

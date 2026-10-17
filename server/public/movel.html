@@ -1994,16 +1994,17 @@
     tkAt = Date.now();
     const r = await api('/api/cine/takes');
     if (!r.ok) return;
-    const k = r.takes.map((t) => t.who + t.file).join('|');
+    const k = r.takes.map((t) => t.who + t.file).join('|') + '#' + (r.chegando || []).map((c) => c.file + c.pct + c.parado).join('|');
     if ($('tkList').dataset.k === k) return;
     $('tkList').dataset.k = k;
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-    $('tkList').innerHTML = r.takes.length ? r.takes.map((t, i) => `
+    const ch = (r.chegando || []).map((c) => `<div class="tkItem"><span>⬆ <b>${c.who}</b> — vídeo chegando do celular${c.pct ? ` · ${c.pct}%` : ''}${c.parado ? ' <i>(parado — o celular está no ar ou sem Wi-Fi)</i>' : ''}</span></div>`).join('');
+    $('tkList').innerHTML = ch + (r.takes.length ? r.takes.map((t, i) => `
       <div class="tkItem">
         <img src="${t.thumb}" alt="" loading="lazy">
         <span><b>${t.who}</b><br>${new Date(t.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${mm(t.dur)}${t.dur > 60 ? ' (vai 1 min)' : ''}</span>
         <button data-tk="${i}" data-ic="play">NO AR</button>
-      </div>`).join('') : '<div class="hint">nenhum vídeo dos cinegrafistas ainda — grave pela câmera do celular (⏺ GRAVAR) que ele chega aqui sozinho</div>';
+      </div>`).join('') : (ch ? '' : '<div class="hint">nenhum vídeo dos cinegrafistas ainda — grave pela câmera do celular (⏺ GRAVAR) que ele chega aqui sozinho</div>'));
     $('tkList').querySelectorAll('[data-tk]').forEach((b) => (b.onclick = async () => {
       const t = r.takes[Number(b.dataset.tk)];
       b.disabled = true;
