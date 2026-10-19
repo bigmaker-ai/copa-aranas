@@ -88,6 +88,7 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerLocucao } from './locucao.js';
+import { registerRegistro } from './registro.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
 import { dados, registerDados } from './dados.js';
@@ -1014,7 +1015,10 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
 }
 
 /** dispara um cue (painel, momentos do jogo, ouvinte do narrador) */
+/** registro do jogo (criado mais abaixo; as deixas antes disso não contam) */
+let registro: ReturnType<typeof registerRegistro> | null = null;
 function fireCue(cue: Cue): void {
+  registro?.onCue(cue);
   if (cue.name === 'sponsor:flash') return rotations.showRandomSponsor(true);
   if (cue.name === 'nameSwap:flash') return rotations.flashName();
   const changed = visibilityPatchFor(cue);
@@ -1436,6 +1440,8 @@ app.post('/api/match/reset', (_req, res) => {
 const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
 /* atualizar o programa pelo painel (baixa do GitHub e religa) */
 registerAtualizar(app);
+/* REGISTRO DE CADA JOGO (escalação, gols, substituições, cartões, craque) — o iFut só guarda o placar */
+registro = registerRegistro(app, { get: () => store.get() });
 
 /* AUTOCURA DAS PÁGINAS DO OBS: se o OBS abriu enquanto o servidor estava fora (reinício), as fontes de
    navegador dele (replay, câmeras, telas, placar) ficam PRETAS pra sempre — uma página que não abriu não
