@@ -21,7 +21,7 @@ import { StateStore } from './state-store.js';
 import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
-import { buildLineupBoard, listRosters, loadRosters } from './lineup.js';
+import { buildLineupBoard, listRosters, loadRosters, salvarApelido } from './lineup.js';
 import {
   airSteps,
   backToLive,
@@ -170,6 +170,14 @@ app.get('/rosters.json', (_req, res) => res.sendFile(path.join(OVERLAY_PUBLIC, '
 /* ─────────────────────── ESCALAÇÃO (lineup board) ─────────────────────── */
 
 app.get('/api/rosters', (_req, res) => res.json({ ok: true, teams: listRosters() }));
+/** apelido de um jogador { slug, number, apelido } (vazio = tira) */
+app.post('/api/apelido', (req, res) => {
+  const slug = String(req.body?.slug ?? '');
+  const number = Number(req.body?.number);
+  if (!slug || !Number.isFinite(number)) return res.json({ ok: false, error: 'jogador inválido' });
+  salvarApelido(slug, number, String(req.body?.apelido ?? ''));
+  res.json({ ok: true });
+});
 
 /** Endpoint pro agente de WhatsApp / painel: define a escalação em tela cheia. */
 app.post('/api/lineup', (req, res) => {
@@ -1128,13 +1136,9 @@ const lances = registerLances(app, {
 registerReplayCelular(app, {
   record: (by) => recordReplay(by),
   air: (file) => lances.airTail(file),
-  canAir: async () => {
-    if (store.get().replay?.active) return 'já tinha um replay no ar';
-    const prog = await currentProgramScene().catch(() => '');
-    const live = loadSettings().replay.liveScene;
-    if (prog && live && prog !== live) return `a tela no ar era "${prog}" — o replay não entrou`;
-    return null;
-  },
+  // o replay é o CHEFE: entra por cima de qualquer tela (câmera do celular, tela dividida, patrocínio…)
+  // e depois volta pro jogo. Só não entra em cima de outro replay.
+  canAir: async () => (store.get().replay?.active ? 'já tinha um replay no ar' : null),
   tailSec: () => lances.tailSec(),
 });
 

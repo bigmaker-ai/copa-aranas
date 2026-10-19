@@ -11,6 +11,10 @@ interface RosterPlayer {
   age: number | null;
   position: string;
   photo: string;
+  /** apelido cadastrado no painel (vira o nome que aparece na tela) */
+  apelido?: string;
+  /** o "nome curto" original do iFut (sobrenome) */
+  sobrenome?: string;
 }
 interface RosterCoach {
   name: string;
@@ -39,11 +43,32 @@ export function loadRosters(): void {
     let raw = fs.readFileSync(ROSTERS_PATH, 'utf8');
     if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
     ROSTERS = JSON.parse(raw);
+    // APELIDOS: o que o narrador fala ("Bolacha") no lugar do sobrenome do iFut — vale pra escalação, telas e app
+    const ap = lerApelidos();
+    for (const r of Object.values(ROSTERS)) for (const p of r.players) {
+      p.sobrenome = p.short;
+      const a = ap[`${r.slug}#${p.number}`];
+      if (a) { p.apelido = a; p.short = a.toUpperCase(); }
+    }
     console.log(`[lineup] ${Object.keys(ROSTERS).length} elencos carregados`);
   } catch (err) {
     console.warn('[lineup] rosters.json não encontrado — rode: node scripts/build-rosters.mjs');
     ROSTERS = {};
   }
+}
+
+const APELIDOS_PATH = path.resolve(process.cwd(), 'apelidos.json');
+export function lerApelidos(): Record<string, string> {
+  try { return JSON.parse(fs.readFileSync(APELIDOS_PATH, 'utf8')) as Record<string, string>; } catch { return {}; }
+}
+/** grava (ou apaga, com texto vazio) o apelido de um jogador e recarrega os elencos */
+export function salvarApelido(slug: string, number: number, apelido: string): void {
+  const a = lerApelidos();
+  const k = `${slug}#${number}`;
+  const v = apelido.trim().slice(0, 24);
+  if (v) a[k] = v; else delete a[k];
+  fs.writeFileSync(APELIDOS_PATH, JSON.stringify(a, null, 1));
+  loadRosters();
 }
 
 /** Lista enxuta pro dropdown do painel. */
@@ -57,6 +82,8 @@ export function listRosters() {
       number: p.number,
       name: p.name,
       short: p.short,
+      apelido: p.apelido,
+      sobrenome: p.sobrenome,
       position: p.position,
       photo: p.photo,
     })),

@@ -723,10 +723,7 @@
         </button>
         <div id="repWarn" class="repWarn hidden"></div>
         <div id="repState" class="repState"></div>
-        <div id="repActs" class="row hidden" style="margin-top:12px">
-          <button id="repNow" class="air" data-ic="live" style="font-size:16px">No ar agora</button>
-          <button id="repCancel" data-ic="x">Não põe</button>
-        </div>
+        <div id="repActs" class="hidden"></div>
         <div class="msg" id="repMsg"></div>
         <p class="hint hidden" id="repHint"></p>
       </div>
@@ -810,6 +807,7 @@
   <div id="goalAnim"><div class="bg" id="goalBg"></div><div class="ball">⚽</div><div class="txt">GOOOL!</div><div class="team" id="goalTeam"></div></div>
   <div id="pickSheet" class="pickSheet">
     <div class="hd"><b id="pickTitle">Quem?</b><span class="hint" id="pickSub" style="margin:0"></span></div>
+    <input id="pickBusca" type="search" placeholder="🔎 buscar: nome, apelido ou número" autocomplete="off" style="margin:0 12px 8px;width:calc(100% - 24px)">
     <div class="grid" id="pickGrid"></div>
     <div class="ft"><button id="pickSkip" class="ghost">Não sei agora</button></div>
   </div>
@@ -1051,17 +1049,17 @@
     const inK = new Set(done.map((x) => key(x.in)));
     const field = [...pl.starters.filter((p) => !outK.has(key(p))), ...pl.reserves.filter((p) => inK.has(key(p)))];
     const bench = pl.reserves.filter((p) => !inK.has(key(p)));
-    return { field, bench, all: [...pl.starters, ...pl.reserves] };
+    return { field, bench, extra: pl.extra || [], all: [...pl.starters, ...pl.reserves, ...(pl.extra || [])] };
   }
   document.querySelectorAll('#subSide [data-side]').forEach((b) => (b.onclick = () => { subSide = b.dataset.side; subOut = subIn = null; paintSub(); }));
   $('subOutBtn').onclick = async () => {
     const f = await fieldNow(subSide);
-    const p = await pickPlayer('🔻 Quem SAI?', 'jogadores em campo agora', subSide, null, [['EM CAMPO', f.field.length ? f.field : f.all]]);
+    const p = await pickPlayer('🔻 Quem SAI?', 'jogadores em campo agora', subSide, null, [['EM CAMPO', f.field.length ? f.field : f.all], ['OUTROS DO ELENCO', f.field.length ? f.extra : []]]);
     if (p) { subOut = p; paintSub(); }
   };
   $('subInBtn').onclick = async () => {
     const f = await fieldNow(subSide);
-    const p = await pickPlayer('🔺 Quem ENTRA?', 'reservas que ainda não entraram', subSide, null, [['RESERVAS', f.bench.length ? f.bench : f.all]]);
+    const p = await pickPlayer('🔺 Quem ENTRA?', 'reservas que ainda não entraram', subSide, null, [['RESERVAS', f.bench.length ? f.bench : f.all], ['ELENCO (fora da escalação)', f.bench.length ? f.extra : []]]);
     if (p) { subIn = p; paintSub(); }
   };
   $('subAdd').onclick = () => {
@@ -1269,11 +1267,18 @@
     const team = st?.teams?.[side] || {};
     const same = (x) => x && ((team.slug && x.teamSlug === team.slug) || (nrm(x.teamName) && nrm(x.teamName) === nrm(team.name)));
     const ls = [st?.lineupStore?.home, st?.lineupStore?.away, st?.lineupBoard].find(same);
-    if (ls && (ls.starters?.length || ls.reserves?.length)) return { starters: ls.starters || [], reserves: ls.reserves || [] };
     if (!rosters) { const r = await api('/api/rosters'); rosters = r.ok ? r.teams : []; }
-    const tn = nrm(st?.teams?.[side]?.name);
-    const t = rosters.find((x) => nrm(x.name) === tn || nrm(x.slug) === tn) || rosters.find((x) => tn && (nrm(x.name).includes(tn) || tn.includes(nrm(x.name))));
-    return { starters: (t?.players || []).map((p) => ({ number: p.number, name: p.short || p.name, photo: p.photo })), reserves: [] };
+    const tn = nrm(team.name);
+    const t = rosters.find((x) => (team.slug && x.slug === team.slug) || nrm(x.name) === tn || nrm(x.slug) === tn) || rosters.find((x) => tn && (nrm(x.name).includes(tn) || tn.includes(nrm(x.name))));
+    // nome completo junto (pra busca achar pelo nome OU pelo apelido)
+    const elenco = (t?.players || []).map((p) => ({ number: p.number, name: p.short || p.name, full: `${p.name} ${p.apelido || ''} ${p.sobrenome || ''}`, photo: p.photo }));
+    if (ls && (ls.starters?.length || ls.reserves?.length)) {
+      const na = new Set([...(ls.starters || []), ...(ls.reserves || [])].map((p) => nrm(p.name)));
+      // quem é do elenco mas NÃO entrou na escalação também aparece (jogador que chegou, apelido diferente…)
+      const extra = elenco.filter((p) => !na.has(nrm(p.name)) && !na.has(nrm(p.full)));
+      return { starters: ls.starters || [], reserves: ls.reserves || [], extra };
+    }
+    return { starters: elenco, reserves: [], extra: [] };
   }
   /** cor de texto legível em cima da cor do time */
   const ink = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff'; const n = parseInt(m[1], 16); const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; return l > 0.6 ? '#111' : '#fff'; };
@@ -1293,7 +1298,7 @@
       $('pickSub').textContent = sub || '';
       // foto com o ROSTO no centro (/rostos/…; o servidor cai na original se faltar)
       const face = (u) => u.replace(/^\/?(players|coaches)\//, '/rostos/$1/');
-      const card = (p, i) => `<button class="pl" data-i="${i}"><span class="ph" style="${p.photo ? `background-image:url('${face(p.photo)}')` : ''}">${p.photo ? '' : (p.number ?? '?')}</span><span class="nm">${p.name || '—'}</span><span class="num">${p.number != null ? 'nº ' + p.number : ''}</span></button>`;
+      const card = (p, i) => `<button class="pl" data-i="${i}" data-q="${nrm((p.name || '') + ' ' + (p.full || '') + ' ' + (p.number ?? ''))}|${p.number ?? ''}"><span class="ph" style="${p.photo ? `background-image:url('${face(p.photo)}')` : ''}">${p.photo ? '' : (p.number ?? '?')}</span><span class="nm">${p.name || '—'}</span><span class="num">${p.number != null ? 'nº ' + p.number : ''}</span></button>`;
       let html = '', i = 0;
       for (const [label, arr] of sections || [['', list]]) {
         if (!arr.length) continue;
@@ -1303,6 +1308,13 @@
       const flat = (sections || [['', list]]).flatMap(([, a]) => a);
       $('pickGrid').innerHTML = html || '<div class="hint" style="grid-column:1/-1">sem jogadores cadastrados pra esse time — monte a escalação (aba Escalação ⚙)</div>';
       $('pickSheet').classList.add('on');
+      // busca: nome, apelido ou número (número exato vem primeiro)
+      $('pickBusca').value = '';
+      $('pickBusca').oninput = () => {
+        const q = nrm($('pickBusca').value);
+        $('pickGrid').querySelectorAll('[data-i]').forEach((b) => { const [txt, num] = b.dataset.q.split('|'); b.style.display = !q || txt.includes(q) || num === q ? '' : 'none'; });
+        $('pickGrid').querySelectorAll('.sec').forEach((s) => { s.style.display = q ? 'none' : ''; });
+      };
       const done = (v) => { $('pickSheet').classList.remove('on'); resolve(v); };
       $('pickGrid').querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { b.classList.add('sel'); setTimeout(() => done(flat[Number(b.dataset.i)]), 150); }));
       $('pickSkip').onclick = () => done(null);
@@ -1322,7 +1334,7 @@
     await new Promise((res) => setTimeout(res, 1500));
     $('goalAnim').classList.remove('on');
     const pl = await playersOf(side);
-    const p = await pickPlayer(`⚽ Quem fez o gol do ${name}?`, 'o nome entra na animação do autor (logo depois do replay) e na lista de gols', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves]]);
+    const p = await pickPlayer(`⚽ Quem fez o gol do ${name}?`, 'o nome entra na animação do autor (logo depois do replay) e na lista de gols', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves], ['ELENCO (fora da escalação)', pl.extra || []]]);
     if (!p) { say($('scMsg'), '✔ gol marcado — dá pra dizer o autor depois no painel (cartão Autor do gol)', true); return; }
     // o gol que acabou de entrar na fila do autor (o último desse time)
     const a = await api('/api/artilheiro');
@@ -1436,8 +1448,11 @@
     else if (mode === 'wait') {
       const left = Math.max(0, rv.airAt - now);
       big.textContent = String(Math.ceil(left / 1000));
-      sub.textContent = 'NO AR EM';
-      arc.style.strokeDashoffset = String(ARC * (1 - (rv.total > 0 ? left / (rv.total * 1000) : 0)));
+      sub.textContent = rv.holding ? 'SOLTE = cancela' : 'toque: NO AR JÁ · segure: cancela';
+      arc.style.strokeDashoffset = rv.holding
+        ? String(ARC * (1 - Math.min(1, (now - rv.holdAt) / HOLD_MS)))
+        : String(ARC * (1 - (rv.total > 0 ? left / (rv.total * 1000) : 0)));
+      if (rv.holding) big.textContent = '✕';
     } else if (mode === 'air') { big.textContent = '● NO AR'; sub.textContent = 'o replay está passando'; arc.style.strokeDashoffset = '0'; }
     else { big.textContent = rv.msg || 'REPLAY'; sub.textContent = `salva os últimos ${rv.tail} s`; arc.style.strokeDashoffset = ''; }
     requestAnimationFrame(paintRepBtn);
@@ -1478,7 +1493,7 @@
       fillSel($('repTail'), [6, 8, 10, 12, 15, 20, 25, 30], r.tailSec, (v) => `${v} segundos`);
       fillSel($('repAir'), [0, 5, 10, 15, 20, 25, 30, 45, 60], r.airSec, (v) => (v ? `${v} s depois` : 'não — só salva (o diretor põe)'));
       $('repHint').textContent = r.airSec > 0
-        ? `Depois de apertar, o replay entra no ar sozinho em ${r.airSec} s (com a vinheta). Dá pra mandar na hora ou cancelar.`
+        ? `Toque = grava. Ele entra no ar sozinho em ${r.airSec} s — na contagem: toque de novo = vai JÁ · segure = cancela.`
         : 'O replay fica salvo — o diretor põe no ar pelo painel.';
       // cada replay da lista tem ▶ NO AR: não deu tempo na hora (escanteio rápido…) → põe depois
       const hk = r.history.map((h) => h.id + h.state).join(',');
@@ -1512,8 +1527,34 @@
   $('repTail').onchange = async (e) => { const r = await api('/api/replay/tail', { seconds: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ duração salva' : r.error, r.ok); pollRep(); };
   $('repAir').onchange = async (e) => { const r = await api('/api/replay/phone/cfg', { airSec: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ salvo' : r.error, r.ok); pollRep(); };
 
+  /* BOTÃO ÚNICO: toque = grava · na contagem: toque = vai pro ar JÁ · segure 1 s = cancela */
+  const HOLD_MS = 900;
+  let holdT = null;
+  const repBtn = $('btnRep');
+  repBtn.addEventListener('pointerdown', () => {
+    if (rv.mode !== 'wait') return;
+    rv.holding = true; rv.holdAt = performance.now();
+    holdT = setTimeout(async () => {
+      holdT = null; rv.holding = false; rv.skipClick = true;
+      if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
+      await api('/api/replay/phone/cancel', {});
+      rv.mode = 'idle'; rv.msg = 'CANCELADO'; rv.msgUntil = performance.now() + 2500;
+      say($('repMsg'), 'cancelado — não vai pro ar (fica nos Últimos replays)', true);
+      pollRep();
+    }, HOLD_MS);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => repBtn.addEventListener(ev, () => { if (holdT) { clearTimeout(holdT); holdT = null; } rv.holding = false; }));
   let repBusy = false;
   $('btnRep').onclick = async () => {
+    if (rv.skipClick) { rv.skipClick = false; return; } // foi o "segurar pra cancelar"
+    if (rv.mode === 'wait') {
+      // na contagem: toque = vai pro ar AGORA
+      if (navigator.vibrate) navigator.vibrate(80);
+      const r = await api('/api/replay/phone/now', {});
+      say($('repMsg'), r.ok ? '✔ replay no ar' : r.error, r.ok);
+      pollRep();
+      return;
+    }
     if (repBusy) return;
     repBusy = true;
     rv.mode = 'saving';
@@ -1531,8 +1572,6 @@
     }
     pollRep();
   };
-  $('repNow').onclick = async () => { const r = await api('/api/replay/phone/now', {}); say($('repMsg'), r.ok ? '✔ no ar' : r.error, r.ok); pollRep(); };
-  $('repCancel').onclick = async () => { await api('/api/replay/phone/cancel', {}); say($('repMsg'), 'cancelado — não vai pro ar', true); pollRep(); };
   showTab(tab);
 
   $('btnLance').onclick = async () => {
@@ -1845,7 +1884,7 @@
   }
   async function cqPick(side) {
     const pl = await playersOf(side);
-    const p = await pickPlayer(`🏆 Voto pro craque — ${short(st.teams[side])}`, 'quem o comentarista escolheu?', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves]]);
+    const p = await pickPlayer(`🏆 Voto pro craque — ${short(st.teams[side])}`, 'quem o comentarista escolheu?', side, null, [['TITULARES', pl.starters], ['RESERVAS', pl.reserves], ['ELENCO (fora da escalação)', pl.extra || []]]);
     if (p) cqVoto({ team: side, name: p.name, number: p.number, photo: p.photo });
   }
   $('cqVoteHome').onclick = () => cqPick('home');

@@ -44,7 +44,11 @@ interface RPlayer {
   short: string;
   position: string;
   photo: string;
+  apelido?: string;
+  sobrenome?: string;
 }
+/** minúsculo e sem acento ("João" acha com "joao") */
+const semAcento = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 interface RTeam {
   slug: string;
   name: string;
@@ -95,7 +99,9 @@ function PlayerPicker({
   currentNum,
   onPick,
   onClose,
+  onApelido,
 }: {
+  onApelido?: (p: RPlayer) => void;
   players: RPlayer[];
   photoSrc: (path: string) => string;
   role: string | null; // role do slot, ou null = banco
@@ -108,9 +114,11 @@ function PlayerPicker({
   const wantPos = role ? ROLE_POS[role] : null;
 
   const list = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const term = semAcento(q.trim());
+    // cada palavra digitada precisa aparecer no nome completo, no apelido ou no sobrenome; ou o número exato
+    const words = term.split(/\s+/).filter(Boolean);
     return players
-      .filter((p) => !term || p.name.toLowerCase().includes(term) || String(p.number) === term)
+      .filter((p) => !term || String(p.number) === term || words.every((w) => semAcento(`${p.name} ${p.apelido ?? ''} ${p.sobrenome ?? p.short ?? ''}`).includes(w)))
       .slice()
       .sort((a, b) => {
         // 1. jogadores da posição pedida primeiro
@@ -137,7 +145,7 @@ function PlayerPicker({
         </div>
         <input
           className="sheet-search"
-          placeholder="buscar por nome ou número"
+          placeholder="buscar: nome, apelido ou número (sem acento tudo bem)"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           autoCapitalize="off"
@@ -157,7 +165,17 @@ function PlayerPicker({
                 <span className="si-pic">
                   {p.photo ? <img src={photoSrc(p.photo)} alt="" loading="lazy" /> : null}
                 </span>
-                <span className="si-name">{p.name}</span>
+                <span className="si-name">
+                  {p.apelido ? <><b>{p.apelido}</b> <small className="muted">({p.name})</small></> : p.name}
+                  {onApelido && (
+                    <span
+                      role="button"
+                      title="apelido (o nome que o narrador fala — aparece na tela)"
+                      style={{ marginLeft: 8, opacity: 0.7, cursor: 'pointer' }}
+                      onClick={(e) => { e.stopPropagation(); onApelido(p); }}
+                    >✎ apelido</span>
+                  )}
+                </span>
                 <span className={`si-tag${match ? ' ok' : ''}`}>{used ? 'escalado' : p.position}</span>
               </button>
             );
@@ -659,6 +677,13 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           currentNum={picker.slot != null ? starters[picker.slot] : null}
           onPick={pick}
           onClose={() => setPicker(null)}
+          onApelido={async (p) => {
+            const v = window.prompt(`Apelido de ${p.name} (nº ${p.number}) — deixe vazio pra tirar`, p.apelido ?? '');
+            if (v == null || !team) return;
+            await fetch(`${HTTP}/api/apelido`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: team.slug, number: p.number, apelido: v }) }).catch(() => null);
+            const d = await fetch(`${HTTP}/api/rosters`).then((r) => r.json()).catch(() => null);
+            if (d?.teams?.length) { setRosters(d.teams); saveJson(ROSTER_KEY, d.teams); }
+          }}
         />
       )}
     </div>

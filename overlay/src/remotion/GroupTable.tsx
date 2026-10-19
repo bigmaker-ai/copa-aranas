@@ -17,8 +17,9 @@ export interface GroupTableProps {
 
 const W = 700;
 const ROW = 42;
-/** tamanho na tela (a tabela de 5 times fica ~560 px de largura no canto) */
-const SCALE = 0.8;
+/** tamanho na tela: grupo (poucos times) bem legível; a GERAL (todos os times) um pouco menor pra caber */
+const SCALE_GRUPO = 1.1;
+const SCALE_GERAL = 0.95;
 const HEAD = 92;
 
 export const GroupTable: React.FC<GroupTableProps> = (p) => {
@@ -39,6 +40,7 @@ export const GroupTable: React.FC<GroupTableProps> = (p) => {
   const posA = new Map(after.map((r, i) => [r.id, i]));
   const anyLive = after.some((r) => r.live);
   const H = HEAD + after.length * ROW + 18;
+  const SCALE = after.length > 8 ? SCALE_GERAL : SCALE_GRUPO;
   const hl = p.mover != null ? interpolate(frame, [TABLE_MOVE_FRAME - 6, TABLE_MOVE_FRAME + 6, durationInFrames - 40, durationInFrames - 20], [0, 1, 1, 0], clamp) : 0;
   const blink = Math.floor(frame / 15) % 2 === 0;
 

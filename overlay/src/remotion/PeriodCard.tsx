@@ -41,6 +41,8 @@ const SUB = {
 } as const;
 
 const W = 1240;
+/** escala da peça inteira (cartão do placar e barra do patrocinador) */
+const SIZE = 0.7;
 const H = 300;
 
 /* tela de período no terço de baixo: título grande + os dois times + placar.
@@ -106,8 +108,10 @@ export const PeriodCard: React.FC<PeriodCardProps> = (p) => {
   return (
     <AbsoluteFill>
       <div style={{
-        position: 'absolute', left: (1920 - PW) / 2, bottom: 90,
-        transform: `translateY(${exit * 40}px) scale(${0.92 + 0.08 * open})`, opacity: Math.min(1, open * 1.5) * (1 - exit),
+        position: 'absolute', left: (1920 - PW) / 2, bottom: 56,
+        // tamanho: 70% (estava grande demais na tela) — encolhe a partir do meio de baixo
+        transformOrigin: '50% 100%',
+        transform: `translateY(${exit * 40}px) scale(${SIZE * (0.92 + 0.08 * open)})`, opacity: Math.min(1, open * 1.5) * (1 - exit),
         // recorte negativo em cima: o título fica pra fora do painel
         clipPath: `inset(-90px ${(1 - open) * 50}% -30px ${(1 - open) * 50}%)`,
       }}>

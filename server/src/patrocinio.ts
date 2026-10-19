@@ -309,7 +309,14 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
 
   async function enter(o: { hold?: boolean; art?: number } = {}) {
     if (cfg.mode === 'cena') return enterOld(!!o.hold);
-    if (active) return o.art != null ? showArt(o.art) : { ok: true };
+    if (active) {
+      // outro patrocinador com um já no ar: SAI (volta pro jogo, animação de saída) e ENTRA o novo
+      // (animação de entrada) — a troca direta entre as artes não ficava bonita
+      if (o.art == null || o.art === curArt) return { ok: true };
+      await exit();
+      await sleep(350);
+      return enter(o);
+    }
     if (work.busy) return { ok: false, error: 'ainda preparando as artes — espere uns segundos' };
     const i = o.art != null && cfg.arts[o.art] ? o.art : pickNext();
     if (i < 0) return { ok: false, error: 'nenhuma arte de patrocínio — escolha a pasta das artes no painel' };

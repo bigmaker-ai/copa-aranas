@@ -92,6 +92,11 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     if (!groups.length) return [{ name: '', rows: all }];
     return groups.map((g) => ({ name: g.name, rows: all.filter((r) => g.teams.includes(r.id)) }));
   }
+  /** o que dá pra pôr no ar: cada grupo + a GERAL (todos os times juntos) quando tem grupos */
+  function opcoes(): Array<{ name: string; rows: TableRow[] }> {
+    const gs = porGrupo();
+    return gs.length > 1 ? [...gs, { name: 'GERAL', rows: table() }] : gs;
+  }
   const tituloDe = (grupo: string) => `${champ || 'CLASSIFICAÇÃO'}${grupo ? ` · ${grupo}` : ''}`.toUpperCase();
 
   /** a classificação agora (com os placares ao vivo) */
@@ -195,7 +200,7 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
         const lv = live.get(g.id);
         return { id: g.id, home: g.home.name, away: g.away.name, date: g.date, homeScore: lv?.home ?? g.homeScore, awayScore: lv?.away ?? g.awayScore, finished: g.finished, manual: !!lv?.manual, league: isLeague(g) };
       });
-  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), groups: porGrupo(), others: others(), pending: !!pendingShow }));
+  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), groups: opcoes(), others: others(), pending: !!pendingShow }));
   app.post('/api/tabela/cfg', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.auto === 'boolean') cfg.auto = b.auto;
@@ -221,7 +226,7 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
   /** mostra a tabela agora (botão do painel) */
   /** mostra a tabela agora (de um grupo: { grupo: 'Grupo A' }; sem grupo = a primeira/única) */
   app.post('/api/tabela/show', (req, res) => {
-    const gs = porGrupo();
+    const gs = opcoes();
     const g = gs.find((x) => x.name === String(req.body?.grupo ?? '')) ?? gs[0];
     show(g.rows, g.rows, undefined, g.name);
     res.json({ ok: true, grupo: g.name });

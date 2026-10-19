@@ -23,6 +23,9 @@
   .bar .sp { flex: 1; }
   .tally { font-weight: 900; letter-spacing: 2px; padding: 6px 10px; border-radius: 8px; background: #1b2a22; }
   .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
+  .prog { font-weight: 800; font-size: 12px; letter-spacing: 1px; padding: 6px 9px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; }
+  .prog b { color: #ff5a5a; }
+  .splitBtn.on { background: #33e02a; color: #041004; border-color: #33e02a; font-weight: 900; box-shadow: 0 0 18px rgba(51,224,42,.55); }
   @keyframes pulse { 50% { opacity: .7; } }
   .net { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; padding: 10px 12px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.25; }
   .net.weak { background: #f5a623; color: #111; }
@@ -180,6 +183,7 @@
       <div id="guide" class="guide hidden"><b>VERTICAL 9:16</b><i></i></div>
       <div class="ov">
         <span id="tally" class="tally">FORA DO AR</span>
+        <span id="prog" class="prog"></span>
         <span class="sp"></span>
         <span id="stats">conectando…</span>
       </div>
@@ -490,14 +494,35 @@
     el.className = 'net' + (kind ? ' ' + kind : ' hidden');
     el.textContent = text || '';
   }
+  /** nome amigável da tela que está no programa agora */
+  function oQueEstaNoAr(p, dv, c) {
+    if (!p) return '—';
+    if (c?.onAir) return 'MINHA CÂMERA';
+    if (p === '[CA] Tela dividida') {
+      if (dv.fonte === `cel:${me.id}`) return 'TELA DIVIDIDA (minha câmera)';
+      return dv.fonte === 'drone' ? 'TELA DIVIDIDA (drone)' : dv.fonte === 'replay' ? 'TELA DIVIDIDA (replay)' : dv.fonte === 'take' ? 'TELA DIVIDIDA (take)' : 'TELA DIVIDIDA';
+    }
+    if (/replay/i.test(p)) return 'REPLAY';
+    if (/patroc/i.test(p)) return 'PATROCINADOR';
+    const cel = p.match(/^\[CA\] Cel — (.+)$/);
+    if (cel) return `CÂMERA DE ${cel[1].toUpperCase()}`;
+    if (!p.startsWith('[CA] ')) return 'JOGO';
+    return p.slice(5).toUpperCase();
+  }
   async function tally() {
     if (!me || !stream) return;
     const r = await api('/api/celcam');
     if (!r.ok) { net('bad', '📵 SEM CONEXÃO COM O PC — confira se o celular está no Wi-Fi da transmissão'); return; }
     const c = r.cams?.find((x) => x.id === me.id);
-    const on = !!c?.onAir;
+    // tela dividida com a MINHA câmera também conta como "no ar"
+    const dv = String(r.program || '') === '[CA] Tela dividida' ? await api('/api/dividida') : { on: false };
+    const minhaDiv = !!dv.on && dv.fonte === `cel:${me.id}`;
+    const on = !!c?.onAir || minhaDiv;
+    $('btnSplit').classList.toggle('on', minhaDiv);
+    $('btnSplit').textContent = minhaDiv ? '◧ TELA DIVIDIDA — ATIVA (toque pra sair)' : '◧ TELA DIVIDIDA (jogo + minha câmera)';
+    $('prog').innerHTML = `NO AR: <b>${oQueEstaNoAr(String(r.program || ''), dv, c)}</b>`;
     $('tally').className = 'tally' + (on ? ' onair' : '');
-    $('tally').textContent = on ? '● NO AR' : 'FORA DO AR';
+    $('tally').textContent = on ? (minhaDiv ? '● NO AR (DIVIDIDA)' : '● NO AR') : 'FORA DO AR';
     document.body.classList.toggle('onair', on);
     // ☑ "Pôr no ar também grava": entrou no ar (por aqui, pelo app da equipe, pela ATEM…) → grava;
     // saiu do ar → para (o vídeo vai pro PC sozinho)
