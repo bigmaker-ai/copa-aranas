@@ -21,6 +21,7 @@ export const ESTRUTURA: Array<{ rel: string; oque: string; precisa?: string[]; t
   { rel: '06 - Vinhetas transmissão/01 - Música da copa/MUSICA DA COPA', oque: 'música oficial da Copa', tipo: 'pasta' },
   { rel: '07 - Músicas/1 - Hino Nacional', oque: 'hino nacional', tipo: 'pasta' },
   { rel: '07 - Músicas/3 - Músicas do jogo', oque: 'músicas que tocam no PC durante o jogo', tipo: 'pasta' },
+  { rel: '11 - Locuções patrocinadores', oque: 'locuções gravadas pela aba Patrocínio do app (uma pasta por patrocinador, criada sozinha)', tipo: 'pasta' },
   { rel: '10 - Propagandas intervalo', oque: 'vídeos de propaganda que passam na tela de intervalo (um atrás do outro)', tipo: 'pasta' },
   { rel: '08 - Cinegrafistas', oque: 'vídeos gravados pelos celulares + edições (criada sozinha)', tipo: 'pasta' },
   { rel: '09 - Melhores momentos', oque: 'vídeos dos melhores momentos, uma pasta por jogo (criada sozinha)', tipo: 'pasta' },

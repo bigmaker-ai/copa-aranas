@@ -319,6 +319,9 @@
   .repState.wait { color: var(--amber); }
   .repState.ok { color: var(--green); }
   .repHist { font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .locBtn { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60; background: #c4161c; color: #fff; border: 3px solid #fff3; border-radius: 40px; padding: 16px 20px; font-weight: 900; font-size: 15px; box-shadow: 0 6px 24px rgba(0,0,0,.55); min-height: 0; }
+  .locBtn.on { background: #fff; color: #c4161c; animation: locP 1s infinite; }
+  @keyframes locP { 50% { box-shadow: 0 0 0 10px rgba(196,22,28,.35); } }
   .repTh { width: 64px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: #000; flex: none; display: block; }
   .repItem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .repItem:last-child { border-bottom: 0; }
@@ -526,7 +529,9 @@
       <div class="ptState" id="ptState">…</div>
       <div class="ptGrid" id="ptGrid"></div>
       <div class="msg" id="ptMsg"></div>
+      <div class="hint" style="margin-top:10px">🎙 Locução: aperte ⏺ (botão vermelho no canto), toque na logo da empresa, fale e aperte ⏹ — o vídeo é salvo no PC com o nome da empresa.</div>
     </div>
+    <button id="locBtn" class="locBtn hidden">⏺ GRAVAR LOCUÇÃO</button>
 
     <!-- DRONE: recebe o RTMP do app do drone, cena no OBS, no ar / gravar, botão flutuante (por cima do app do drone) -->
     <div id="paneDr" class="hidden">
@@ -615,6 +620,7 @@
           <button data-tela="inicio" data-ic="hourglass">Começaremos em instantes</button>
           <button data-tela="intervalo" data-ic="coffee">Intervalo</button>
           <button data-tela="patrocinio" data-ic="tag">Patrocínio</button>
+          <button id="tlChat" data-ic="video">◧ Comentários do YouTube (tela dividida)</button>
           <button data-tela="outra" data-ic="pc" disabled><span id="telaOutra">outra cena</span></button>
         </div>
         <div class="inline">
@@ -1015,6 +1021,43 @@
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
   $('tabPt').onclick = () => showTab('pt');
+  /* comentários do YouTube do lado do jogo (tela dividida) — toque de novo = sai */
+  $('tlChat').onclick = async () => {
+    const r = await api('/api/dividida', { fonte: 'chat' });
+    const st2 = await api('/api/dividida');
+    $('tlChat').classList.toggle('on', !!(st2.on && st2.fonte === 'chat'));
+    say($('tlMsg') || $('repMsg'), r.ok ? (st2.on ? '✔ comentários no ar (toque de novo pra sair)' : '✔ voltou pro jogo') : r.error, r.ok);
+  };
+  /* ── LOCUÇÃO DO PATROCINADOR: botão flutuante (só na aba Patrocínio) ── */
+  let locEst = { gravando: false, secs: 0 }, locAt = 0;
+  async function locPoll() {
+    const r = await api('/api/locucao');
+    if (!r.ok) return;
+    locEst = r; locAt = performance.now();
+    if (r.ultimo && r.ultimo.estado !== 'salvando' && locPoll.visto !== r.ultimo.file + r.ultimo.estado) {
+      locPoll.visto = r.ultimo.file + r.ultimo.estado;
+      if (locPoll.esperando) say($('ptMsg'), r.ultimo.estado === 'pronto' ? `✔ locução salva: ${r.ultimo.marca} (${r.ultimo.secs} s)` : `⚠ locução não salvou: ${r.ultimo.erro}`, r.ultimo.estado === 'pronto');
+      locPoll.esperando = false;
+    }
+  }
+  setInterval(() => {
+    $('locBtn').classList.toggle('hidden', tab !== 'pt');
+    if (tab !== 'pt') return;
+    const s = locEst.gravando ? Math.floor(locEst.secs + (performance.now() - locAt) / 1000) : 0;
+    $('locBtn').classList.toggle('on', !!locEst.gravando);
+    $('locBtn').textContent = locEst.gravando ? `⏹ PARAR · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${locEst.marca ? ' · ' + locEst.marca : ''}` : '⏺ GRAVAR LOCUÇÃO';
+  }, 500);
+  setInterval(() => { if (tab === 'pt') locPoll(); }, 2000);
+  $('locBtn').onclick = async () => {
+    $('locBtn').disabled = true;
+    const r = await api(locEst.gravando ? '/api/locucao/fim' : '/api/locucao/inicio', {});
+    $('locBtn').disabled = false;
+    if (!r.ok) say($('ptMsg'), r.error, false);
+    else if (locEst.gravando) { locPoll.esperando = true; say($('ptMsg'), `salvando a locução de ${r.marca}…`, true); }
+    else say($('ptMsg'), '⏺ gravando — toque na logo da empresa e fale', true);
+    if (navigator.vibrate) navigator.vibrate(60);
+    await locPoll();
+  };
   $('tabTb').onclick = () => showTab('tb');
   $('tabDr').onclick = () => showTab('dr');
 

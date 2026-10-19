@@ -87,6 +87,7 @@ import { registerDisco } from './disco.js';
 import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
+import { registerLocucao } from './locucao.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
 import { dados, registerDados } from './dados.js';
@@ -1204,6 +1205,30 @@ const dividida = registerDividida(app, {
   patch: (p) => broadcastState(store.patch(p as any)),
   airLock,
   fonte: async (f) => {
+    // COMENTÁRIOS DO YOUTUBE (chat ao vivo da transmissão deste jogo) do lado do jogo
+    if (f === 'chat') {
+      const vid = youtube.videoIdAtual();
+      if (!vid) return { error: 'salve o link da transmissão do YouTube deste jogo (painel → YouTube)' };
+      const CHAT = '[CA] Chat do YouTube';
+      const settings = {
+        url: `https://www.youtube.com/live_chat?is_popout=1&dark_theme=1&v=${vid}`, width: 760, height: 428, fps: 30, reroute_audio: false, shutdown: false,
+        // só as mensagens, letra grande, fundo escuro da Copa
+        css: 'html,body{background:#0b120e !important;overflow:hidden !important} body{zoom:1.25} yt-live-chat-renderer{background:transparent !important} '
+          + 'yt-live-chat-header-renderer,#panel-pages,yt-live-chat-message-input-renderer,#ticker,yt-live-chat-viewer-engagement-message-renderer,#chat-messages > #contents > #ticker{display:none !important} '
+          + '#author-name{color:#33e02a !important;font-size:15px !important;font-weight:700 !important} #message{color:#fff !important;font-size:18px !important;line-height:1.35 !important} #author-photo{width:28px !important;height:28px !important}',
+      };
+      try {
+        const obs = await obsRaw();
+        const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
+        if (!ins.includes(CHAT)) {
+          const scs = ((await obs.call('GetSceneList')) as any).scenes.map((s: any) => s.sceneName) as string[];
+          const casa = '[CA] Tela dividida · animação';
+          if (!scs.includes(casa)) await obs.call('CreateScene', { sceneName: casa });
+          await obs.call('CreateInput', { sceneName: casa, inputName: CHAT, inputKind: 'browser_source', inputSettings: settings as any });
+        } else await obs.call('SetInputSettings', { inputName: CHAT, inputSettings: settings as any, overlay: true });
+      } catch (e) { return { error: `não consegui abrir o chat no OBS: ${(e as Error).message}` }; }
+      return { source: CHAT, label: 'COMENTÁRIOS' };
+    }
     // take do cinegrafista (vídeo gravado) entrando como imagem de câmera
     if (f === 'take') return { source: TAKE_SOURCE, label: 'TAKE' };
     if (f === 'replay') {
@@ -1287,6 +1312,12 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
 
 /* gravação do jogo inteiro (backup) em partes — aparecem no Replay Studio */
 const gravacao = registerGravacao(app, { get: () => store.get() });
+/* LOCUÇÃO DO PATROCINADOR: grava o trecho do programa (tela do patrocinador + voz) com o nome da empresa */
+registerLocucao(app, {
+  gravacao,
+  patrocinador: () => patrocinio.atual(),
+  jogoRolando: () => { const c = store.get().clock; return c.running && ['1H', '2H', 'ET1', 'ET2'].includes(c.period); },
+});
 
 /* telas de pausa: intervalo e "começaremos em instantes" (propagandas + mic mutado sozinho) */
 /* MELHORES MOMENTOS no ar: cena própria, vinheta na entrada e na saída, selo de canto */

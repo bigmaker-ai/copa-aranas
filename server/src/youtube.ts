@@ -122,5 +122,9 @@ export function registerYoutube(app: Express, deps: { currentMatchId: () => numb
     res.json({ ok: true });
   });
 
-  return { onMatch };
+  return {
+    onMatch,
+    /** id do vídeo da transmissão do jogo de agora ('' = link não salvo) */
+    videoIdAtual: () => cfg.games[String(deps.currentMatchId())]?.videoId ?? '',
+  };
 }

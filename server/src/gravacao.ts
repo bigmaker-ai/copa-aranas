@@ -35,6 +35,7 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
   let stopping = false; // pediu pra parar: a última parte fecha quando o OBS confirmar
   let busy = false;
   let lastError = '';
+  let segurando = false; // locução do patrocinador gravando: não divide em partes agora
   const parts: Part[] = [];
   // caminho → rótulo pro Replay Studio (guardado em arquivo: a parte continua na aba JOGO INTEIRO depois de reiniciar)
   const LABELS_FILE = path.resolve(process.cwd(), 'gravacao-partes.json');
@@ -160,7 +161,7 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
         console.log('[gravacao] fim de jogo: gravação encerrada');
         await stop();
       }
-      if (recording && ours && partStart && Date.now() - partStart >= cfg.partMin * 60_000) await split();
+      if (recording && ours && partStart && !segurando && Date.now() - partStart >= cfg.partMin * 60_000) await split();
     } catch {
       /* OBS fora */
     }
@@ -188,5 +189,12 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
   app.post('/api/gravacao/stop', async (_req, res) => res.json(await stop().catch((e) => ({ ok: false, error: String(e?.message ?? e) }))));
   app.post('/api/gravacao/split', async (_req, res) => res.json(await split()));
 
-  return { labelOf: (file: string) => labels.get(path.resolve(file).toLowerCase()) };
+  return {
+    labelOf: (file: string) => labels.get(path.resolve(file).toLowerCase()),
+    /** pra locução do patrocinador recortar o trecho certo da gravação */
+    estado: () => ({ recording, curPath, partStart }),
+    start,
+    stop,
+    segurar: (on: boolean) => { segurando = on; },
+  };
 }

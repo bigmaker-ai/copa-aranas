@@ -29,7 +29,18 @@
   .row { display: flex; gap: 6px; }
   .row > * { flex: 1; }
   #time { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 700; font-size: 13px; }
-  input[type=range] { width: 100%; height: 34px; accent-color: var(--green); }
+  input[type=range] { width: 100%; height: 44px; accent-color: var(--green); margin: 0; }
+  /* barra grossa e fácil de pegar com o dedo */
+  #seek { -webkit-appearance: none; appearance: none; background: transparent; }
+  #seek::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: #23352b; }
+  #seek::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -10px; border-radius: 50%; background: var(--green); border: 3px solid #052; }
+  #trilha { position: relative; padding-top: 22px; }
+  #marcas { position: absolute; left: 17px; right: 17px; top: 0; height: 22px; pointer-events: none; }
+  #marcas button { position: absolute; top: 0; transform: translateX(-50%); padding: 0 2px; min-width: 26px; height: 22px; font-size: 15px; line-height: 20px; background: transparent; border: 0; pointer-events: auto; }
+  #marcas button.m { font-size: 10px; color: var(--amber); }
+  .lupa { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+  .lupa.on { background: var(--amber); color: #2a1a00; border-color: var(--amber); }
+  .passos button { padding: 12px 2px; font-size: 15px; }
   #btnPlay { font-size: 22px; flex: 1.4; }
   #angles { flex-wrap: wrap; }
   #angles button { flex: 1 1 30%; font-size: 13px; padding: 10px 4px; }
@@ -63,15 +74,20 @@
   </div>
 
   <div class="ctl">
-    <input type="range" id="seek" min="0" max="1000" value="0">
-    <div id="time"><span id="tNow">00:00.0</span><span id="tDur">00:00.0</span></div>
-    <div class="row">
+    <div id="trilha"><div id="marcas"></div><input type="range" id="seek" min="0" max="1000" value="0"></div>
+    <div id="time"><span id="tNow">00:00.0</span><button id="bLupa" class="lupa hidden" title="a barra mostra só 2 minutos em volta (precisão)">🔍 2 min</button><span id="tDur">00:00.0</span></div>
+    <div class="row passos">
+      <button id="b10m">−10s</button>
       <button id="b5m">−5s</button>
       <button id="b1m">−1s</button>
-      <button id="bFm">◂ 1q</button>
-      <button id="btnPlay">▶</button>
-      <button id="bFp">1q ▸</button>
       <button id="b1p">+1s</button>
+      <button id="b5p">+5s</button>
+      <button id="b10p">+10s</button>
+    </div>
+    <div class="row">
+      <button id="bFm">◂ 1 quadro</button>
+      <button id="btnPlay">▶</button>
+      <button id="bFp">1 quadro ▸</button>
     </div>
     <div class="row" id="speeds">
       <button data-r="1" class="on">1x</button>
@@ -253,7 +269,8 @@
     $('btnPlay').textContent = v.paused ? '▶' : '❚❚';
     $('tNow').textContent = fmt(v.currentTime);
     $('tDur').textContent = fmt(v.duration);
-    if (!seeking && isFinite(v.duration) && v.duration > 0) $('seek').value = String(Math.round((v.currentTime / v.duration) * 1000));
+    if (!seeking && isFinite(v.duration) && v.duration > 0) { janela(); $('seek').value = String(Math.round(((v.currentTime - win.a) / Math.max(0.001, win.b - win.a)) * 1000)); }
+    pintaMarcas();
     $('hudSpeed').textContent = `${rate === 1 ? '1x' : rate === 0.5 ? '½x' : rate === 0.25 ? '¼x' : rate + 'x'}`;
     document.querySelectorAll('#speeds [data-r]').forEach((b) => b.classList.toggle('on', Number(b.dataset.r) === rate));
   }
@@ -264,14 +281,55 @@
   v.addEventListener('ended', () => { paint(); send(); });
   $('btnPlay').onclick = () => { if (!clipId) return; if (v.paused) { if (v.ended) v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); };
   const jump = (d) => { if (!clipId) return; v.currentTime = clamp(v.currentTime + d, 0, v.duration || 0); paint(); send(); };
+  $('b10m').onclick = () => jump(-10);
   $('b5m').onclick = () => jump(-5);
+  $('b5p').onclick = () => jump(5);
+  $('b10p').onclick = () => jump(10);
   $('b1m').onclick = () => jump(-1);
   $('b1p').onclick = () => jump(1);
   $('bFm').onclick = () => { v.pause(); jump(-1 / 30); };
   $('bFp').onclick = () => { v.pause(); jump(1 / 30); };
   let seeking = false;
-  $('seek').addEventListener('input', () => { if (!clipId || !isFinite(v.duration)) return; seeking = true; v.currentTime = (Number($('seek').value) / 1000) * v.duration; $('tNow').textContent = fmt(v.currentTime); send(); });
-  $('seek').addEventListener('change', () => { seeking = false; send(); });
+  /* LUPA: em vídeo longo (o jogo inteiro) a barra mostra só 2 min em volta de onde está — o dedo anda com
+     precisão. Ao soltar, a janela se recentra. Toque no 🔍 pra ver a linha inteira. */
+  var JANELA = 120;
+  var lupa = true;
+  var win = { a: 0, b: 1 };
+  function janela() {
+    const d = v.duration;
+    if (!isFinite(d) || d <= 0) return;
+    const usa = lupa && d > JANELA * 2.5;
+    $('bLupa').classList.toggle('hidden', !(d > JANELA * 2.5));
+    $('bLupa').classList.toggle('on', usa);
+    $('bLupa').textContent = usa ? '🔍 2 min (toque: jogo todo)' : '🔍 jogo todo (toque: 2 min)';
+    if (!usa) { win.a = 0; win.b = d; return; }
+    if (seeking) return; // arrastando: a janela fica parada
+    win.a = clamp(v.currentTime - JANELA / 2, 0, d - JANELA);
+    win.b = win.a + JANELA;
+  }
+  $('bLupa').onclick = () => { lupa = !lupa; janela(); paint(); };
+  $('seek').addEventListener('input', () => { if (!clipId || !isFinite(v.duration)) return; seeking = true; v.currentTime = win.a + (Number($('seek').value) / 1000) * (win.b - win.a); $('tNow').textContent = fmt(v.currentTime); pintaMarcas(); send(); });
+  $('seek').addEventListener('change', () => { seeking = false; janela(); paint(); send(); });
+
+  /* MARCAS DE GOL na linha do tempo (vêm do placar: cada gol marcado vira um lance com o horário real).
+     Só no jogo inteiro (o vídeo sabe a hora em que começou). Toque na marca = vai pra 8 s antes. */
+  var lances = [];
+  async function buscaLances() { try { const r = await fetch('/api/lances').then((x) => x.json()); if (r.ok) lances = r.lances || []; } catch { /* */ } pintaMarcas(); }
+  buscaLances();
+  setInterval(buscaLances, 10_000);
+  var marcasSig = '';
+  function pintaMarcas() {
+    const c = clips.find((x) => x.id === clipId) || (clipId && LiveClip.base(clipId) ? clips.find((x) => LiveClip.base(x.id) === LiveClip.base(clipId)) : null);
+    const d = v.duration;
+    const box = $('marcas');
+    if (!c || !c.full || !c.createdAt || !isFinite(d) || d <= 0) { if (marcasSig) { box.innerHTML = ''; marcasSig = ''; } return; }
+    const vis = lances.map((l) => ({ l, t: (l.at - c.createdAt) / 1000 })).filter((x) => x.t >= win.a && x.t <= win.b && (x.l.kind === 'goal' || x.l.kind === 'manual'));
+    const sig = vis.map((x) => x.l.id + ':' + Math.round(((x.t - win.a) / (win.b - win.a)) * 400)).join(',');
+    if (sig === marcasSig) return;
+    marcasSig = sig;
+    box.innerHTML = vis.map((x, i) => `<button data-mk="${i}" class="${x.l.kind === 'goal' ? '' : 'm'}" style="left:${(((x.t - win.a) / (win.b - win.a)) * 100).toFixed(2)}%" title="${(x.l.label || '').replace(/"/g, '')}">${x.l.kind === 'goal' ? '⚽' : '▼'}</button>`).join('');
+    box.querySelectorAll('[data-mk]').forEach((b) => (b.onclick = () => { const x = vis[+b.dataset.mk]; v.currentTime = clamp(x.t - 8, 0, d); janela(); paint(); send(); toast(x.l.label || 'lance'); }));
+  }
   document.querySelectorAll('#speeds [data-r]').forEach((b) => (b.onclick = () => { rate = Number(b.dataset.r); v.playbackRate = rate; paint(); send(); }));
 
   /* ── zoom: dois dedos (pinça), arrastar com um dedo quando ampliado, toque duplo = sem zoom ── */

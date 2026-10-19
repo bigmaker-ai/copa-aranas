@@ -817,6 +817,8 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   });
 
   return {
+    /** a marca da arte que está no ar agora ('' = nenhuma) — dá o nome do arquivo da locução */
+    atual: () => (active && cfg.arts[curArt] ? brandOf(cfg.arts[curArt].file) : ''),
     /** pronto pra usar (tem arte) — o botão antigo do operador passa a usar este */
     ready: () => (cfg.mode === 'cena' ? !!cfg.oldScene : enabled().length > 0 || work.busy),
     toggle: () => run(() => (active ? exit() : enter())),
