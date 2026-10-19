@@ -343,8 +343,25 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
     setStarters((s) => s.map((v, j) => (j === i ? null : v)));
   }
 
-  function autoFill() {
+  /** ⚡ PREENCHER AUTOMÁTICO: a escalação do ÚLTIMO JOGO registrado desse time (formação, titulares nas
+   *  mesmas posições, reservas, técnico). Sem jogo registrado: chuta pelos cargos do elenco. */
+  async function autoFill() {
     if (!team) return;
+    try {
+      const r = await fetch(`${HTTP}/api/registro/ultima?slug=${encodeURIComponent(team.slug)}&nome=${encodeURIComponent(team.name)}`).then((x) => x.json());
+      const nums = new Set(team.players.map((p) => p.number));
+      const tit: (number | null)[] = (r?.titulares ?? []).map((p: { number?: number }) => (p.number != null && nums.has(p.number) ? p.number : null));
+      if (r?.ok && tit.filter((n) => n != null).length >= 7) {
+        const f = r.formacao && FORMATIONS.includes(r.formacao) ? r.formacao : formation;
+        const n = slotPositions(f).length;
+        setFormation(f);
+        setStarters(Array.from({ length: n }, (_, i) => tit[i] ?? null));
+        setReserves((r.reservas ?? []).map((p: { number?: number }) => p.number).filter((x: number | undefined): x is number => x != null && nums.has(x) && !tit.includes(x)));
+        if (r.tecnico) setCoach(r.tecnico);
+        setMsg(`⚡ preenchido com a escalação do último jogo (${new Date(r.data).toLocaleDateString('pt-BR')} contra ${r.adversario}) — confira quem mudou`);
+        return;
+      }
+    } catch { /* sem registro: chuta pelos cargos */ }
     const byPos = (pos: string) =>
       team.players.filter((p) => p.position === pos).map((p) => p.number);
     const pool: Record<string, number[]> = {

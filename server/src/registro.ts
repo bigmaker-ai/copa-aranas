@@ -13,7 +13,7 @@ import { loadGames } from './ifut.js';
  */
 
 interface Pessoa { number?: number; name: string }
-interface Lado { time: string; tecnico?: string; formacao?: string; titulares: Pessoa[]; reservas: Pessoa[] }
+interface Lado { time: string; slug?: string; tecnico?: string; formacao?: string; titulares: Pessoa[]; reservas: Pessoa[] }
 interface Evento { min: string; tipo: 'sub' | 'amarelo' | 'vermelho'; lado: Side; sai?: Pessoa; entra?: Pessoa; jogador?: Pessoa; at: number }
 interface Registro {
   chave: string;
@@ -116,6 +116,7 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
     const boards = [st.lineupStore?.home, st.lineupStore?.away, st.lineupBoard].filter(Boolean) as NonNullable<OverlayState['lineupBoard']>[];
     for (const [side, lado] of [['home', r.casa], ['away', r.visitante]] as const) {
       const t = st.teams[side];
+      if (t.slug) lado.slug = t.slug;
       const b = boards.find((x) => (t.slug && x.teamSlug === t.slug) || nrm(x.teamName) === nrm(t.name));
       if (b && b.starters?.length) {
         lado.titulares = b.starters.map((p) => ({ number: p.number, name: p.name }));
@@ -159,6 +160,25 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
     } catch { /* */ }
   }
 
+  /* ÚLTIMA ESCALAÇÃO de um time (pro ⚡ preencher automático): a do jogo mais recente em que ela foi preenchida */
+  app.get('/api/registro/ultima', (req, res) => {
+    const slug = String(req.query.slug ?? '');
+    const nome = nrm(String(req.query.nome ?? ''));
+    const atual = chaveDe(deps.get());
+    let regs: Registro[] = [];
+    try { regs = fs.readdirSync(PASTA()).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(PASTA(), f), 'utf8')) as Registro); } catch { /* nenhum */ }
+    regs.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    for (const r of regs) {
+      for (const [lado, adv] of [[r.casa, r.visitante], [r.visitante, r.casa]] as const) {
+        const eh = (slug && lado.slug === slug) || (nome && nrm(lado.time) === nome);
+        if (!eh || lado.titulares.length < 7) continue;
+        // o jogo de agora só vale se não houver outro (ele é o que está sendo preenchido)
+        if (r.chave === atual && regs.some((x) => x.chave !== atual && [x.casa, x.visitante].some((l) => ((slug && l.slug === slug) || nrm(l.time) === nome) && l.titulares.length >= 7))) continue;
+        return res.json({ ok: true, data: r.data, adversario: adv.time, formacao: lado.formacao, tecnico: lado.tecnico, titulares: lado.titulares, reservas: lado.reservas });
+      }
+    }
+    res.json({ ok: false, error: 'esse time ainda não tem escalação registrada' });
+  });
   app.get('/api/registro', (_req, res) => {
     let lista: Array<{ arquivo: string; jogo: string; atualizado: number }> = [];
     try {
