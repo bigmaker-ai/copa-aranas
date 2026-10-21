@@ -25,7 +25,7 @@ interface Registro {
   visitante: Lado;
   placar: { casa: number; visitante: number };
   periodo: string;
-  gols: Array<{ lado: Side; jogador?: string; numero?: number; min: string }>;
+  gols: Array<{ lado: Side; jogador?: string; numero?: number; min: string; tempo?: string }>;
   eventos: Evento[];
   craque?: { nome: string; numero?: number; lado: Side; votos: number };
   atualizado: number;
@@ -79,7 +79,7 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
     }
     L.push('== GOLS');
     if (!r.gols.length) L.push('(nenhum)');
-    for (const g of r.gols) L.push(`${g.min} ${g.lado === 'home' ? r.casa.time : r.visitante.time}: ${g.jogador ? `${g.numero != null ? g.numero + ' ' : ''}${g.jogador}` : '(autor não informado)'}`);
+    for (const g of r.gols) L.push(`${g.min}${g.tempo ? ' (' + g.tempo + ')' : ''} ${g.lado === 'home' ? r.casa.time : r.visitante.time}: ${g.jogador ? `${g.numero != null ? g.numero + ' ' : ''}${g.jogador}` : '(autor não informado)'}`);
     L.push('');
     L.push('== SUBSTITUIÇÕES E CARTÕES');
     if (!r.eventos.length) L.push('(nenhum)');
@@ -125,7 +125,7 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
         lado.tecnico = b.coachName || lado.tecnico;
       }
     }
-    if (st.goalsLog?.length || !r.gols.length) r.gols = (st.goalsLog ?? []).map((g) => ({ lado: g.team, jogador: g.player, numero: g.number, min: g.minute }));
+    if (st.goalsLog?.length || !r.gols.length) r.gols = (st.goalsLog ?? []).map((g) => ({ lado: g.team, jogador: g.player, numero: g.number, min: g.minute, tempo: g.period === '1H' || g.period === 'HT' ? '1º tempo' : g.period === '2H' ? '2º tempo' : g.period ? 'prorrogação' : undefined }));
     const c = st.craque;
     const w = c?.winnerId ? c.cands.find((x) => x.id === c.winnerId) : undefined;
     if (w) r.craque = { nome: w.name, numero: w.number, lado: w.team, votos: w.votes };

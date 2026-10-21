@@ -1300,7 +1300,7 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
     lances.goal(`⚽ Gol do ${st.teams[ev.team].name}${who}`, heardAt ? heardAt - 3000 : Date.now() - 8000);
     // registro pra tela de intervalo / fim (nome + minuto)
     const minute = st.clock.period === 'PRE' ? '' : `${Math.floor(displayMs(st.clock, heardAt ?? Date.now()) / 60000) + 1}'`;
-    broadcastState(store.patch({ goalsLog: [...(st.goalsLog ?? []), { team: ev.team, player: ev.player, number: ev.number, minute }] } as any));
+    broadcastState(store.patch({ goalsLog: [...(st.goalsLog ?? []), { team: ev.team, player: ev.player, number: ev.number, minute, period: st.clock.period }] } as any));
     artilheiro.goal(ev.team, ev.player, ev.number, heardAt ?? Date.now());
   } else if (ev.kind === 'goal_cancel') {
     lances.annul(st.teams[ev.team].name);

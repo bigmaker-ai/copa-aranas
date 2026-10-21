@@ -172,6 +172,8 @@ export interface GoalEntry {
   number?: number;
   /** "23'" */
   minute: string;
+  /** em que tempo foi ('1H' 1º tempo, '2H' 2º tempo, 'ET1'/'ET2' prorrogação) */
+  period?: string;
 }
 
 /** Estado do replay: selo de canto + a "sala de edição" leve (takes + fila). */

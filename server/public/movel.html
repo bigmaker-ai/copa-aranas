@@ -322,6 +322,18 @@
   .locBtn { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60; background: #c4161c; color: #fff; border: 3px solid #fff3; border-radius: 40px; padding: 16px 20px; font-weight: 900; font-size: 15px; box-shadow: 0 6px 24px rgba(0,0,0,.55); min-height: 0; }
   .locBtn.on { background: #fff; color: #c4161c; animation: locP 1s infinite; }
   @keyframes locP { 50% { box-shadow: 0 0 0 10px rgba(196,22,28,.35); } }
+  .golMus { width: 100%; margin: 4px 0 14px; padding: 14px 10px; font-size: 17px; font-weight: 900; letter-spacing: .5px; background: #0f2a12; color: #c8ffc4; border: 2px solid var(--green); border-radius: 14px; }
+  .golMus.on { background: var(--green); color: #041004; }
+  /* menu com POUCAS abas (⚙ menus): botões, ícones e letras maiores */
+  body.menu3 .tabs button { flex: 1 1 0; font-size: 15px; padding: 14px 4px 14px; gap: 8px; }
+  body.menu3 .tabs button::before { width: 34px; height: 34px; }
+  body.menu6 .tabs button { flex: 1 1 0; font-size: 13px; padding: 12px 2px; }
+  body.menu6 .tabs button::before { width: 27px; height: 27px; }
+  #menuCfg { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.6); display: none; align-items: flex-end; }
+  #menuCfg.on { display: flex; }
+  #menuCfg .box { width: 100%; background: var(--s1, #101513); border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 85vh; overflow: auto; }
+  #menuCfg label { display: flex; align-items: center; gap: 12px; padding: 12px 4px; font-size: 17px; border-bottom: 1px solid var(--line); }
+  #menuCfg input { width: 24px; height: 24px; }
   .repTh { width: 64px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: #000; flex: none; display: block; }
   .repItem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .repItem:last-child { border-bottom: 0; }
@@ -441,8 +453,15 @@
     <img class="logo" src="/app-icon/icon-192.png" alt="">
     <div class="ttl"><b>COPA ARANÃS</b><small><span id="dot" class="dot"></span><span id="who">equipe</span></small></div>
     <button id="btnInstall" class="hidden"></button>
+    <button id="btnMenus" class="gear" data-ic="settings" title="escolher os menus"></button>
     <button id="btnWho" class="avatar" title="trocar de pessoa">?</button>
   </header>
+  <div id="menuCfg"><div class="box">
+    <b style="font-size:19px">Quais menus aparecem neste celular?</b>
+    <div class="hint" style="margin:4px 0 8px">Com poucos menus, os botões ficam maiores. Fica salvo neste celular.</div>
+    <div id="menuLista"></div>
+    <button id="menuOk" class="primary" style="width:100%;margin-top:14px">Pronto</button>
+  </div></div>
 
   <div id="installSheet" class="sheetBg hidden">
     <div class="sheetBox">
@@ -722,7 +741,10 @@
           <select id="repTail"></select>
           <div class="lbl">Vai pro ar sozinho depois de</div>
           <select id="repAir"></select>
+          <div class="lbl">Trilha do gol toca por</div>
+          <select id="golSeg"></select>
         </div>
+        <button id="btnGolMus" class="golMus">⚽ TRILHA DO GOL</button>
         <button id="btnRep" class="repBtn">
           <svg class="ring" viewBox="0 0 108 108"><circle class="trk" cx="54" cy="54" r="48"/><circle id="repArc" class="arc" cx="54" cy="54" r="48"/></svg>
           <span id="repBig">REPLAY</span><small id="repSub">salva o lance</small>
@@ -1021,6 +1043,55 @@
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
   $('tabPt').onclick = () => showTab('pt');
+  /* ── ⚙ MENUS: cada celular escolhe as abas que usa (menos abas = botões maiores) ── */
+  const MENUS = 'aranas.equipe.menus';
+  const abas = () => [...document.querySelectorAll('nav.tabs > button')].filter((b) => b.id !== 'tabEq' || !EMBED);
+  function aplicaMenus() {
+    let esc = null;
+    try { esc = JSON.parse(localStorage.getItem(MENUS) || 'null'); } catch { /* */ }
+    const todas = abas();
+    let vis = 0;
+    for (const b of todas) { const on = !esc || esc.includes(b.id); b.classList.toggle('hidden', !on); if (on) vis++; }
+    document.body.classList.toggle('menu3', vis <= 3);
+    document.body.classList.toggle('menu6', vis > 3 && vis <= 6);
+    // a aba aberta sumiu do menu: abre a primeira que ficou
+    const cur = todas.find((b) => b.classList.contains('on'));
+    if (cur && cur.classList.contains('hidden')) { const f = todas.find((b) => !b.classList.contains('hidden')); f?.click(); }
+  }
+  $('btnMenus').onclick = () => {
+    let esc = null;
+    try { esc = JSON.parse(localStorage.getItem(MENUS) || 'null'); } catch { /* */ }
+    $('menuLista').innerHTML = abas().map((b) => `<label><input type="checkbox" data-m="${b.id}" ${!esc || esc.includes(b.id) ? 'checked' : ''}> ${b.textContent.trim()}</label>`).join('');
+    $('menuCfg').classList.add('on');
+  };
+  $('menuOk').onclick = () => {
+    const sel = [...$('menuLista').querySelectorAll('[data-m]')].filter((c) => c.checked).map((c) => c.dataset.m);
+    if (!sel.length) return say($('repMsg'), 'deixe pelo menos um menu', false);
+    try { localStorage.setItem(MENUS, JSON.stringify(sel)); } catch { /* */ }
+    $('menuCfg').classList.remove('on');
+    aplicaMenus();
+  };
+  $('menuCfg').onclick = (e) => { if (e.target === $('menuCfg')) $('menuCfg').classList.remove('on'); };
+  // aplicaMenus() roda no fim do carregamento (depois do showTab inicial)
+
+  /* ── ⚽ TRILHA DO GOL: música da Copa (só instrumental) por N s, saindo suave; tocar de novo = já sai ── */
+  let golEst = { tocando: false, restaMs: 0, seg: 20 }, golAt = 0;
+  async function golPoll() { const r = await api('/api/musica/gol'); if (r.ok) { golEst = r; golAt = performance.now(); fillSel($('golSeg'), [10, 15, 20, 30, 45, 60], r.seg, (v) => `${v} segundos`); } }
+  setInterval(() => {
+    const resta = golEst.tocando ? Math.max(0, golEst.restaMs - (performance.now() - golAt)) : 0;
+    $('btnGolMus').classList.toggle('on', resta > 0);
+    $('btnGolMus').textContent = resta > 0 ? `⚽ TOCANDO · ${Math.ceil(resta / 1000)} s (toque pra parar)` : '⚽ TRILHA DO GOL';
+  }, 300);
+  setInterval(() => { if (tab === 'rep') golPoll(); }, 3000);
+  golPoll();
+  $('btnGolMus').onclick = async () => {
+    if (navigator.vibrate) navigator.vibrate(50);
+    const r = await api('/api/musica/gol', {});
+    if (!r.ok) say($('repMsg'), r.error, false);
+    else say($('repMsg'), r.saindo ? '✔ trilha saindo' : `✔ trilha do gol tocando (${r.seg} s)`, true);
+    golPoll();
+  };
+  $('golSeg').onchange = async (e) => { const r = await api('/api/musica/cfg', { golSeg: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ duração da trilha salva' : r.error, r.ok); golPoll(); };
   /* comentários do YouTube do lado do jogo (tela dividida) — toque de novo = sai */
   $('tlChat').onclick = async () => {
     const r = await api('/api/dividida', { fonte: 'chat' });
@@ -1616,6 +1687,7 @@
     pollRep();
   };
   showTab(tab);
+  aplicaMenus(); // a aba salva pode ter sido escondida no ⚙ menus
 
   $('btnLance').onclick = async () => {
     const r = await api('/api/lances/mark', { label: `⚑ ${me.name}` });

@@ -37,7 +37,9 @@ const isOtherGoal = (c: Cue): c is CueOf<'otherGoal'> => c.name === 'otherGoal';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
-    `${g.player ? g.player.toUpperCase() : g.number ? `CAMISA ${g.number}` : 'GOL'}${g.minute ? ` ${g.minute}` : ''}`);
+    `${g.player ? g.player.toUpperCase() : g.number ? `CAMISA ${g.number}` : 'GOL'}${g.minute ? ` ${g.minute}` : ''}${TEMPO[g.period ?? ''] ? ` ${TEMPO[g.period ?? '']}` : ''}`);
+/** em que tempo foi o gol (no fim de jogo um "6'" sozinho não dizia se era do 1º ou do 2º) */
+const TEMPO: Record<string, string> = { '1H': '1ºT', HT: '1ºT', '2H': '2ºT', ET1: 'PRORR.', ET2: 'PRORR.' };
 
 /**
  * Se um render quebrar (ex: snapshot com formato antigo logo após um hot-reload),

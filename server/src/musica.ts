@@ -22,7 +22,7 @@ export const MUS_PC = MARK + 'Música · só no PC';
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac|wma|opus)$/i;
 type Kind = 'hino' | 'copa' | 'jogo';
 /** fonteJogo: as músicas do jogo vêm da PASTA (OBS, só no PC) ou do SPOTIFY (app no PC) */
-interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number; fonteJogo?: 'pasta' | 'spotify' }
+interface Cfg { hino: string; copa: string; jogo: string; volLive: number; volPc: number; fonteJogo?: 'pasta' | 'spotify'; golSeg?: number; golArquivo?: string }
 
 // pastas padrão = dentro da PASTA GERAL da Copa (dados.ts)
 const padroes = () => ({
@@ -175,6 +175,53 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     }
   }, 3000);
 
+  /* ── TRILHA DO GOL: a música da Copa SÓ INSTRUMENTAL ([music]) na transmissão, por N segundos, e sai
+     suave (o volume desce em ~3 s). Tocar de novo enquanto toca = já começa a sair. ── */
+  let golAte = 0;
+  let golT: ReturnType<typeof setTimeout> | null = null;
+  let saindo = false;
+  const arquivoGol = () => {
+    const l = files('copa');
+    if (cfg.golArquivo && l.includes(cfg.golArquivo)) return cfg.golArquivo;
+    return l.find((f) => /\[music\]/i.test(f) && /copa/i.test(f)) ?? l.find((f) => /\[music\]/i.test(f)) ?? l[0];
+  };
+  async function saiSuave() {
+    if (saindo) return;
+    saindo = true;
+    if (golT) { clearTimeout(golT); golT = null; }
+    try {
+      const obs = await obsRaw();
+      const v0 = cfg.volLive;
+      for (let i = 1; i <= 24; i++) {
+        await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: v0 * (1 - i / 24) ** 2 }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      if (now?.src === MUS_LIVE) now = null;
+      await silence(MUS_LIVE).catch(() => {});
+      await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: v0 }).catch(() => {});
+    } finally {
+      golAte = 0;
+      saindo = false;
+    }
+  }
+  async function trilhaGol(): Promise<{ ok: boolean; error?: string; seg?: number; saindo?: boolean }> {
+    if (golAte > Date.now()) { void saiSuave(); return { ok: true, saindo: true }; }
+    const f = arquivoGol();
+    if (!f) return { ok: false, error: `ponha a música da Copa (só a trilha, [music]) em: ${cfg.copa}` };
+    try {
+      const obs = await obsRaw();
+      await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: cfg.volLive }).catch(() => {});
+      await playFile('copa', f);
+      const seg = cfg.golSeg ?? 20;
+      golAte = Date.now() + seg * 1000;
+      if (golT) clearTimeout(golT);
+      golT = setTimeout(() => void saiSuave(), seg * 1000);
+      return { ok: true, seg };
+    } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
+  }
+  app.post('/api/musica/gol', async (_req, res) => res.json(await trilhaGol()));
+  app.get('/api/musica/gol', (_req, res) => res.json({ ok: true, tocando: golAte > Date.now(), restaMs: Math.max(0, golAte - Date.now()), seg: cfg.golSeg ?? 20, arquivo: arquivoGol() ?? '' }));
+
   /* ── rotas ── */
   app.get('/api/musica', async (_req, res) => {
     let pos = 0, dur = 0, state = '';
@@ -234,6 +281,8 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
     res.json({ ok: true });
   });
   app.post('/api/musica/cfg', (req, res) => {
+    const gs = Number(req.body?.golSeg);
+    if (Number.isFinite(gs) && gs >= 5 && gs <= 180) cfg.golSeg = Math.round(gs);
     for (const k of ['hino', 'copa', 'jogo'] as const) {
       const v = req.body?.[k];
       if (typeof v !== 'string' || !v.trim()) continue;
