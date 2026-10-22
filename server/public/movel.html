@@ -460,6 +460,7 @@
     <b style="font-size:19px">Quais menus aparecem neste celular?</b>
     <div class="hint" style="margin:4px 0 8px">Com poucos menus, os botões ficam maiores. Fica salvo neste celular.</div>
     <div id="menuLista"></div>
+    <div class="msg" id="menuMsg"></div>
     <button id="menuOk" class="primary" style="width:100%;margin-top:14px">Pronto</button>
   </div></div>
 
@@ -1051,6 +1052,8 @@
     try { esc = JSON.parse(localStorage.getItem(MENUS) || 'null'); } catch { /* */ }
     const todas = abas();
     let vis = 0;
+    // nenhuma aba salva existe mais (versão nova renomeou): mostra todas em vez de um menu vazio
+    if (esc && !todas.some((b) => esc.includes(b.id))) esc = null;
     for (const b of todas) { const on = !esc || esc.includes(b.id); b.classList.toggle('hidden', !on); if (on) vis++; }
     document.body.classList.toggle('menu3', vis <= 3);
     document.body.classList.toggle('menu6', vis > 3 && vis <= 6);
@@ -1066,7 +1069,7 @@
   };
   $('menuOk').onclick = () => {
     const sel = [...$('menuLista').querySelectorAll('[data-m]')].filter((c) => c.checked).map((c) => c.dataset.m);
-    if (!sel.length) return say($('repMsg'), 'deixe pelo menos um menu', false);
+    if (!sel.length) return say($('menuMsg'), 'deixe pelo menos um menu', false);
     try { localStorage.setItem(MENUS, JSON.stringify(sel)); } catch { /* */ }
     $('menuCfg').classList.remove('on');
     aplicaMenus();
@@ -1079,8 +1082,9 @@
   async function golPoll() { const r = await api('/api/musica/gol'); if (r.ok) { golEst = r; golAt = performance.now(); fillSel($('golSeg'), [10, 15, 20, 30, 45, 60], r.seg, (v) => `${v} segundos`); } }
   setInterval(() => {
     const resta = golEst.tocando ? Math.max(0, golEst.restaMs - (performance.now() - golAt)) : 0;
-    $('btnGolMus').classList.toggle('on', resta > 0);
-    $('btnGolMus').textContent = resta > 0 ? `⚽ TOCANDO · ${Math.ceil(resta / 1000)} s (toque pra parar)` : '⚽ TRILHA DO GOL';
+    const txt = resta > 0 ? `⚽ TOCANDO · ${Math.ceil(resta / 1000)} s (toque pra parar)` : '⚽ TRILHA DO GOL';
+    const b = $('btnGolMus');
+    if (b.textContent !== txt) { b.classList.toggle('on', resta > 0); b.textContent = txt; }
   }, 300);
   setInterval(() => { if (tab === 'rep') golPoll(); }, 3000);
   golPoll();

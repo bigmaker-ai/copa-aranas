@@ -105,6 +105,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const viaSpotify = () => cfg.fonteJogo === 'spotify' && !!deps.spotify;
   async function play(kind: Kind, file?: string): Promise<{ ok: boolean; error?: string }> {
+    cancelaGol(); // outra música mandada pelo app: a trilha do gol não pode cortar ela depois
     // hino / música da Copa entrando: o Spotify pausa (não toca duas coisas juntas)
     if (kind !== 'jogo' && now?.src === 'spotify') { await deps.spotify!.pausar().catch(() => {}); now = null; }
     if (kind === 'jogo' && viaSpotify()) {
@@ -151,7 +152,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
       return { ok: true };
     }
     const obs = await obsRaw();
-    if (action === 'STOP') { const src = now.src; now = null; queue = []; await silence(src).catch(() => {}); return { ok: true }; }
+    if (action === 'STOP') { const src = now.src; now = null; queue = []; if (src === MUS_LIVE) cancelaGol(); await silence(src).catch(() => {}); return { ok: true }; }
     await obs.call('TriggerMediaInputAction', { inputName: now.src, mediaAction: `OBS_WEBSOCKET_MEDIA_INPUT_ACTION_${action}` }).catch(() => {});
     return { ok: true };
   }
@@ -165,7 +166,7 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
       watching = true;
       obs.on('MediaInputPlaybackEnded', (ev: any) => {
         if (ev?.inputName === MUS_PC && now?.kind === 'jogo') void next().catch(() => {});
-        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) { now = null; void silence(MUS_LIVE).catch(() => {}); }
+        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) { now = null; cancelaGol(); void silence(MUS_LIVE).catch(() => {}); }
       });
       // acabou de conectar (OBS abriu): ninguém mandou tocar → cala as duas fontes
       if (!now) void silence().catch(() => {});
@@ -180,41 +181,51 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   let golAte = 0;
   let golT: ReturnType<typeof setTimeout> | null = null;
   let saindo = false;
+  let golGen = 0; // muda a cada trilha nova / cancelamento: a saída suave antiga para no meio
   const arquivoGol = () => {
     const l = files('copa');
     if (cfg.golArquivo && l.includes(cfg.golArquivo)) return cfg.golArquivo;
     return l.find((f) => /\[music\]/i.test(f) && /copa/i.test(f)) ?? l.find((f) => /\[music\]/i.test(f)) ?? l[0];
   };
+  /** outra coisa assumiu a fonte da transmissão (hino, copa, stop, acabou sozinha): esquece a trilha do gol */
+  function cancelaGol() {
+    if (golT) { clearTimeout(golT); golT = null; }
+    golAte = 0;
+    golGen++;
+  }
   async function saiSuave() {
     if (saindo) return;
     saindo = true;
     if (golT) { clearTimeout(golT); golT = null; }
+    const gen = golGen;
     try {
       const obs = await obsRaw();
-      const v0 = cfg.volLive;
-      for (let i = 1; i <= 24; i++) {
-        await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: v0 * (1 - i / 24) ** 2 }).catch(() => {});
+      for (let i = 1; i <= 24 && gen === golGen; i++) {
+        await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: cfg.volLive * (1 - i / 24) ** 2 }).catch(() => {});
         await new Promise((r) => setTimeout(r, 120));
       }
-      if (now?.src === MUS_LIVE) now = null;
-      await silence(MUS_LIVE).catch(() => {});
-      await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: v0 }).catch(() => {});
+      if (gen === golGen) {
+        if (now?.src === MUS_LIVE) now = null;
+        await silence(MUS_LIVE).catch(() => {});
+      }
+      // volume de volta ao atual (pode ter mudado durante a saída)
+      await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: cfg.volLive }).catch(() => {});
     } finally {
-      golAte = 0;
+      if (gen === golGen) golAte = 0;
       saindo = false;
     }
   }
   async function trilhaGol(): Promise<{ ok: boolean; error?: string; seg?: number; saindo?: boolean }> {
-    if (golAte > Date.now()) { void saiSuave(); return { ok: true, saindo: true }; }
+    // tocando OU já saindo (inclusive a saída automática do fim do tempo): o toque só faz sair
+    if (golAte > Date.now() || saindo) { void saiSuave(); return { ok: true, saindo: true }; }
     const f = arquivoGol();
     if (!f) return { ok: false, error: `ponha a música da Copa (só a trilha, [music]) em: ${cfg.copa}` };
     try {
-      const obs = await obsRaw();
-      await obs.call('SetInputVolume', { inputName: MUS_LIVE, inputVolumeMul: cfg.volLive }).catch(() => {});
-      await playFile('copa', f);
+      if (now?.src === 'spotify') { await deps.spotify!.pausar().catch(() => {}); now = null; }
+      cancelaGol();
+      await playFile('copa', f); // o setup() do playFile já põe o volume da transmissão
       const seg = cfg.golSeg ?? 20;
       golAte = Date.now() + seg * 1000;
-      if (golT) clearTimeout(golT);
       golT = setTimeout(() => void saiSuave(), seg * 1000);
       return { ok: true, seg };
     } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }

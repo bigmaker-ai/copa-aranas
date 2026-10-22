@@ -15,6 +15,9 @@ import { loadGames } from './ifut.js';
 interface Pessoa { number?: number; name: string }
 interface Lado { time: string; slug?: string; tecnico?: string; formacao?: string; titulares: Pessoa[]; reservas: Pessoa[] }
 interface Evento { min: string; tipo: 'sub' | 'amarelo' | 'vermelho'; lado: Side; sai?: Pessoa; entra?: Pessoa; jogador?: Pessoa; at: number }
+/** em que tempo foi o gol (PRE/FT/PEN não têm tempo: fica sem) */
+const TEMPO: Record<string, string> = { '1H': '1º tempo', HT: '1º tempo', '2H': '2º tempo', ET1: 'prorrogação', ET2: 'prorrogação' };
+
 interface Registro {
   chave: string;
   ifutId?: number;
@@ -125,7 +128,7 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
         lado.tecnico = b.coachName || lado.tecnico;
       }
     }
-    if (st.goalsLog?.length || !r.gols.length) r.gols = (st.goalsLog ?? []).map((g) => ({ lado: g.team, jogador: g.player, numero: g.number, min: g.minute, tempo: g.period === '1H' || g.period === 'HT' ? '1º tempo' : g.period === '2H' ? '2º tempo' : g.period ? 'prorrogação' : undefined }));
+    if (st.goalsLog?.length || !r.gols.length) r.gols = (st.goalsLog ?? []).map((g) => ({ lado: g.team, jogador: g.player, numero: g.number, min: g.minute, tempo: TEMPO[g.period ?? ''] }));
     const c = st.craque;
     const w = c?.winnerId ? c.cands.find((x) => x.id === c.winnerId) : undefined;
     if (w) r.craque = { nome: w.name, numero: w.number, lado: w.team, votos: w.votes };

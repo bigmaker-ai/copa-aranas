@@ -8,6 +8,7 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import {
   displayMs,
+  PERIOD_SHORT,
   isInbound,
   type Cue,
   type InboundMessage,
@@ -1381,7 +1382,11 @@ const artilheiro = registerArtilheiro(app, {
   // corrigiu o nome no "Autor do gol" → corrige também no registro dos gols
   rename: (team, minute, player, number) => {
     const log = [...(store.get().goalsLog ?? [])];
-    const k = log.map((g) => `${g.team}|${g.minute}`).lastIndexOf(`${team}|${minute.split(' ')[0]}`);
+    // o minuto do artilheiro vem com o tempo ("6' 2ºT"): casa minuto + tempo, senão (registro antigo) só o minuto
+    const [min, tempo = ''] = minute.split(' ');
+    const tempoDe = (p?: string) => (p ? PERIOD_SHORT[p as keyof typeof PERIOD_SHORT] ?? '' : '');
+    let k = log.map((g) => `${g.team}|${g.minute}|${tempoDe(g.period)}`).lastIndexOf(`${team}|${min}|${tempo}`);
+    if (k < 0) k = log.map((g) => `${g.team}|${g.minute}`).lastIndexOf(`${team}|${min}`);
     if (k >= 0) { log[k] = { ...log[k], player: player || undefined, number }; broadcastState(store.patch({ goalsLog: log } as any)); }
   },
 });
