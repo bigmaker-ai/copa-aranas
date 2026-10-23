@@ -38,10 +38,10 @@ function Fundo() {
   );
 }
 
-function Cards({ show }: { show: boolean }) {
+function Cards({ show, top = 768, width = 640 }: { show: boolean; top?: number; width?: number }) {
   return (
-    <div style={{ position: 'absolute', left: '50%', top: 768, transform: `translateX(-50%) translateY(${show ? 0 : 60}px)`, opacity: show ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 500ms' }}>
-      <SponsorCarousel width={640} />
+    <div style={{ position: 'absolute', left: '50%', top, transform: `translateX(-50%) translateY(${show ? 0 : 60}px)`, opacity: show ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 500ms' }}>
+      <SponsorCarousel width={width} />
     </div>
   );
 }
@@ -69,6 +69,22 @@ export function SplitView() {
   const { state } = useOverlaySocket();
   const layer = new URLSearchParams(location.search).get('layer') ?? 'top';
   if (layer === 'bg') return <Fundo />;
+  // BATE-PAPO (cena "[CA] Bate-papo", ?modo=bate): 2 ou 3 janelas, as posições vêm do servidor (batepapo.ts)
+  if (new URLSearchParams(location.search).get('modo') === 'bate') {
+    const b = state.bate;
+    const on = !!b?.on || new URLSearchParams(location.search).get('preview') === '1';
+    const rects = b?.rects?.length ? b.rects : [L, R];
+    return (
+      <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }}>
+        <style>{`@keyframes sp-card { 0% { transform: translateX(110%); opacity: 0; } 12% { transform: translateX(0); opacity: 1; } 88% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(-110%); opacity: 0; } }`}</style>
+        <div style={{ position: 'absolute', left: '50%', top: 34, transform: `translateX(-50%) translateY(${on ? 0 : -30}px)`, opacity: on ? 1 : 0, transition: 'all 700ms cubic-bezier(.16,1,.3,1) 400ms' }}>
+          <img src="/competition/copa-aranas.png" alt="" style={{ height: 92, filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.6))' }} />
+        </div>
+        {rects.map((r, i) => <Moldura key={i} r={r} show={on} delay={600 + i * 150} />)}
+        <Cards show={on} top={rects.length > 2 ? 892 : 768} width={rects.length > 2 ? 470 : 640} />
+      </div>
+    );
+  }
   const sp = state.split;
   // &preview=1: mostra as molduras pra conferir o visual (sem pôr nada no ar)
   const show = !!sp?.on || new URLSearchParams(location.search).get('preview') === '1';

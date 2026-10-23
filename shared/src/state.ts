@@ -278,6 +278,8 @@ export interface OverlayState {
   marca?: { on: boolean; url: string; size: number; opacity: number };
   /** TELA DIVIDIDA no ar (jogo + drone/celular): o overlay ?view=split anima molduras e títulos */
   split?: { on: boolean; label: string; kind: 'drone' | 'cel'; at: number };
+  /** BATE-PAPO / ENTREVISTA no ar (2 ou 3 imagens): as janelas (px na tela 1920×1080) pras molduras */
+  bate?: { on: boolean; rects: Array<{ x: number; y: number; w: number; h: number }>; at: number };
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;

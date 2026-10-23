@@ -322,6 +322,10 @@
   .locBtn { position: fixed; right: 14px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60; background: #c4161c; color: #fff; border: 3px solid #fff3; border-radius: 40px; padding: 16px 20px; font-weight: 900; font-size: 15px; box-shadow: 0 6px 24px rgba(0,0,0,.55); min-height: 0; }
   .locBtn.on { background: #fff; color: #c4161c; animation: locP 1s infinite; }
   @keyframes locP { 50% { box-shadow: 0 0 0 10px rgba(196,22,28,.35); } }
+  .bateFontes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .bateFontes button { min-height: 58px; font-size: 15px; }
+  .bateFontes button.on { background: var(--green); color: #041004; border-color: var(--green); }
+  .bateFontes button .n { display: inline-block; min-width: 22px; height: 22px; border-radius: 11px; background: #041004; color: var(--green); font-size: 13px; line-height: 22px; margin-right: 6px; }
   .golMus { width: 100%; margin: 4px 0 14px; padding: 14px 10px; font-size: 17px; font-weight: 900; letter-spacing: .5px; background: #0f2a12; color: #c8ffc4; border: 2px solid var(--green); border-radius: 14px; }
   .golMus.on { background: var(--green); color: #041004; }
   /* menu com POUCAS abas (⚙ menus): botões, ícones e letras maiores */
@@ -649,6 +653,16 @@
         </div>
       </div>
       <div class="msg" id="tlMsg"></div>
+      <div class="card">
+        <div class="lbl" data-ic="video">Bate-papo / entrevista <small>· escolha 2 ou 3</small></div>
+        <div class="bateFontes" id="bateFontes"></div>
+        <div class="row" style="margin-top:10px"><button id="bateAr" class="air">NO AR</button><button id="bateSair">SAIR</button></div>
+        <div class="lbl" style="margin-top:14px">Google Meet</div>
+        <select id="bateJanela"><option value="">— escolha a janela do Meet —</option></select>
+        <div class="row" style="margin-top:8px"><button id="bateEnq">🎯 ENQUADRAR NA PESSOA</button></div>
+        <label class="inline" style="margin-top:8px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="bateSeguir"> seguir a pessoa sozinho (re-enquadra se ela se mexer)</label>
+        <div class="msg" id="bateMsg"></div>
+      </div>
     </div>
 
     <!-- MÚSICA -->
@@ -1044,6 +1058,46 @@
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
   $('tabPt').onclick = () => showTab('pt');
+  /* ── BATE-PAPO / ENTREVISTA: escolhe 2 ou 3 (a ordem do toque = a 1ª fica grande quando são 3) ── */
+  let bateSel = [], bateCels = [];
+  function pintaBate() {
+    const op = [{ id: 'atem', nome: '🎙 Comentaristas (ATEM)' }, ...bateCels.map((c) => ({ id: `cel:${c.id}`, nome: `📱 ${c.name}${c.online ? '' : ' (desligado)'}` })), { id: 'meet', nome: '💻 Google Meet' }];
+    $('bateFontes').innerHTML = op.map((o) => { const i = bateSel.indexOf(o.id); return `<button data-bf="${o.id}" class="${i >= 0 ? 'on' : ''}">${i >= 0 ? `<span class="n">${i + 1}</span>` : ''}${o.nome}</button>`; }).join('');
+    $('bateFontes').querySelectorAll('[data-bf]').forEach((b) => (b.onclick = () => {
+      const id = b.dataset.bf;
+      bateSel = bateSel.includes(id) ? bateSel.filter((x) => x !== id) : bateSel.length >= 3 ? bateSel : [...bateSel, id];
+      pintaBate();
+    }));
+  }
+  async function bateLoad() {
+    const r = await api('/api/bate');
+    if (!r.ok) return;
+    bateCels = r.celulares || [];
+    if (r.on && r.fontes?.length && !bateSel.length) bateSel = r.fontes;
+    $('bateAr').textContent = r.on ? '● NO AR — toque pra trocar' : 'NO AR';
+    $('bateSeguir').checked = !!r.seguir;
+    pintaBate();
+  }
+  async function bateJanelas() {
+    const r = await api('/api/bate/meet/janelas');
+    if (!r.ok) return say($('bateMsg'), r.error, false);
+    $('bateJanela').innerHTML = '<option value="">— escolha a janela do Meet —</option>' + r.janelas.map((j) => `<option value="${j.valor.replace(/"/g, '&quot;')}">${j.nome}</option>`).join('');
+  }
+  $('tabTl').addEventListener('click', () => { bateLoad(); bateJanelas(); });
+  $('bateAr').onclick = async () => {
+    if (bateSel.length < 2) return say($('bateMsg'), 'escolha 2 ou 3 imagens', false);
+    const r = await api('/api/bate', { fontes: bateSel });
+    say($('bateMsg'), r.ok ? '✔ bate-papo no ar' : r.error, r.ok);
+    bateLoad();
+  };
+  $('bateSair').onclick = async () => { const r = await api('/api/bate/sair', {}); say($('bateMsg'), r.ok ? '✔ voltou pro jogo' : r.error, r.ok); bateLoad(); };
+  $('bateJanela').onchange = async (e) => {
+    if (!e.target.value) return;
+    const r = await api('/api/bate/meet/janela', { valor: e.target.value });
+    say($('bateMsg'), r.ok ? '✔ janela do Meet escolhida — agora 🎯 ENQUADRAR' : r.error, r.ok);
+  };
+  $('bateEnq').onclick = async () => { say($('bateMsg'), 'procurando o rosto…', true); const r = await api('/api/bate/meet/enquadrar', {}); say($('bateMsg'), r.ok ? '✔ enquadrado na pessoa' : r.error, r.ok); };
+  $('bateSeguir').onchange = async (e) => { await api('/api/bate/meet/seguir', { on: e.target.checked }); };
   /* ── ⚙ MENUS: cada celular escolhe as abas que usa (menos abas = botões maiores) ── */
   const MENUS = 'aranas.equipe.menus';
   const abas = () => [...document.querySelectorAll('nav.tabs > button')].filter((b) => b.id !== 'tabEq' || !EMBED);

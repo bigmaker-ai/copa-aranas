@@ -89,6 +89,7 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerLocucao } from './locucao.js';
+import { registerBatePapo } from './batepapo.js';
 import { registerRegistro } from './registro.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
@@ -1203,6 +1204,15 @@ registerObsColecao(app);
 /* DRONE: recebe o RTMP do app do drone → cena no OBS + gravação (aba Drone do app da equipe) */
 const drone = registerDrone(app, { airLock });
 /* TELA DIVIDIDA: jogo + drone (ou câmera de celular), fundo animado, entra com movimento */
+/* BATE-PAPO / ENTREVISTA: comentaristas (ATEM) + celular + Google Meet, 2 ou 3 juntos; Meet enquadrado no rosto */
+registerBatePapo(app, {
+  overlayBase: 'http://127.0.0.1:5173',
+  liveScene: () => loadSettings().replay.liveScene,
+  get: () => store.get(),
+  patch: (p) => broadcastState(store.patch(p as any)),
+  airLock,
+  phones: () => celcam.list(),
+});
 const dividida = registerDividida(app, {
   overlayBase: 'http://127.0.0.1:5173',
   liveScene: () => loadSettings().replay.liveScene,
