@@ -99,11 +99,15 @@ export function registerDividida(
     };
     await browser(BG, 'bg');
     await browser(TOP, 'top');
-    // tira as imagens da vez anterior (fica só fundo e molduras) e põe o jogo + a outra imagem
-    for (const it of await items(INNER)) if (it.sourceName !== BG && it.sourceName !== TOP) await obs.call('RemoveSceneItem', { sceneName: INNER, sceneItemId: it.sceneItemId });
+    // tira a outra imagem da vez anterior (o JOGO fica: trocar de fonte com a tela dividida no ar não pisca
+    // o fundo) e põe a nova ESCONDIDA — ela nasce no canto com o tamanho original e apareceria no ar por
+    // cima de tudo até o primeiro quadro da animação; entrar() mostra depois de posicionar
     const live = deps.liveScene();
-    ids.live = ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: live })) as any).sceneItemId;
-    ids.src = ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: source })) as any).sceneItemId;
+    const antes = await items(INNER);
+    for (const it of antes) if (it.sourceName !== BG && it.sourceName !== TOP && it.sourceName !== live) await obs.call('RemoveSceneItem', { sceneName: INNER, sceneItemId: it.sceneItemId });
+    const jaTem = antes.find((i) => i.sourceName === live);
+    ids.live = jaTem ? jaTem.sceneItemId : ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: live, sceneItemEnabled: false })) as any).sceneItemId;
+    ids.src = ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: source, sceneItemEnabled: false })) as any).sceneItemId;
     // ordem (de baixo pra cima): fundo · jogo · outra imagem · molduras
     const all = await items(INNER);
     const order = [all.find((i) => i.sourceName === BG)!.sceneItemId, ids.live, ids.src, all.find((i) => i.sourceName === TOP)!.sceneItemId];
@@ -150,6 +154,7 @@ export function registerDividida(
       if (on && fonteAtual !== f) { await anima(1, 0); on = false; }
       await cena(fo.source);
       await quadro(0);
+      for (const id of [ids.live, ids.src]) await obs.call('SetSceneItemEnabled', { sceneName: INNER, sceneItemId: id, sceneItemEnabled: true }).catch(() => {});
       const prog = await currentProgramScene();
       if (prog !== OUTER) voltarPara = prog || live;
       deps.patch({ split: { on: true, label: fo.label ?? '', kind: f.startsWith('cel') ? 'cel' : 'drone', at: Date.now() } } as Partial<OverlayState>);

@@ -65,8 +65,12 @@ export function obsRecListen(t: ObsRecTarget) {
      * (o vigia, depois de 90 s sem imagem = o plugin já desistiu, não tem gravação rodando pra parar).
      */
     async afterSpawn(forcar = false) {
-      await ensure(t);
       const obs = await obsRaw();
+      // o VIGIA (forcar) só religa um filtro que JÁ existe: sem a cena/filtro aqui = o OBS está noutra coleção
+      // de cenas (aula, reunião…) — não cria cena nem liga gravação do plugin na coleção dos outros
+      // (e uma gravação dele ligada lá travaria o OBS quando trocassem de volta pra Copa)
+      if (forcar && !(await obs.call('GetSourceFilter', { sourceName: t.scene, filterName: FILTER }).catch(() => null))) return;
+      await ensure(t);
       const f = (await obs.call('GetSourceFilter', { sourceName: t.scene, filterName: FILTER }).catch(() => null)) as { filterEnabled: boolean; filterSettings: Record<string, unknown> } | null;
       const certo = !!f && f.filterSettings?.server === m[1] && f.filterSettings?.key === m[2] && Number(f.filterSettings?.stream_mode) === 1;
       if (f?.filterEnabled && certo && !forcar) return;

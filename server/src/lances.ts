@@ -117,7 +117,10 @@ export function registerLances(app: Express, d: Deps): LancesApi {
   function jogoAtual(): { key: string; pasta: string } {
     const st = d.get();
     const m = st.match;
-    const dia = (m?.date || new Date().toISOString()).slice(0, 10);
+    // dia LOCAL (o toISOString é UTC: às 21h no Brasil virava o dia → os lances do começo do jogo
+    // da noite sumiam da lista e dos melhores momentos)
+    const hoje = new Date(), p2 = (n: number) => String(n).padStart(2, '0');
+    const dia = (m?.date || `${hoje.getFullYear()}-${p2(hoje.getMonth() + 1)}-${p2(hoje.getDate())}`).slice(0, 10);
     const casa = m?.homeName || st.teams?.home?.name || 'casa';
     const fora = m?.awayName || st.teams?.away?.name || 'fora';
     const key = m?.ifutId ? `ifut-${m.ifutId}` : `${dia}|${casa}|${fora}`.toLowerCase();

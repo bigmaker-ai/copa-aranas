@@ -69,6 +69,22 @@ async function doObs(): Promise<{ atual: string; lista: string[]; ocupado: strin
   }
 }
 
+/** alguma cena "· gravação" com o filtro Source Record LIGADO? Trocar de coleção destrói essas cenas →
+ *  a gravação do plugin para → o OBS trava e fecha (source-record.dll, release_output_stopped) */
+async function gravandoCameras(): Promise<boolean> {
+  try {
+    const obs = await obsRaw();
+    const scenes = ((await obs.call('GetSceneList')) as unknown as { scenes: Array<{ sceneName: string }> }).scenes.map((s) => s.sceneName);
+    for (const sc of scenes.filter((s) => / · gravação$/.test(s))) {
+      const f = (await obs.call('GetSourceFilter', { sourceName: sc, filterName: '[CA] Gravar jogo inteiro' }).catch(() => null)) as { filterEnabled?: boolean } | null;
+      if (f?.filterEnabled) return true;
+    }
+    return false;
+  } catch {
+    return true; // na dúvida, não troca
+  }
+}
+
 function abrirObs(colecao: string): { ok: boolean; error?: string } {
   const exe = obsExe();
   if (!exe) return { ok: false, error: 'não achei o OBS instalado (obs64.exe)' };
@@ -90,6 +106,7 @@ async function aplicar(colecao: string, criar: boolean): Promise<{ ok: boolean; 
   if (!o) return { ok: true, nota: 'salvo — vale quando o OBS abrir' };
   if (o.atual === colecao && !criar) return { ok: true, nota: 'o OBS já está nessa coleção' };
   if (o.ocupado) return { ok: true, nota: `salvo — o OBS está ${o.ocupado}, então não troquei agora (troca na próxima vez que ligar)` };
+  if (await gravandoCameras()) return { ok: true, nota: 'salvo — o OBS está gravando as câmeras (jogo inteiro); trocar de coleção agora pode travar o OBS. Feche o OBS e abra de novo pelo painel (ele já abre nessa coleção)' };
   try {
     const obs = await obsRaw();
     if (criar && !o.lista.includes(colecao)) {

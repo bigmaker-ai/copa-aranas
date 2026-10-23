@@ -44,7 +44,9 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
   const chaveDe = (st: OverlayState) => {
     const m = st.match;
     if (m?.ifutId) return `ifut-${m.ifutId}`;
-    return `${new Date().toISOString().slice(0, 10)}-${nrm(st.teams.home.name)}-${nrm(st.teams.away.name)}`;
+    // dia LOCAL: o toISOString (UTC) virava o dia às 21h no Brasil → registro novo no meio do jogo da noite
+    const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${nrm(st.teams.home.name)}-${nrm(st.teams.away.name)}`;
   };
   const nomeArq = (r: Registro) => `${r.data.slice(0, 10)} - ${limpa(r.casa.time)} x ${limpa(r.visitante.time)}`;
 

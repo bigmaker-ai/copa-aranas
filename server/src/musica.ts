@@ -159,18 +159,32 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
 
   // acabou uma música do jogo → a próxima (a do hino/copa só para)
   let watching = false;
+  let ouvindo = false; // o obs-websocket é um só (obsRaw): os avisos se registram UMA vez (antes, a cada reconexão
+  // somava mais um → no fim de uma música do jogo o next() rodava N vezes e pulava músicas)
+  /** acabou de conectar e ninguém mandou tocar: cala as fontes — menos a que está tocando há mais de 15 s
+   *  (o SERVIDOR reiniciou no meio do hino; o OBS recém-aberto que toca a última música sozinho está no começo) */
+  async function calaAoConectar() {
+    const obs = await obsRaw();
+    for (const src of [MUS_LIVE, MUS_PC]) {
+      const m = (await obs.call('GetMediaInputStatus', { inputName: src }).catch(() => null)) as { mediaState?: string; mediaCursor?: number | null } | null;
+      if (m?.mediaState === 'OBS_MEDIA_STATE_PLAYING' && (m.mediaCursor ?? 0) > 15_000) continue;
+      await silence(src).catch(() => {});
+    }
+  }
   setInterval(async () => {
     if (watching) return;
     try {
       const obs = await obsRaw();
       watching = true;
-      obs.on('MediaInputPlaybackEnded', (ev: any) => {
-        if (ev?.inputName === MUS_PC && now?.kind === 'jogo') void next().catch(() => {});
-        else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) { now = null; cancelaGol(); void silence(MUS_LIVE).catch(() => {}); }
-      });
-      // acabou de conectar (OBS abriu): ninguém mandou tocar → cala as duas fontes
-      if (!now) void silence().catch(() => {});
-      obs.on('ConnectionClosed', () => { watching = false; });
+      if (!ouvindo) {
+        ouvindo = true;
+        obs.on('MediaInputPlaybackEnded', (ev: any) => {
+          if (ev?.inputName === MUS_PC && now?.kind === 'jogo') void next().catch(() => {});
+          else if (ev?.inputName === MUS_LIVE && now?.src === MUS_LIVE) { now = null; cancelaGol(); void silence(MUS_LIVE).catch(() => {}); }
+        });
+        obs.on('ConnectionClosed', () => { watching = false; });
+      }
+      if (!now) void calaAoConectar().catch(() => {});
     } catch {
       watching = false;
     }

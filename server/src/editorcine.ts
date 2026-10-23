@@ -39,10 +39,22 @@ function run(cmd: string, args: string[], onErr?: (s: string) => void): Promise<
   });
 }
 
+/** duração já medida (arquivo + tamanho + data): as listas são consultadas a cada 4 s por cada celular —
+ *  sem isso era um ffprobe por vídeo em CADA consulta (dezenas de processos no PC do OBS) */
+const durCache = new Map<string, { key: string; d: number }>();
 async function duracao(file: string): Promise<number> {
+  let key = '';
+  try { const st = fs.statSync(file); key = `${st.size}|${st.mtimeMs}`; } catch { /* sumiu */ }
+  const c = durCache.get(file);
+  if (key && c && c.key === key) return c.d;
   const r = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
   const d = parseFloat(r.out);
-  return Number.isFinite(d) ? d : 0;
+  const out = Number.isFinite(d) ? d : 0;
+  if (key && out > 0) {
+    if (durCache.size > 2000) durCache.clear();
+    durCache.set(file, { key, d: out });
+  }
+  return out;
 }
 
 /** webm do celular às vezes vem sem duração no cabeçalho → remux rápido pra mp4 (sem recodificar) */
@@ -119,7 +131,7 @@ export function registerEditorCine(app: Express, deps: {
     gravando.delete(who);
     preparando.add(who);
     try {
-      const out = await deps.cut!(g.cam, g.start, Date.now(), 'take');
+      const out = await deps.cut!(g.cam, g.start, Date.now(), 'take').catch(() => null);
       if (!out) return res.json({ ok: false, error: 'não consegui recortar o take da gravação do PC' });
       const dir = dirOf(who);
       fs.mkdirSync(dir, { recursive: true });
@@ -129,6 +141,9 @@ export function registerEditorCine(app: Express, deps: {
       await miniatura(dest);
       console.log('[cine] take salvo:', who, path.basename(dest));
       res.json({ ok: true, file: path.basename(dest) });
+    } catch (e) {
+      // sem isso o celular ficava esperando uma resposta que nunca vinha
+      if (!res.headersSent) res.json({ ok: false, error: `não consegui salvar o take: ${String((e as Error)?.message ?? e)}` });
     } finally {
       preparando.delete(who);
     }

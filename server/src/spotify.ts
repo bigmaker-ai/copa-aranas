@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -89,11 +89,27 @@ export function registerSpotify(app: Express, port: number) {
   }
 
   /* ── app do Spotify no PC ── */
-  const running = () => {
-    try { return /Spotify\.exe/i.test(String(spawnSync('tasklist', ['/FI', 'IMAGENAME eq Spotify.exe', '/NH'], { encoding: 'utf8', windowsHide: true }).stdout)); } catch { return false; }
+  /** roda um comando SEM travar o servidor: com spawnSync o tasklist /V (1–3 s) parava TUDO (WS, replay,
+   *  telas) a cada consulta da aba Música (1×/s por celular) */
+  const sh = (cmd: string, args: string[], ms = 8000) => new Promise<string>((ok) => {
+    let out = '';
+    try {
+      const p = spawn(cmd, args, { windowsHide: true });
+      const t = setTimeout(() => { try { p.kill(); } catch { /* */ } }, ms);
+      p.stdout?.on('data', (b) => { out += String(b); });
+      p.on('close', () => { clearTimeout(t); ok(out); });
+      p.on('error', () => { clearTimeout(t); ok(out); });
+    } catch { ok(out); }
+  });
+  let runC = { at: 0, v: false };
+  const running = async (fresh = false): Promise<boolean> => {
+    if (!fresh && Date.now() - runC.at < 3000) return runC.v;
+    const v = /Spotify\.exe/i.test(await sh('tasklist', ['/FI', 'IMAGENAME eq Spotify.exe', '/NH']));
+    runC = { at: Date.now(), v };
+    return v;
   };
-  function abrir() {
-    if (running()) return;
+  async function abrir() {
+    if (await running(true)) return;
     if (fs.existsSync(EXE)) spawn(EXE, ['--minimized'], { detached: true, stdio: 'ignore' }).unref();
     else spawn('cmd', ['/c', 'start', '', 'spotify:'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   }
@@ -105,28 +121,31 @@ export function registerSpotify(app: Express, port: number) {
       const host = os.hostname().toLowerCase();
       const d = list.find((x) => x.name.toLowerCase() === host) ?? list.find((x) => x.type === 'Computer') ?? list.find((x) => x.is_active);
       if (d) return d.id;
-      if (i === 0) abrir();
+      if (i === 0) await abrir();
       await sleep(1000);
     }
     return '';
   }
 
   /** teclas de mídia do Windows (modo sem conexão) */
-  function tecla(vk: number) {
+  async function tecla(vk: number) {
     const ps = `Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, int e);' -Name K -Namespace W; [W.K]::keybd_event(${vk},0,1,0); [W.K]::keybd_event(${vk},0,3,0)`;
-    spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true });
+    await sh('powershell.exe', ['-NoProfile', '-Command', ps]);
+    janC.at = 0; // o título muda (tocando/pausado)
   }
   const VK_PLAY_PAUSE = 0xb3, VK_NEXT = 0xb0;
-  /** título da janela do Spotify: "Artista - Música" tocando; "Spotify…" parado */
-  function janela(): string {
-    try {
-      const out = String(spawnSync('tasklist', ['/V', '/FI', 'IMAGENAME eq Spotify.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true }).stdout);
-      for (const line of out.split(/\r?\n/)) {
-        const t = line.split('","').pop()?.replace(/"$/, '') ?? '';
-        if (t && t !== 'N/A' && !/^(GDI\+|Default IME|MSCTFIME|OleMainThreadWndName)/.test(t)) return t;
-      }
-    } catch { /* */ }
-    return '';
+  /** título da janela do Spotify: "Artista - Música" tocando; "Spotify…" parado (guardado 2 s: a aba Música consulta 1×/s) */
+  let janC = { at: 0, v: '' };
+  async function janela(fresh = false): Promise<string> {
+    if (!fresh && Date.now() - janC.at < 2000) return janC.v;
+    let v = '';
+    const out = await sh('tasklist', ['/V', '/FI', 'IMAGENAME eq Spotify.exe', '/FO', 'CSV', '/NH']);
+    for (const line of out.split(/\r?\n/)) {
+      const t = line.split('","').pop()?.replace(/"$/, '') ?? '';
+      if (t && t !== 'N/A' && !/^(GDI\+|Default IME|MSCTFIME|OleMainThreadWndName)/.test(t)) { v = t; break; }
+    }
+    janC = { at: Date.now(), v };
+    return v;
   }
 
   const conectado = async () => !!(await auth());
@@ -147,21 +166,21 @@ export function registerSpotify(app: Express, port: number) {
       return { ok: true };
     }
     // sem conexão: só dá PLAY no que já está no Spotify (o operador deixa a playlist certa aberta)
-    if (!running()) { abrir(); await sleep(4000); }
-    if (!/ - /.test(janela())) tecla(VK_PLAY_PAUSE);
+    if (!(await running(true))) { await abrir(); await sleep(4000); }
+    if (!/ - /.test(await janela(true))) await tecla(VK_PLAY_PAUSE);
     return { ok: true };
   }
   async function pausar(): Promise<void> {
     if (await conectado()) { await api('PUT', '/me/player/pause'); return; }
-    if (/ - /.test(janela())) tecla(VK_PLAY_PAUSE);
+    if (/ - /.test(await janela(true))) await tecla(VK_PLAY_PAUSE);
   }
   async function continuar(): Promise<void> {
     if (await conectado()) { const dev = await device(); await api('PUT', `/me/player/play${dev ? `?device_id=${dev}` : ''}`); return; }
-    if (!/ - /.test(janela())) tecla(VK_PLAY_PAUSE);
+    if (!/ - /.test(await janela(true))) await tecla(VK_PLAY_PAUSE);
   }
   async function proxima(): Promise<void> {
     if (await conectado()) { await api('POST', '/me/player/next'); return; }
-    tecla(VK_NEXT);
+    await tecla(VK_NEXT);
   }
   async function volume(v: number): Promise<void> {
     if (await conectado()) await api('PUT', `/me/player/volume?volume_percent=${Math.round(Math.max(0, Math.min(1, v)) * 100)}`);
@@ -174,15 +193,15 @@ export function registerSpotify(app: Express, port: number) {
       return { title: it.name, artist: (it.artists ?? []).map((a: { name: string }) => a.name).join(', '), pos: r.json.progress_ms ?? 0, dur: it.duration_ms ?? 0, playing: !!r.json.is_playing };
     }
     // tocando: "Artista - Música"; pausado: "Spotify Premium/Free" → mostra a última que tocou, pausada
-    const t = janela();
+    const t = await janela();
     const m = /^(.+?) - (.+)$/.exec(t);
     if (m) { ultima = { artist: m[1], title: m[2] }; return { ...ultima, pos: 0, dur: 0, playing: true }; }
-    return running() ? { ...(ultima ?? { artist: 'Spotify', title: 'pausado' }), pos: 0, dur: 0, playing: false } : null;
+    return (await running()) ?{ ...(ultima ?? { artist: 'Spotify', title: 'pausado' }), pos: 0, dur: 0, playing: false } : null;
   }
 
   /* ── rotas (painel) ── */
   app.get('/api/spotify', async (_req, res) => {
-    res.json({ ok: true, instalado: fs.existsSync(EXE), aberto: running(), clientId: cfg.clientId, conectado: await conectado(), playlist: cfg.playlist, redirect: REDIRECT(port) });
+    res.json({ ok: true, instalado: fs.existsSync(EXE), aberto: await running(),clientId: cfg.clientId, conectado: await conectado(), playlist: cfg.playlist, redirect: REDIRECT(port) });
   });
   app.post('/api/spotify/cfg', (req, res) => {
     if (typeof req.body?.clientId === 'string') { const c = req.body.clientId.trim(); if (c !== cfg.clientId) { cfg.clientId = c; cfg.refresh = ''; token = ''; } }

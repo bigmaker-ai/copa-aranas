@@ -57,7 +57,19 @@ export function registerLocucao(app: Express, deps: { gravacao: GravacaoCtl; pat
     const e = g.estado();
     rec = { t0: Date.now(), liguei, marca: deps.patrocinador(), file: e.curPath, start: e.partStart };
     // qual patrocinador foi pro ar durante a locução (o último que apareceu dá o nome do arquivo)
-    marcaT = setInterval(() => { const m = deps.patrocinador(); if (m && rec) rec.marca = m; }, 700);
+    marcaT = setInterval(() => {
+      const m = deps.patrocinador();
+      if (m && rec) rec.marca = m;
+      // ninguém apertou ⏹ (celular travou/fechou o app): depois de 10 min solta a gravação do jogo —
+      // senão ela nunca mais se dividia em partes e a próxima locução dizia "já está gravando"
+      if (rec && Date.now() - rec.t0 > 10 * 60_000) {
+        console.log('[locucao] 10 min sem ⏹ — locução descartada, gravação do jogo liberada');
+        if (rec.liguei && !deps.jogoRolando()) void deps.gravacao.stop().catch(() => {});
+        rec = null;
+        deps.gravacao.segurar(false);
+        if (marcaT) { clearInterval(marcaT); marcaT = null; }
+      }
+    }, 700);
     console.log('[locucao] gravando');
     res.json({ ok: true });
   });
