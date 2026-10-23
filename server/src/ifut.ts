@@ -273,6 +273,30 @@ export function registerIfut(
   // seed: o visual dos times que já estão no placar vira o "lembrado"
   if (!fs.existsSync(PRESETS)) rememberTeams(deps.get());
 
+  /* QUEM SEGUE NA COPA (pra lista de times da escalação): quem não entrou no mata-mata, ou perdeu um
+     jogo do mata-mata já encerrado, está ELIMINADO. Antes do mata-mata ter times: ninguém. */
+  app.get('/api/ifut/situacao', async (_req, res) => {
+    try {
+      const c = await loadGames();
+      const real = (t: IfutGame['home']) => !!t.name && !/a definir/i.test(t.name);
+      const chave = (t: IfutGame['home']) => t.slug || t.name;
+      const liga = c.games.filter((g) => (g.phase ?? 1) === 1 || /rodada/i.test(g.round));
+      const mata = c.games.filter((g) => !liga.includes(g) && real(g.home) && real(g.away));
+      if (!mata.length) return res.json({ ok: true, definido: false, classificados: [], eliminados: [] });
+      const todos = new Map<string, { slug: string | null; name: string }>();
+      for (const g of liga) for (const t of [g.home, g.away]) if (real(t)) todos.set(chave(t), { slug: t.slug, name: t.name });
+      const vivos = new Map<string, { slug: string | null; name: string }>();
+      for (const g of mata) for (const t of [g.home, g.away]) vivos.set(chave(t), { slug: t.slug, name: t.name });
+      // perdeu no mata-mata (empate no tempo = pênaltis, que o iFut não traz aqui: segue na lista de classificados)
+      const caiu = new Set<string>();
+      for (const g of mata) if (g.finished && g.homeScore !== g.awayScore) caiu.add(chave(g.homeScore < g.awayScore ? g.home : g.away));
+      const classificados = [...vivos].filter(([k]) => !caiu.has(k)).map(([, t]) => t);
+      const eliminados = [...todos].filter(([k]) => !vivos.has(k) || caiu.has(k)).map(([, t]) => t);
+      res.json({ ok: true, definido: true, classificados, eliminados });
+    } catch (e) {
+      res.json({ ok: false, error: String((e as Error)?.message ?? e) });
+    }
+  });
   app.get('/api/ifut/games', async (req, res) => {
     try {
       const c = await loadGames(req.query.force === '1');

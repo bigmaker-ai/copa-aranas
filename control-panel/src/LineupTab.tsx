@@ -269,6 +269,26 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
   }, [connected]);
 
   const team = useMemo(() => rosters.find((t) => t.slug === teamSlug), [rosters, teamSlug]);
+  /* quem segue na Copa (iFut): classificados em cima, eliminados embaixo e apagados */
+  const [teamSheet, setTeamSheet] = useState(false);
+  /** escudos que não carregaram (time sem arquivo de logo) → círculo com as iniciais */
+  const [semLogo, setSemLogo] = useState<Set<string>>(() => new Set());
+  const iniciais = (n: string) => n.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const escudo = (t: RTeam) => (t.logo && !semLogo.has(t.slug)
+    ? <img src={psrc(t.logo)} alt="" loading="lazy" onError={() => setSemLogo((s) => new Set(s).add(t.slug))} />
+    : <span className="tp-ph">{iniciais(t.name)}</span>);
+  const [situacao, setSituacao] = useState<{ definido: boolean; classificados: { slug: string | null; name: string }[]; eliminados: { slug: string | null; name: string }[] }>({ definido: false, classificados: [], eliminados: [] });
+  useEffect(() => {
+    fetch(`${HTTP}/api/ifut/situacao`).then((r) => r.json()).then((d) => { if (d?.ok) setSituacao(d); }).catch(() => {});
+    // eslint-disable-next-line
+  }, [connected]);
+  const semAc = (s: string) => semAcento(s).replace(/[^a-z0-9]/g, '');
+  const situacaoDe = (t: RTeam): 'in' | 'out' | 'outro' => {
+    const bate = (x: { slug: string | null; name: string }) => (x.slug && x.slug === t.slug) || semAc(x.name) === semAc(t.name);
+    if (situacao.eliminados.some(bate)) return 'out';
+    if (situacao.classificados.some(bate) || !situacao.definido) return 'in';
+    return 'outro';
+  };
   const slots = useMemo(() => slotPositions(formation), [formation]);
 
   // fotos: usa o cache local (funciona offline); baixa o que falta quando online
@@ -510,14 +530,12 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         <div className="row">
           <div style={{ flex: 1, minWidth: 160 }}>
             <label className="field">Time</label>
-            <select value={teamSlug} onChange={(e) => setTeamSlug(e.target.value)}>
-              {rosters.length === 0 && <option>carregando…</option>}
-              {rosters.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name} {t.players.length ? `(${t.players.length})` : '— sem elenco'}
-                </option>
-              ))}
-            </select>
+            <button className="team-pick" onClick={() => setTeamSheet(true)} disabled={!rosters.length}>
+              {team ? escudo(team) : <span className="tp-ph" />}
+              <span className="tp-name">{rosters.length ? team?.name ?? 'escolher time' : 'carregando…'}</span>
+              {team && situacaoDe(team) === 'out' && <span className="tp-tag">eliminado</span>}
+              <span className="tp-arrow">▾</span>
+            </button>
           </div>
           <div style={{ width: 130 }}>
             <label className="field">Formação</label>
@@ -685,6 +703,44 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
 
       <RefereeCard state={state} http={HTTP} />
 
+      {teamSheet && (
+        <div className="sheet-backdrop" onClick={() => setTeamSheet(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head">
+              <strong>Escolher o time</strong>
+              <button onClick={() => setTeamSheet(false)}>✕</button>
+            </div>
+            <div className="sheet-list team-list">
+              {([
+                ['in', situacao.definido ? 'CLASSIFICADOS' : 'TIMES DA COPA'],
+                ['out', 'ELIMINADOS'],
+                ['outro', 'OUTROS TIMES'],
+              ] as const).map(([k, titulo]) => {
+                const lista = rosters.filter((t) => situacaoDe(t) === k).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+                if (!lista.length) return null;
+                return (
+                  <div key={k}>
+                    <div className={`team-sec${k === 'out' ? ' out' : ''}`}>{titulo} <small>{lista.length}</small></div>
+                    <div className="team-grid">
+                      {lista.map((t) => (
+                        <button
+                          key={t.slug}
+                          className={`team-card${k === 'out' ? ' out' : ''}${t.slug === teamSlug ? ' sel' : ''}`}
+                          onClick={() => { setTeamSlug(t.slug); setTeamSheet(false); }}
+                        >
+                          {escudo(t)}
+                          <span className="tc-name">{t.name}</span>
+                          <span className="tc-sub">{k === 'out' ? 'eliminado' : t.players.length ? `${t.players.length} jogadores` : 'sem elenco'}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
       {picker && (
         <PlayerPicker
           players={team?.players ?? []}

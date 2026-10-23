@@ -1279,3 +1279,28 @@ label.field {
 .pen-dot.miss { background: #ff3b30; border-color: #ff3b30; color: #fff; }
 .phase-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; padding: 8px 12px; margin: 6px 0; border-radius: 10px; background: #12301a; border: 1px solid #33e02a66; font-size: 15px; }
 .phase-bar button { padding: 6px 12px; }
+
+/* ── escolher o time (escalação): classificados em cima, eliminados embaixo e apagados ── */
+.team-pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; min-height: 48px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid var(--stroke); color: var(--text); font-size: 15px; font-weight: 700; text-align: left; }
+.team-pick img, .team-pick .tp-ph { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+.team-pick .tp-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-pick .tp-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: rgba(255,80,80,.15); color: #ff8a8a; }
+.team-pick .tp-arrow { color: var(--muted, #8a9a92); }
+.team-list { padding: 4px 12px 18px; }
+.team-sec { margin: 14px 4px 8px; font-size: 12px; font-weight: 800; letter-spacing: 1.6px; color: var(--green); }
+.team-sec small { margin-left: 6px; color: var(--muted, #8a9a92); font-weight: 600; letter-spacing: 0; }
+.team-sec.out { color: var(--muted, #8a9a92); }
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
+.team-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px 12px; border-radius: 14px;
+  background: var(--panel-2); border: 1px solid var(--stroke); color: var(--text); text-align: center; cursor: pointer; }
+.team-card img, .team-card .tp-ph { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
+.team-card .tc-name { font-weight: 800; font-size: 14px; line-height: 1.15; }
+.team-card .tc-sub { font-size: 11px; color: var(--muted, #8a9a92); }
+.team-card.sel { border-color: var(--green); box-shadow: 0 0 0 2px var(--green) inset; }
+.team-card.out { opacity: .4; filter: grayscale(1); }
+.team-card.out.sel { opacity: .75; }
+.team-pick .tp-ph, .team-card .tp-ph { display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, #1f2b26, #121a16);
+  border: 2px solid var(--stroke); color: var(--green); font-weight: 900; letter-spacing: .5px; }
+.team-card .tp-ph { font-size: 22px; }
+.team-pick .tp-ph { font-size: 12px; }
