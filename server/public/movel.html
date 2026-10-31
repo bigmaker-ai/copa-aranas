@@ -64,6 +64,17 @@
   [data-ic="hourglass"] { --m: url(/ui/icons/hourglass.svg); }
   [data-ic="coffee"] { --m: url(/ui/icons/coffee.svg); }
   [data-ic="tag"] { --m: url(/ui/icons/tag.svg); }
+  [data-ic="mascote"] { --m: url(/ui/icons/smile.svg); }
+  .msGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .msCard { background: var(--card, #111); border: 1px solid #2a3340; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .msCard.tocando { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+  .msPrev { position: relative; aspect-ratio: 16/9; background: #1c2530; }
+  .msPrev img, .msPrev video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .msPrev .play { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff; border-radius: 14px; padding: 2px 8px; font-size: 12px; }
+  .msNome { padding: 6px 8px 0; font-size: 14px; font-weight: 700; }
+  .msCard .air { margin: 6px 8px 0; width: calc(100% - 16px); min-height: 48px; box-sizing: border-box; }
+  .msCard label { display: flex; gap: 8px; align-items: center; padding: 6px 8px 8px; font-size: 13px; color: var(--muted); }
+  .msEspera { padding: 18px 8px; text-align: center; color: var(--muted); font-size: 13px; }
   [data-ic="video"] { --m: url(/ui/icons/video.svg); }
   [data-ic="camera"] { --m: url(/ui/icons/camera.svg); }
   [data-ic="live"] { --m: url(/ui/icons/radio.svg); }
@@ -517,6 +528,7 @@
       <button id="tabDr" data-ic="drone">Drone</button>
       <button id="tabPt" data-ic="tag">Patrocínio</button>
       <button id="tabTb" data-ic="esc">Tabela</button>
+      <button id="tabMs" data-ic="mascote">Mascote</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
 
@@ -539,6 +551,20 @@
       <div id="cqTie" class="card hidden"><div class="lbl">Empate — quem é o craque?</div><div id="cqTieBtns" class="row" style="flex-wrap:wrap;margin-top:8px"></div></div>
       <button id="cqReset" style="margin-top:10px">zerar votação</button>
       <div class="msg" id="cqMsg"></div>
+    </div>
+
+    <!-- MASCOTE: animações da pasta 13 - Mascote/Videos (o verde sai sozinho) — na mão ou sorteadas -->
+    <div id="paneMs" class="hidden">
+      <div class="card">
+        <label class="row" style="gap:10px;align-items:center;justify-content:flex-start;font-size:16px"><input type="checkbox" id="msAleat" style="flex:0 0 auto;width:22px;height:22px"> <b>entrar sozinho (aleatório)</b></label>
+        <div class="row" style="gap:8px;margin-top:10px;align-items:center"><span class="dHint" style="margin:0">a cada</span><select id="msMin" style="flex:1"></select><span class="dHint" style="margin:0">a</span><select id="msMax" style="flex:1"></select><span class="dHint" style="margin:0">min</span></div>
+        <div class="dHint" id="msProx" style="margin-top:8px"></div>
+        <div class="dHint" style="margin-top:4px">só entra com o jogo no ar, o cronômetro andando e sem replay. Desmarque "no sorteio" no vídeo que não deve sair sozinho.</div>
+      </div>
+      <div class="msGrid" id="msGrid"><div class="hint">carregando…</div></div>
+      <button id="msParar" style="width:100%;margin-top:10px">⏹ tirar o mascote da tela</button>
+      <div class="msg" id="msMsg"></div>
+      <div class="hint" style="margin-top:8px">Vídeo novo na pasta <b>00 - Arquivos/13 - Mascote/Videos</b> aparece aqui sozinho (o PC tira o verde em ~20 s); apagou da pasta, some daqui.</div>
     </div>
 
     <!-- TABELA: grupos do iFut com o placar ao vivo + gol dos outros jogos (animação no OBS) -->
@@ -1060,6 +1086,9 @@
     $('paneCq').classList.toggle('hidden', t !== 'cq');
     $('panePt').classList.toggle('hidden', t !== 'pt');
     $('paneTb').classList.toggle('hidden', t !== 'tb');
+    $('paneMs').classList.toggle('hidden', t !== 'ms');
+    $('tabMs').classList.toggle('on', t === 'ms');
+    if (t === 'ms') msLoad(true);
     $('tabTb').classList.toggle('on', t === 'tb');
     if (t === 'tb') pollTb();
     if (typeof presenca === 'function') setTimeout(presenca, 50);
@@ -1087,6 +1116,50 @@
   $('tabEq').onclick = () => showTab('eq');
   $('tabRep').onclick = () => showTab('rep');
   $('tabSc').onclick = () => showTab('sc');
+  $('tabMs').onclick = () => showTab('ms');
+  /* ── MASCOTE: toca na mão, prévia no próprio cartão, aleatório a cada X–Y min ── */
+  var msEst = null;
+  const msMinOp = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60];
+  async function msLoad(tudo) {
+    const r = await api('/api/mascote');
+    if (!r.ok) return;
+    const mudouLista = !msEst || JSON.stringify(msEst.videos) !== JSON.stringify(r.videos);
+    msEst = r;
+    $('msAleat').checked = r.aleatorio;
+    if (tudo) {
+      $('msMin').innerHTML = msMinOp.map((v) => `<option value="${v}" ${v === r.minMin ? 'selected' : ''}>${v}</option>`).join('');
+      $('msMax').innerHTML = msMinOp.map((v) => `<option value="${v}" ${v === r.maxMin ? 'selected' : ''}>${v}</option>`).join('');
+    }
+    $('msProx').textContent = r.aleatorio && r.proximoEm != null ? `próximo mascote em ~${Math.max(1, Math.round(r.proximoEm / 60000))} min` : r.aleatorio ? '' : 'aleatório desligado — só entra quando você tocar';
+    if (mudouLista || tudo) {
+      $('msGrid').innerHTML = r.videos.length ? r.videos.map((v) => `<div class="msCard" data-ms="${v.id}">
+        <div class="msPrev" data-prev="${v.id}">${v.pronto ? `<img src="/mascote/${v.id}.jpg?f=${Date.now() >> 16}" alt=""><span class="play">▶ prévia</span>` : `<div class="msEspera">⏳ tirando o fundo verde…</div>`}</div>
+        <div class="msNome">${escTV(v.nome)}</div>
+        <button class="air" data-tocar="${v.id}" ${v.pronto ? '' : 'disabled'}>▶ NO AR</button>
+        <label><input type="checkbox" data-sort="${v.id}" ${v.sorteio ? 'checked' : ''}> no sorteio</label></div>`).join('')
+        : '<div class="hint">nenhum vídeo na pasta 13 - Mascote/Videos</div>';
+      $('msGrid').querySelectorAll('[data-prev]').forEach((d) => (d.onclick = () => {
+        if (!d.querySelector('img')) return;
+        d.innerHTML = `<video src="/mascote/${d.dataset.prev}-previa.mp4" autoplay muted playsinline></video>`;
+        const vv = d.querySelector('video');
+        vv.onended = () => { msEst = null; msLoad(true); };
+      }));
+      $('msGrid').querySelectorAll('[data-tocar]').forEach((b) => (b.onclick = async () => {
+        const x = await api('/api/mascote/tocar', { id: b.dataset.tocar });
+        say($('msMsg'), x.ok ? '✔ mascote no ar' : x.error, x.ok);
+        if (navigator.vibrate) navigator.vibrate(40);
+        msLoad();
+      }));
+      $('msGrid').querySelectorAll('[data-sort]').forEach((c) => (c.onchange = () => api('/api/mascote/sorteio', { id: c.dataset.sort, on: c.checked })));
+    }
+    $('msGrid').querySelectorAll('[data-ms]').forEach((c) => c.classList.toggle('tocando', c.dataset.ms === r.tocando));
+  }
+  const msCfg = async () => { await api('/api/mascote/config', { aleatorio: $('msAleat').checked, minMin: Number($('msMin').value), maxMin: Number($('msMax').value) }); msLoad(true); };
+  $('msAleat').onchange = msCfg;
+  $('msMin').onchange = msCfg;
+  $('msMax').onchange = msCfg;
+  $('msParar').onclick = async () => { await api('/api/mascote/parar', {}); say($('msMsg'), '✔ saiu da tela', true); msLoad(); };
+  setInterval(() => { if (tab === 'ms') msLoad(); }, 4000);
   $('repLiveGame').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile?live=1', '_blank'); else location.href = '/replay-mobile?live=1'; };
   $('repStudio').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile', '_blank'); else location.href = '/replay-mobile'; };
   $('tabTl').onclick = () => showTab('tl');
@@ -1221,6 +1294,12 @@
     let vis = 0;
     // nenhuma aba salva existe mais (versão nova renomeou): mostra todas em vez de um menu vazio
     if (esc && !todas.some((b) => esc.includes(b.id))) esc = null;
+    let conhecidas = null;
+    try { conhecidas = JSON.parse(localStorage.getItem(MENUS + '.todas') || 'null'); } catch { /* */ }
+    // aba que não existia quando o menu foi salvo (ex: Mascote) aparece até a pessoa escolher
+    // menu salvo antes desta versão: conhecia todas menos a Mascote
+    if (esc && !conhecidas) conhecidas = todas.map((b) => b.id).filter((id) => id !== 'tabMs');
+    if (esc) esc = [...esc, ...todas.map((b) => b.id).filter((id) => !conhecidas.includes(id))];
     for (const b of todas) { const on = !esc || esc.includes(b.id); b.classList.toggle('hidden', !on); if (on) vis++; }
     document.body.classList.toggle('menu3', vis <= 3);
     document.body.classList.toggle('menu6', vis > 3 && vis <= 6);
@@ -1231,13 +1310,14 @@
   $('btnMenus').onclick = () => {
     let esc = null;
     try { esc = JSON.parse(localStorage.getItem(MENUS) || 'null'); } catch { /* */ }
-    $('menuLista').innerHTML = abas().map((b) => `<label><input type="checkbox" data-m="${b.id}" ${!esc || esc.includes(b.id) ? 'checked' : ''}> ${b.textContent.trim()}</label>`).join('');
+    // marcada = está aparecendo agora (inclui aba nova que o menu salvo ainda não conhecia)
+    $('menuLista').innerHTML = abas().map((b) => `<label><input type="checkbox" data-m="${b.id}" ${!esc || !b.classList.contains('hidden') ? 'checked' : ''}> ${b.textContent.trim()}</label>`).join('');
     $('menuCfg').classList.add('on');
   };
   $('menuOk').onclick = () => {
     const sel = [...$('menuLista').querySelectorAll('[data-m]')].filter((c) => c.checked).map((c) => c.dataset.m);
     if (!sel.length) return say($('menuMsg'), 'deixe pelo menos um menu', false);
-    try { localStorage.setItem(MENUS, JSON.stringify(sel)); } catch { /* */ }
+    try { localStorage.setItem(MENUS, JSON.stringify(sel)); localStorage.setItem(MENUS + '.todas', JSON.stringify(abas().map((b) => b.id))); } catch { /* */ }
     $('menuCfg').classList.remove('on');
     aplicaMenus();
   };

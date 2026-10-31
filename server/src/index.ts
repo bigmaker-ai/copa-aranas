@@ -90,6 +90,7 @@ import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerLocucao } from './locucao.js';
 import { registerBatePapo, guardarFonte } from './batepapo.js';
+import { registerMascote } from './mascote.js';
 import { registerRegistro } from './registro.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
@@ -1212,6 +1213,12 @@ registerBatePapo(app, {
   patch: (p) => broadcastState(store.patch(p as any)),
   airLock,
   phones: () => celcam.list(),
+});
+/* MASCOTE: vídeos da pasta 13 - Mascote sem o verde, na mão (app) ou sorteados a cada X–Y min */
+registerMascote(app, {
+  get: () => store.get(),
+  patch: (p) => broadcastState(store.patch(p as any)),
+  liveScene: () => loadSettings().replay.liveScene,
 });
 const dividida = registerDividida(app, {
   overlayBase: 'http://127.0.0.1:5173',

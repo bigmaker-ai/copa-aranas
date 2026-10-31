@@ -93,3 +93,4 @@ server/portas-gravacao.json
 # miniaturas geradas (replays)
 server/cache/
 server/meet.json
+server/mascote.json

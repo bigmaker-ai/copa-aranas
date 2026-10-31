@@ -280,6 +280,8 @@ export interface OverlayState {
   split?: { on: boolean; label: string; kind: 'drone' | 'cel'; at: number };
   /** BATE-PAPO / ENTREVISTA no ar (2 ou 3 imagens): as janelas (px na tela 1920×1080) pras molduras */
   bate?: { on: boolean; rects: Array<{ x: number; y: number; w: number; h: number }>; at: number };
+  /** MASCOTE: animação sem fundo (WebM transparente servido pelo :4000) que toca uma vez por cima do jogo */
+  mascote?: { id: string; url: string; at: number; dur: number } | null;
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;

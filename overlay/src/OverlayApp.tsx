@@ -11,6 +11,7 @@ import { Scoreboard, SCOREBOARD_IN, SCOREBOARD_OUT } from './remotion/Scoreboard
 import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
 import { LowerThird, LOWER_IN, LOWER_OUT } from './remotion/LowerThird.js';
 import { OneShotLayer } from './OneShotLayer.js';
+import { MascoteLayer } from './MascoteLayer.js';
 import { SubStinger, SUB_DURATION } from './remotion/SubStinger.js';
 import { CardStinger, CARD_DURATION } from './remotion/CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
@@ -239,6 +240,7 @@ export function OverlayApp() {
       <OneShotLayer cues={cueLog} state={state} match={isOtherGoal} component={OtherGoal} duration={OTHER_GOAL_DURATION}
         toProps={(c) => ({ home: c.home, away: c.away, homeShort: c.homeShort, awayShort: c.awayShort, homeLogo: c.homeLogo, awayLogo: c.awayLogo, homeScore: c.homeScore, awayScore: c.awayScore, side: c.side })} />
 
+      <MascoteLayer state={state} />
       <GoalLayer event={lastCue} state={state} onActive={setGoalOn} />
       <ReplayLayer event={lastCue} state={state} />
 
