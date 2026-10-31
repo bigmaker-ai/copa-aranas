@@ -199,7 +199,8 @@ export function registerMusica(app: Express, deps: { scenes: () => Promise<strin
   const arquivoGol = () => {
     const l = files('copa');
     if (cfg.golArquivo && l.includes(cfg.golArquivo)) return cfg.golArquivo;
-    return l.find((f) => /\[music\]/i.test(f) && /copa/i.test(f)) ?? l.find((f) => /\[music\]/i.test(f)) ?? l[0];
+    // a música própria do gol ("musica copa gollll.mp3") vem primeiro; senão a da Copa só instrumental
+    return l.find((f) => /\bgo+l+\b/i.test(f)) ?? l.find((f) => /\[music\]/i.test(f) && /copa/i.test(f)) ?? l.find((f) => /\[music\]/i.test(f)) ?? l[0];
   };
   /** outra coisa assumiu a fonte da transmissão (hino, copa, stop, acabou sozinha): esquece a trilha do gol */
   function cancelaGol() {
