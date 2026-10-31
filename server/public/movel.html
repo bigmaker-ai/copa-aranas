@@ -324,6 +324,12 @@
   @keyframes locP { 50% { box-shadow: 0 0 0 10px rgba(196,22,28,.35); } }
   .bateFontes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .bateFontes button { min-height: 58px; font-size: 15px; }
+  .tvFase { margin-top: 8px; font-size: 14px; color: var(--muted); }
+  .tvFase b { color: var(--green); }
+  .tvPessoas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+  .tvPessoas button { min-height: 58px; font-size: 15px; }
+  .tvPessoas button.on { background: var(--green); color: #041004; border-color: var(--green); }
+  .tvPessoas button.sem { opacity: .55; }
   .bateFontes button.on { background: var(--green); color: #041004; border-color: var(--green); }
   .bateFontes button .n { display: inline-block; min-width: 22px; height: 22px; border-radius: 11px; background: #041004; color: var(--green); font-size: 13px; line-height: 22px; margin-right: 6px; }
   .penPlacar { text-align: center; font: 400 34px/1.1 var(--disp); letter-spacing: 1px; margin-top: 4px; }
@@ -663,9 +669,17 @@
         <div class="bateFontes" id="bateFontes"></div>
         <div class="row" style="margin-top:10px"><button id="bateAr" class="air">NO AR</button><button id="bateSair">SAIR</button></div>
         <div class="lbl" style="margin-top:14px">Google Meet</div>
-        <div class="row" style="gap:8px"><select id="bateJanela" style="flex:1"><option value="">— escolha a janela do Meet —</option></select><button id="bateJanRef" style="flex:0 0 56px" title="atualizar a lista de janelas">🔄</button></div>
+        <div class="dHint" style="margin:0 0 8px">O PC abre um Chrome só da transmissão, que entra na chamada como <b>Copa Aranãs TV</b> (sem câmera e sem microfone). Depois é só tocar no NOME de quem vai aparecer.</div>
+        <div class="row" style="gap:8px"><input id="tvLink" placeholder="link do Meet (abc-defg-hij)" style="flex:1" autocapitalize="off" autocomplete="off"><button id="tvAbrir" style="flex:0 0 96px">ABRIR</button></div>
+        <div class="tvFase" id="tvFase">Meet fechado</div>
+        <button id="tvEntrar" class="hidden" style="width:100%;margin-top:8px">ENTRAR NA CHAMADA</button>
+        <div class="tvPessoas" id="tvPessoas"></div>
+        <details style="margin-top:12px"><summary class="dHint">modo antigo: capturar uma janela do Meet aberta no seu Chrome</summary>
+        <div class="row" style="gap:8px;margin-top:8px"><select id="bateJanela" style="flex:1"><option value="">— escolha a janela do Meet —</option></select><button id="bateJanRef" style="flex:0 0 56px" title="atualizar a lista de janelas">🔄</button></div>
         <div class="row" style="margin-top:8px"><button id="bateEnq">🎯 ENQUADRAR NA PESSOA</button></div>
         <label class="inline" style="margin-top:8px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="bateSeguir"> seguir a pessoa sozinho (re-enquadra se ela se mexer)</label>
+        <button id="tvFechar" style="width:100%;margin-top:8px;background:transparent">fechar o Chrome da TV</button>
+        </details>
         <div class="msg" id="bateMsg"></div>
       </div>
     </div>
@@ -1035,7 +1049,7 @@
     tab = t;
     if (!EMBED) try { localStorage.setItem(TAB, t); } catch { /* */ }
     // aba Telas: carrega o bate-papo e a lista de janelas (antes só carregava tocando na aba — abrindo o app já nela, ficava vazia)
-    if (t === 'tl') setTimeout(() => { bateLoad(); bateJanelas(); }, 0);
+    if (t === 'tl') setTimeout(() => { bateLoad(); bateJanelas(); tvLoad(); }, 0);
     $('paneEq').classList.toggle('hidden', t !== 'eq');
     $('paneRep').classList.toggle('hidden', t !== 'rep');
     $('paneSc').classList.toggle('hidden', t !== 'sc');
@@ -1157,6 +1171,46 @@
   };
   $('bateEnq').onclick = async () => { say($('bateMsg'), 'procurando o rosto…', true); const r = await api('/api/bate/meet/enquadrar', {}); say($('bateMsg'), r.ok ? '✔ enquadrado na pessoa' : r.error, r.ok); };
   $('bateSeguir').onchange = async (e) => { await api('/api/bate/meet/seguir', { on: e.target.checked }); };
+  /* ── MEET TV: o Chrome da transmissão entra na chamada; toca no NOME e só essa pessoa aparece ── */
+  var tvTimer = 0;
+  const escTV = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  async function tvLoad() {
+    const r = await api('/api/bate/tv');
+    if (!r.ok) return;
+    if (r.link && !$('tvLink').value && document.activeElement !== $('tvLink')) $('tvLink').value = r.link.replace('https://', '');
+    const outros = (r.participantes || []).filter((p) => !p.eu);
+    const FASE = {
+      fechado: 'Meet fechado — cole o link e toque ABRIR',
+      entrada: 'Meet aberto no PC — toque <b>ENTRAR NA CHAMADA</b>',
+      esperando: '⏳ pedindo pra entrar — <b>aceite "Copa Aranãs TV"</b> na chamada',
+      chamada: outros.length ? `<b>● na chamada</b> — toque em quem vai aparecer` : '<b>● na chamada</b> — ninguém mais entrou ainda',
+      outra: 'carregando o Meet…',
+    };
+    $('tvFase').innerHTML = FASE[r.fase] || '';
+    $('tvEntrar').classList.toggle('hidden', r.fase !== 'entrada');
+    $('tvPessoas').innerHTML = r.fase !== 'chamada' ? '' : [
+      ...outros.map((p) => `<button data-tvp="${escTV(p.id)}" class="${r.mostrando === p.id ? 'on' : ''} ${p.video ? '' : 'sem'}">👤 ${escTV(p.nome)}${p.video ? '' : ' (sem câmera)'}</button>`),
+      `<button data-tvp="" class="${r.mostrando ? '' : 'on'}">▦ todos (grade do Meet)</button>`,
+    ].join('');
+    $('tvPessoas').querySelectorAll('[data-tvp]').forEach((b) => (b.onclick = async () => {
+      const x = await api('/api/bate/tv/mostrar', { id: b.dataset.tvp || null });
+      say($('bateMsg'), x.ok ? (b.dataset.tvp ? `✔ mostrando ${b.textContent.replace('👤 ', '')} — ponha o 💻 Google Meet no bate-papo` : '✔ grade do Meet') : x.error, x.ok);
+      tvLoad();
+    }));
+  }
+  $('tvAbrir').onclick = async () => {
+    say($('bateMsg'), 'abrindo o Meet no PC…', true);
+    const r = await api('/api/bate/tv/abrir', { link: $('tvLink').value });
+    say($('bateMsg'), r.ok ? '✔ Meet aberto no PC (não minimize a janela)' : r.error, r.ok);
+    setTimeout(tvLoad, 3000);
+  };
+  $('tvEntrar').onclick = async () => {
+    const r = await api('/api/bate/tv/entrar', {});
+    say($('bateMsg'), r.ok ? '✔ pedido enviado — aceite "Copa Aranãs TV" na chamada' : r.error, r.ok);
+    setTimeout(tvLoad, 1500);
+  };
+  $('tvFechar').onclick = async () => { await api('/api/bate/tv/fechar', {}); say($('bateMsg'), '✔ Chrome da TV fechado', true); setTimeout(tvLoad, 1000); };
+  tvTimer = setInterval(() => { if (tab === 'tl') tvLoad(); }, 3000);
   /* ── ⚙ MENUS: cada celular escolhe as abas que usa (menos abas = botões maiores) ── */
   const MENUS = 'aranas.equipe.menus';
   const abas = () => [...document.querySelectorAll('nav.tabs > button')].filter((b) => b.id !== 'tabEq' || !EMBED);

@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import type { OverlayState } from '@aranas/shared';
 import { MARK, currentProgramScene, obsRaw } from './obs.js';
+import * as tv from './meettv.js';
 
 /**
  * BATE-PAPO / ENTREVISTA (antes do jogo, intervalo…): 2 ou 3 imagens juntas na cena "[CA] Bate-papo",
@@ -14,12 +15,16 @@ import { MARK, currentProgramScene, obsRaw } from './obs.js';
  *  - GOOGLE MEET: captura da janela do Chrome (escolhida no app). 🎯 ENQUADRAR: foto da janela → acha o rosto
  *    (scripts/enquadrar.py, YuNet) → recorta 16:9 com a pessoa no centro (some a borda/os botões do Meet).
  *    "Seguir": re-enquadra sozinho a cada 6 s (só se a pessoa se mexeu de verdade).
+ *  - MEET TV (o jeito fácil, meettv.ts): um Chrome só da transmissão entra na chamada; o app lista os NOMES
+ *    de quem está lá e mostra o escolhido em tela cheia — sem fixar no Meet, sem recorte, sem janela pra escolher.
  */
 
 const OUTER = MARK + 'Bate-papo';
 const BG = MARK + 'Bate-papo fundo';
 const TOP = MARK + 'Bate-papo molduras';
 export const MEET = MARK + 'Google Meet';
+/** o som do Chrome da TV (só ele — é outro processo do Chrome normal) */
+const MEET_AUDIO = MARK + 'Áudio do Meet';
 const SCRIPT = path.resolve(process.cwd(), '../scripts/enquadrar.py');
 /** cena de APOIO (nunca vai ao ar): segura as fontes que só existiriam numa cena montada e desmontada
  *  (Meet, chat do YouTube). Sem ela, tirar a fonte da última cena fazia o OBS APAGAR a fonte. */
@@ -57,6 +62,10 @@ export function registerBatePapo(app: Express, deps: {
   let busy = false;
   let crop: { left: number; top: number; right: number; bottom: number } | null = null;
   let seguir = false;
+  /** a fonte do Meet aponta pro Chrome da TV (aí não recorta nem enquadra: a página já mostra só a pessoa) */
+  let modoTV = false;
+  /** último corte da barra de título do Chrome da TV (já entra cortado, sem piscar) */
+  let cropTV: Record<string, number> | null = null;
 
   async function camAtem(): Promise<string | null> {
     try {
@@ -106,6 +115,7 @@ export function registerBatePapo(app: Express, deps: {
     try {
       const obs = await obsRaw();
       if (lista.includes('meet')) await guardarFonte(MEET);
+      const comAudio = lista.includes('meet') && modoTV && (await guardarFonte(MEET_AUDIO).catch(() => false));
       const items = await garanteCena();
       const rects = lista.length === 3 ? TRIO : DUO;
       // tira as imagens da vez anterior (fica fundo e molduras)
@@ -115,7 +125,7 @@ export function registerBatePapo(app: Express, deps: {
         // entra ESCONDIDA e só aparece já no lugar (sem piscar no tamanho original)
         const id = ((await obs.call('CreateSceneItem', { sceneName: OUTER, sourceName: s, sceneItemEnabled: false })) as any).sceneItemId as number;
         const r = rects[k];
-        const c = s === MEET && crop ? { cropLeft: crop.left, cropTop: crop.top, cropRight: crop.right, cropBottom: crop.bottom } : { cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0 };
+        const c = s === MEET && modoTV && cropTV ? cropTV : s === MEET && crop && !modoTV ? { cropLeft: crop.left, cropTop: crop.top, cropRight: crop.right, cropBottom: crop.bottom } : { cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0 };
         await obs.call('SetSceneItemTransform', {
           sceneName: OUTER, sceneItemId: id,
           sceneItemTransform: { ...c, positionX: r.x + r.w / 2, positionY: r.y + r.h / 2, alignment: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: r.w, boundsHeight: r.h } as any,
@@ -129,11 +139,14 @@ export function registerBatePapo(app: Express, deps: {
       await obs.call('SetSceneItemIndex', { sceneName: OUTER, sceneItemId: bgId, sceneItemIndex: 0 });
       await obs.call('SetSceneItemIndex', { sceneName: OUTER, sceneItemId: topId, sceneItemIndex: all.length - 1 });
       for (const id of ids) await obs.call('SetSceneItemEnabled', { sceneName: OUTER, sceneItemId: id, sceneItemEnabled: true });
+      // a voz do convidado: o áudio do Chrome da TV só toca com o bate-papo no ar
+      if (comAudio) await obs.call('CreateSceneItem', { sceneName: OUTER, sourceName: MEET_AUDIO, sceneItemEnabled: true });
       fontesAtuais = lista;
       deps.patch({ bate: { on: true, rects: rects.slice(0, lista.length), at: Date.now() } } as Partial<OverlayState>);
       if ((await currentProgramScene()) !== OUTER) await obs.call('SetCurrentProgramScene', { sceneName: OUTER });
       // o OBS só ENXERGA a janela do Meet com ela no ar: enquadra sozinho logo depois de entrar (se ainda não enquadrou)
-      if (lista.includes('meet') && !crop) setTimeout(() => { void enquadrar(false).then((x) => { if (!x.ok) console.log('[bate-papo] enquadrar:', x.error); }); }, 2000);
+      if (lista.includes('meet') && modoTV) setTimeout(() => { void cortaMolduraTV().catch(() => {}); }, 1200);
+      if (lista.includes('meet') && !crop && !modoTV) setTimeout(() => { void enquadrar(false).then((x) => { if (!x.ok) console.log('[bate-papo] enquadrar:', x.error); }); }, 2000);
       console.log(`[bate-papo] no ar: ${lista.join(' + ')}`);
       return { ok: true };
     } catch (e) {
@@ -223,7 +236,38 @@ export function registerBatePapo(app: Express, deps: {
       try { fs.rmSync(tmp, { force: true }); } catch { /* */ }
     }
   }
-  setInterval(() => { if (seguir && fontesAtuais.includes('meet') && deps.get().bate?.on) void enquadrar(true).catch(() => {}); }, 6000);
+  /** aponta a captura (vídeo + som) pro Chrome da TV — a janela tem título fixo, não precisa escolher */
+  async function ligaTV() {
+    await garanteMeet();
+    const obs = await obsRaw();
+    // priority 0 = acha pelo TÍTULO (o Chrome normal também é chrome.exe)
+    await obs.call('SetInputSettings', { inputName: MEET, inputSettings: { window: tv.JANELA_OBS, priority: 0, method: 2, client_area: true } as any, overlay: true });
+    await guardarFonte(MEET_AUDIO, { inputKind: 'wasapi_process_output_capture', inputSettings: { window: tv.JANELA_OBS, priority: 0 } })
+      .then(async (ok) => { if (ok) await obs.call('SetInputSettings', { inputName: MEET_AUDIO, inputSettings: { window: tv.JANELA_OBS, priority: 0 } as any, overlay: true }); })
+      .catch((e) => console.log('[bate-papo] áudio do Meet:', (e as Error)?.message));
+    modoTV = true;
+    crop = null;
+    await cortaMolduraTV();
+  }
+  /** corta só a barra de título do Chrome da TV: captura (o OBS só sabe o tamanho com ela no ar) − área da página */
+  async function cortaMolduraTV() {
+    const obs = await obsRaw();
+    const its = ((await obs.call('GetSceneItemList', { sceneName: OUTER }).catch(() => ({ sceneItems: [] }))) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
+    const pg = await tv.areaPagina();
+    for (const it of its.filter((i) => i.sourceName === MEET)) {
+      const t = ((await obs.call('GetSceneItemTransform', { sceneName: OUTER, sceneItemId: it.sceneItemId })) as any).sceneItemTransform as { sourceWidth: number; sourceHeight: number };
+      const sobraW = pg && t.sourceWidth ? Math.max(0, t.sourceWidth - pg.w) : 0;
+      const sobraH = pg && t.sourceHeight ? Math.max(0, t.sourceHeight - pg.h) : 0;
+      // sobra demais = não é a moldura (janela trocada/redimensionada): não corta
+      const c = sobraH < 120 && sobraW < 60 ? { cropLeft: Math.floor(sobraW / 2), cropRight: Math.ceil(sobraW / 2), cropTop: sobraH, cropBottom: 0 } : { cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 };
+      if (pg && t.sourceWidth) cropTV = c;
+      await obs.call('SetSceneItemTransform', { sceneName: OUTER, sceneItemId: it.sceneItemId, sceneItemTransform: c as any });
+    }
+  }
+  // o servidor reiniciou com o Chrome da TV aberto: continua no modo TV
+  void tv.estado().then((e) => { if (e.aberto) modoTV = true; }).catch(() => {});
+
+  setInterval(() => { if (seguir && !modoTV && fontesAtuais.includes('meet') && deps.get().bate?.on) void enquadrar(true).catch(() => {}); }, 6000);
 
   /* ── rotas ── */
   app.get('/api/bate', (_req, res) => {
@@ -242,11 +286,24 @@ export function registerBatePapo(app: Express, deps: {
       await garanteMeet();
       await (await obsRaw()).call('SetInputSettings', { inputName: MEET, inputSettings: { window: String(req.body?.valor ?? ''), method: 2, client_area: true } as any, overlay: true });
       crop = null;
+      modoTV = false;
       res.json({ ok: true });
     } catch (e) { res.json({ ok: false, error: String((e as Error)?.message ?? e) }); }
   });
   app.post('/api/bate/meet/enquadrar', async (_req, res) => res.json(await enquadrar(false)));
   app.post('/api/bate/meet/seguir', (req, res) => { seguir = !!req.body?.on; res.json({ ok: true, seguir }); });
+  const erro = (e: unknown) => ({ ok: false, error: String((e as Error)?.message ?? e) });
+  app.get('/api/bate/tv', async (_req, res) => res.json({ ok: true, modoTV, nome: tv.cfg().nome ?? tv.NOME_PADRAO, ...(await tv.estado()) }));
+  app.post('/api/bate/tv/abrir', async (req, res) => {
+    try {
+      const r = await tv.abrir(String(req.body?.link ?? tv.cfg().link ?? ''));
+      if (r.ok) await ligaTV();
+      res.json(r);
+    } catch (e) { res.json(erro(e)); }
+  });
+  app.post('/api/bate/tv/entrar', async (req, res) => res.json(await tv.entrar(req.body?.nome ? String(req.body.nome) : undefined)));
+  app.post('/api/bate/tv/mostrar', async (req, res) => res.json(await tv.mostrar(req.body?.id ? String(req.body.id) : null)));
+  app.post('/api/bate/tv/fechar', async (_req, res) => { modoTV = false; res.json(await tv.fechar()); });
 
   return { sair, on: () => !!deps.get().bate?.on };
 }
