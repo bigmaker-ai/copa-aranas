@@ -658,7 +658,7 @@
         <div class="bateFontes" id="bateFontes"></div>
         <div class="row" style="margin-top:10px"><button id="bateAr" class="air">NO AR</button><button id="bateSair">SAIR</button></div>
         <div class="lbl" style="margin-top:14px">Google Meet</div>
-        <select id="bateJanela"><option value="">— escolha a janela do Meet —</option></select>
+        <div class="row" style="gap:8px"><select id="bateJanela" style="flex:1"><option value="">— escolha a janela do Meet —</option></select><button id="bateJanRef" style="flex:0 0 56px" title="atualizar a lista de janelas">🔄</button></div>
         <div class="row" style="margin-top:8px"><button id="bateEnq">🎯 ENQUADRAR NA PESSOA</button></div>
         <label class="inline" style="margin-top:8px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="bateSeguir"> seguir a pessoa sozinho (re-enquadra se ela se mexer)</label>
         <div class="msg" id="bateMsg"></div>
@@ -1013,6 +1013,8 @@
     if (EMBED && t === 'eq') t = 'rep';
     tab = t;
     if (!EMBED) try { localStorage.setItem(TAB, t); } catch { /* */ }
+    // aba Telas: carrega o bate-papo e a lista de janelas (antes só carregava tocando na aba — abrindo o app já nela, ficava vazia)
+    if (t === 'tl') setTimeout(() => { bateLoad(); bateJanelas(); }, 0);
     $('paneEq').classList.toggle('hidden', t !== 'eq');
     $('paneRep').classList.toggle('hidden', t !== 'rep');
     $('paneSc').classList.toggle('hidden', t !== 'sc');
@@ -1081,9 +1083,11 @@
   async function bateJanelas() {
     const r = await api('/api/bate/meet/janelas');
     if (!r.ok) return say($('bateMsg'), r.error, false);
+    const atual = $('bateJanela').value;
     $('bateJanela').innerHTML = '<option value="">— escolha a janela do Meet —</option>' + r.janelas.map((j) => `<option value="${j.valor.replace(/"/g, '&quot;')}">${j.nome}</option>`).join('');
+    if (atual && r.janelas.some((j) => j.valor === atual)) $('bateJanela').value = atual;
+    if (!r.janelas.some((j) => /meet/i.test(j.nome))) say($('bateMsg'), 'não achei janela do Meet aberta no Chrome — abra a chamada e toque 🔄', false);
   }
-  $('tabTl').addEventListener('click', () => { bateLoad(); bateJanelas(); });
   $('bateAr').onclick = async () => {
     if (bateSel.length < 2) return say($('bateMsg'), 'escolha 2 ou 3 imagens', false);
     const r = await api('/api/bate', { fontes: bateSel });
@@ -1091,6 +1095,7 @@
     bateLoad();
   };
   $('bateSair').onclick = async () => { const r = await api('/api/bate/sair', {}); say($('bateMsg'), r.ok ? '✔ voltou pro jogo' : r.error, r.ok); bateLoad(); };
+  $('bateJanRef').onclick = async () => { await bateJanelas(); say($('bateMsg'), '✔ lista de janelas atualizada', true); };
   $('bateJanela').onchange = async (e) => {
     if (!e.target.value) return;
     const r = await api('/api/bate/meet/janela', { valor: e.target.value });
