@@ -21,6 +21,24 @@ const BG = MARK + 'Bate-papo fundo';
 const TOP = MARK + 'Bate-papo molduras';
 export const MEET = MARK + 'Google Meet';
 const SCRIPT = path.resolve(process.cwd(), '../scripts/enquadrar.py');
+/** cena de APOIO (nunca vai ao ar): segura as fontes que só existiriam numa cena montada e desmontada
+ *  (Meet, chat do YouTube). Sem ela, tirar a fonte da última cena fazia o OBS APAGAR a fonte. */
+export const GUARDA = MARK + 'Fontes guardadas';
+/** cria a fonte (se faltar) já dentro da cena de apoio, ou garante que ela esteja lá */
+export async function guardarFonte(name: string, criar?: { inputKind: string; inputSettings: Record<string, unknown> }) {
+  const obs = await obsRaw();
+  const scenes = ((await obs.call('GetSceneList')) as any).scenes.map((s: any) => s.sceneName) as string[];
+  if (!scenes.includes(GUARDA)) await obs.call('CreateScene', { sceneName: GUARDA });
+  const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
+  if (!ins.includes(name)) {
+    if (!criar) return false;
+    await obs.call('CreateInput', { sceneName: GUARDA, inputName: name, inputKind: criar.inputKind, inputSettings: criar.inputSettings as any, sceneItemEnabled: false });
+    return true;
+  }
+  const its = ((await obs.call('GetSceneItemList', { sceneName: GUARDA })) as any).sceneItems as Array<{ sourceName: string }>;
+  if (!its.some((i) => i.sourceName === name)) await obs.call('CreateSceneItem', { sceneName: GUARDA, sourceName: name, sceneItemEnabled: false });
+  return true;
+}
 
 type Rect = { x: number; y: number; w: number; h: number };
 const DUO: Rect[] = [{ x: 50, y: 214, w: 890, h: 501 }, { x: 980, y: 214, w: 890, h: 501 }];
@@ -87,6 +105,7 @@ export function registerBatePapo(app: Express, deps: {
     busy = true;
     try {
       const obs = await obsRaw();
+      if (lista.includes('meet')) await guardarFonte(MEET);
       const items = await garanteCena();
       const rects = lista.length === 3 ? TRIO : DUO;
       // tira as imagens da vez anterior (fica fundo e molduras)
@@ -142,12 +161,9 @@ export function registerBatePapo(app: Express, deps: {
   /* ── GOOGLE MEET: escolher a janela + enquadrar no rosto ── */
   async function garanteMeet() {
     const obs = await obsRaw();
-    const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
-    if (!ins.includes(MEET)) {
-      await garanteCena();
-      // captura "Windows 10" (method 2): pega a janela do Chrome mesmo com aceleração de vídeo
-      await obs.call('CreateInput', { sceneName: OUTER, inputName: MEET, inputKind: 'window_capture', inputSettings: { method: 2, cursor: false, client_area: true } as any, sceneItemEnabled: false });
-    }
+    void obs;
+    // captura "Windows 10" (method 2): pega a janela do Chrome mesmo com aceleração de vídeo — guardada na cena de apoio
+    await guardarFonte(MEET, { inputKind: 'window_capture', inputSettings: { method: 2, cursor: false, client_area: true } });
   }
   async function janelas(): Promise<Array<{ nome: string; valor: string }>> {
     await garanteMeet();

@@ -89,7 +89,7 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerLocucao } from './locucao.js';
-import { registerBatePapo } from './batepapo.js';
+import { registerBatePapo, guardarFonte } from './batepapo.js';
 import { registerRegistro } from './registro.js';
 import { registerDrone } from './drone.js';
 import { registerObsColecao } from './obscolecao.js';
@@ -1235,12 +1235,9 @@ const dividida = registerDividida(app, {
       try {
         const obs = await obsRaw();
         const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
-        if (!ins.includes(CHAT)) {
-          const scs = ((await obs.call('GetSceneList')) as any).scenes.map((s: any) => s.sceneName) as string[];
-          const casa = '[CA] Tela dividida · animação';
-          if (!scs.includes(casa)) await obs.call('CreateScene', { sceneName: casa });
-          await obs.call('CreateInput', { sceneName: casa, inputName: CHAT, inputKind: 'browser_source', inputSettings: settings as any });
-        } else await obs.call('SetInputSettings', { inputName: CHAT, inputSettings: settings as any, overlay: true });
+        // na cena de APOIO: a tela dividida tira e põe as imagens — sem isso o OBS apagava o chat
+        if (!ins.includes(CHAT)) await guardarFonte(CHAT, { inputKind: 'browser_source', inputSettings: settings });
+        else { await obs.call('SetInputSettings', { inputName: CHAT, inputSettings: settings as any, overlay: true }); await guardarFonte(CHAT); }
       } catch (e) { return { error: `não consegui abrir o chat no OBS: ${(e as Error).message}` }; }
       return { source: CHAT, label: 'COMENTÁRIOS' };
     }
