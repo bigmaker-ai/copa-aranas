@@ -154,6 +154,11 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
   if ((!cfg.folder || !fs.existsSync(cfg.folder)) && fs.existsSync(defaultFolder())) startLoad(defaultFolder());
   // pasta já escolhida mas as cópias sumiram (PC novo / pasta limpa): refaz
   else if (cfg.folder && cfg.arts.some((a) => !fs.existsSync(a.out)) && fs.existsSync(cfg.folder)) startLoad(cfg.folder);
+  // entrou ou saiu arte da pasta (patrocinador novo / que saiu): refaz o rodízio com o que está lá agora
+  else if (cfg.folder && fs.existsSync(cfg.folder)) {
+    const naPasta = fs.readdirSync(cfg.folder).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().join('|');
+    if (naPasta !== cfg.arts.map((a) => a.file).sort().join('|')) startLoad(cfg.folder);
+  }
   // trocou a pasta geral no painel: se a pasta das artes não existe (era de outro PC), usa a da pasta nova
   onPastaChange(() => { if ((!cfg.folder || !fs.existsSync(cfg.folder)) && fs.existsSync(defaultFolder())) startLoad(defaultFolder()); });
 

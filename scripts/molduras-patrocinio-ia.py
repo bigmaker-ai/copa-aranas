@@ -30,6 +30,10 @@ MODEL = os.environ.get('MODELO', 'gpt-image-1')
 TEMA = {
     'aperam.png': ('polished stainless steel coils, stacked brushed steel sheets and curved chrome metal ribbons, '
                    'molten orange glow and sparks like a modern steel mill', 'orange (#f47a20)'),
+    'centro-educacional-crescer-horizontal.png': (
+        'a cheerful modern school scene in 3D: stacked colorful books, giant pencils, a glossy world globe, a graduation cap '
+        'with tassel, paper airplanes and floating alphabet blocks (blank faces, no letters), soft playful shapes',
+        'turquoise (#2bb5b8) and warm orange (#f26b3a)'),
 }
 
 

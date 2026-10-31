@@ -7,7 +7,6 @@ export const SPONSOR_ARTS = new Set<string>([
   "bkp-net-colorida",
   "cafe-aranas",
   "centro-educacional-crescer-horizontal",
-  "coc",
   "cordeiro-atacarejo-colorida",
   "dan-imports-dourada",
   "estruturas-rem-colorida",
