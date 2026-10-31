@@ -326,6 +326,11 @@
   .bateFontes button { min-height: 58px; font-size: 15px; }
   .bateFontes button.on { background: var(--green); color: #041004; border-color: var(--green); }
   .bateFontes button .n { display: inline-block; min-width: 22px; height: 22px; border-radius: 11px; background: #041004; color: var(--green); font-size: 13px; line-height: 22px; margin-right: 6px; }
+  .penPlacar { text-align: center; font: 400 34px/1.1 var(--disp); letter-spacing: 1px; margin-top: 4px; }
+  .penVez { text-align: center; color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .penVez b { color: var(--green); }
+  .penGol { background: var(--green); color: #041004; border-color: var(--green); font-size: 20px; font-weight: 900; min-height: 70px; }
+  .penErrou { background: #c4161c; color: #fff; border-color: #c4161c; font-size: 20px; font-weight: 900; min-height: 70px; }
   .golMus { width: 100%; margin: 4px 0 14px; padding: 14px 10px; font-size: 17px; font-weight: 900; letter-spacing: .5px; background: #0f2a12; color: #c8ffc4; border: 2px solid var(--green); border-radius: 14px; }
   .golMus.on { background: var(--green); color: #041004; }
   /* menu com POUCAS abas (⚙ menus): botões, ícones e letras maiores */
@@ -734,6 +739,22 @@
           <div class="stopRow" id="scStop"></div>
         </div>
       </div>
+      <!-- DISPUTA DE PÊNALTIS: o placar próprio embaixo da tela (o mesmo do painel do PC) -->
+      <div class="card">
+        <div class="lbl">🥅 Disputa de pênaltis</div>
+        <div id="penIdle">
+          <div class="dHint" style="margin:0 0 8px">Quem bate primeiro?</div>
+          <div class="row"><button id="penStartH">CASA</button><button id="penStartA">VISITANTE</button></div>
+        </div>
+        <div id="penOn" class="hidden">
+          <div class="penPlacar" id="penPlacar">—</div>
+          <div class="penVez" id="penVez"></div>
+          <div class="row" style="margin-top:10px"><button id="penGol" class="penGol">✓ GOL</button><button id="penErrou" class="penErrou">✕ PERDEU</button></div>
+          <div class="row" style="margin-top:8px"><button id="penUndo">↶ desfazer</button><button id="penTela">esconder da tela</button></div>
+          <button id="penNova" style="width:100%;margin-top:8px;background:transparent">recomeçar a disputa</button>
+        </div>
+        <div class="msg" id="penMsg"></div>
+      </div>
     </div>
 
     <!-- REPLAY -->
@@ -1060,6 +1081,39 @@
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
   $('tabPt').onclick = () => showTab('pt');
+  /* ── DISPUTA DE PÊNALTIS (aba Placar): começa, marca cada cobrança (o time da vez é automático), desfaz ── */
+  async function penLoad() {
+    const r = await api('/api/penalties');
+    if (!r.ok) return;
+    const p = r.penalties || { active: false, kicks: [] }, s = r.status || {};
+    const temDisputa = (p.kicks || []).length > 0 || p.active;
+    $('penIdle').classList.toggle('hidden', temDisputa);
+    $('penOn').classList.toggle('hidden', !temDisputa);
+    if (!st) return;
+    const H = short(st.teams.home), A = short(st.teams.away);
+    $('penStartH').textContent = `${H} (casa)`;
+    $('penStartA').textContent = `${A} (visitante)`;
+    if (!temDisputa) return;
+    $('penPlacar').textContent = `${H} ${s.score?.home ?? 0} × ${s.score?.away ?? 0} ${A}`;
+    $('penVez').innerHTML = s.winner ? `🏆 <b>${s.winner === 'home' ? H : A}</b> venceu nos pênaltis` : `vez de <b>${s.next === 'home' ? H : A}</b>${s.suddenDeath ? ' · morte súbita' : ''}`;
+    $('penGol').disabled = $('penErrou').disabled = !!s.winner;
+    $('penTela').textContent = p.active ? 'esconder da tela' : 'mostrar na tela';
+    $('penTela').dataset.on = p.active ? '1' : '';
+  }
+  const penAcao = async (url, body, ok) => { const r = await api(url, body || {}); say($('penMsg'), r.ok ? ok : r.error, r.ok); if (navigator.vibrate) navigator.vibrate(40); penLoad(); };
+  $('penStartH').onclick = () => penAcao('/api/penalties/start', { first: 'home' }, '✔ disputa no ar — casa bate primeiro');
+  $('penStartA').onclick = () => penAcao('/api/penalties/start', { first: 'away' }, '✔ disputa no ar — visitante bate primeiro');
+  $('penGol').onclick = () => penAcao('/api/penalties/kick', { scored: true }, '✔ gol');
+  $('penErrou').onclick = () => penAcao('/api/penalties/kick', { scored: false }, '✔ perdeu');
+  $('penUndo').onclick = () => penAcao('/api/penalties/undo', {}, '✔ última cobrança desfeita');
+  $('penTela').onclick = () => penAcao('/api/penalties/show', { active: !$('penTela').dataset.on }, $('penTela').dataset.on ? '✔ saiu da tela' : '✔ na tela');
+  let penArm = 0;
+  $('penNova').onclick = () => {
+    if (Date.now() - penArm > 3000) { penArm = Date.now(); $('penNova').textContent = 'toque de novo pra APAGAR as cobranças'; setTimeout(() => { $('penNova').textContent = 'recomeçar a disputa'; }, 3000); return; }
+    $('penIdle').classList.remove('hidden'); $('penOn').classList.add('hidden');
+    say($('penMsg'), 'escolha quem bate primeiro', true);
+  };
+  setInterval(() => { if (tab === 'sc') penLoad(); }, 2500);
   /* ── BATE-PAPO / ENTREVISTA: escolhe 2 ou 3 (a ordem do toque = a 1ª fica grande quando são 3) ── */
   let bateSel = [], bateCels = [];
   function pintaBate() {
