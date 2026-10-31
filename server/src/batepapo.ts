@@ -132,6 +132,8 @@ export function registerBatePapo(app: Express, deps: {
       fontesAtuais = lista;
       deps.patch({ bate: { on: true, rects: rects.slice(0, lista.length), at: Date.now() } } as Partial<OverlayState>);
       if ((await currentProgramScene()) !== OUTER) await obs.call('SetCurrentProgramScene', { sceneName: OUTER });
+      // o OBS só ENXERGA a janela do Meet com ela no ar: enquadra sozinho logo depois de entrar (se ainda não enquadrou)
+      if (lista.includes('meet') && !crop) setTimeout(() => { void enquadrar(false).then((x) => { if (!x.ok) console.log('[bate-papo] enquadrar:', x.error); }); }, 2000);
       console.log(`[bate-papo] no ar: ${lista.join(' + ')}`);
       return { ok: true };
     } catch (e) {
@@ -190,7 +192,8 @@ export function registerBatePapo(app: Express, deps: {
     if (!ins.includes(MEET)) return { ok: false, error: 'escolha a janela do Google Meet primeiro' };
     const tmp = path.join(os.tmpdir(), `copa-meet-${Date.now()}.png`);
     try {
-      const shot = (await obs.call('GetSourceScreenshot', { sourceName: MEET, imageFormat: 'png' })) as { imageData: string };
+      const shot = (await obs.call('GetSourceScreenshot', { sourceName: MEET, imageFormat: 'png' }).catch(() => null)) as { imageData: string } | null;
+      if (!shot) return { ok: false, error: 'o OBS só enxerga o Meet com o bate-papo NO AR — ponha no ar que ele enquadra sozinho (ou toque 🎯 com ele no ar)' };
       fs.writeFileSync(tmp, Buffer.from(shot.imageData.split(',')[1], 'base64'));
       const d = await detecta(tmp);
       if (d.error) return { ok: false, error: d.error };
