@@ -15,7 +15,9 @@ export function PenaltyBoard({ state }: { state: OverlayState }) {
   const kicks = p?.kicks ?? [];
   const lastIdx = kicks.length - 1;
 
-  const Row = ({ side }: { side: Side }) => {
+  // função comum (não componente): um componente criado aqui dentro era RECRIADO a cada atualização da
+  // tela, e a animação da cobrança nova recomeçava do zero — ficava presa num pontinho
+  const row = (side: Side) => {
     const t = state.teams[side];
     const mine = kicks.map((k, i) => ({ ...k, i })).filter((k) => k.team === side);
     const turn = !st.winner && st.next === side;
@@ -75,9 +77,9 @@ export function PenaltyBoard({ state }: { state: OverlayState }) {
           padding: '14px 40px', background: 'linear-gradient(180deg, rgba(14,22,16,.96), rgba(4,8,6,.96))',
           border: `3px solid ${GREEN}`, borderRadius: 14, boxShadow: `0 0 26px ${GREEN}55, 0 18px 40px rgba(0,0,0,.6)`,
         }}>
-          <Row side="home" />
+          {row('home')}
           <div style={{ height: 1, background: `${GREEN}33`, margin: '4px 0' }} />
-          <Row side="away" />
+          {row('away')}
         </div>
         {/* vencedor */}
         {st.winner && (
