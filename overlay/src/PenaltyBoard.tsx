@@ -2,6 +2,8 @@ import { penaltyStatus, type OverlayState, type Side } from '@aranas/shared';
 
 const GREEN = '#33E02A';
 const RED = '#ff3b30';
+/** tamanho na tela (1 = 1180 px de largura; 0,5 ≈ o tamanho do placar do jogo) */
+const ESCALA = 0.5;
 
 /**
  * PLACAR DE PÊNALTIS — embaixo, no centro. Cada time numa linha: escudo, sigla, as cobranças em
@@ -62,8 +64,9 @@ export function PenaltyBoard({ state }: { state: OverlayState }) {
         @keyframes pen-win { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
       `}</style>
       <div style={{
-        position: 'absolute', left: '50%', bottom: 70, width: 1180, marginLeft: -590, pointerEvents: 'none',
-        opacity: on ? 1 : 0, transform: on ? 'translateY(0)' : 'translateY(60px)',
+        // lá em cima, no lugar do placar do jogo (que sai durante a disputa) e menor — não tampa o campo
+        position: 'absolute', left: 52, top: 40, width: 1180, pointerEvents: 'none', transformOrigin: 'top left',
+        opacity: on ? 1 : 0, transform: on ? `translateY(0) scale(${ESCALA})` : `translateY(-40px) scale(${ESCALA})`,
         transition: 'opacity 420ms ease, transform 520ms cubic-bezier(0.16,1,0.3,1)',
       }}>
         {/* título */}
