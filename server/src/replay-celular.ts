@@ -14,7 +14,7 @@ import type { Express } from 'express';
 const CFG_FILE = path.resolve(process.cwd(), 'replay-celular.json');
 interface Cfg { airSec: number }
 type State = 'aguardando' | 'no ar' | 'cancelado' | 'pulado' | 'salvo' | 'erro';
-interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string; clean: boolean; airedAt?: number }
+interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string; clean: boolean; airedAt?: number; /** o arquivo fica pronto em segundo plano (o celular não espera) */ pronto?: Promise<void> }
 
 export function registerReplayCelular(
   app: Express,
@@ -47,6 +47,9 @@ export function registerReplayCelular(
   };
   async function go(r: Rep) {
     if (timer) { clearTimeout(timer); timer = null; }
+    // a contagem acabou antes do arquivo ficar pronto: espera o arquivo (e desiste se não salvou)
+    try { await r.pronto; } catch (e) { return done(r, 'erro', String((e as Error)?.message ?? e)); }
+    if (r.state !== 'aguardando' || pending !== r) return; // cancelaram enquanto salvava
     const why = await deps.canAir().catch(() => null);
     if (why) return done(r, 'pulado', why);
     const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
@@ -54,25 +57,32 @@ export function registerReplayCelular(
     else done(r, 'erro', a.error ?? 'não foi pro ar');
   }
 
-  app.post('/api/replay/phone', async (req, res) => {
+  /* RESPONDE NA HORA: o celular fica livre na mesma hora (a contagem já começa) e o arquivo do replay é
+     salvo em segundo plano — antes o botão ficava "GRAVANDO…" vários segundos travando o app */
+  app.post('/api/replay/phone', (req, res) => {
     if (saving) return res.json({ ok: false, error: 'já estou salvando um replay — um instante' });
     saving = true;
-    try {
-      const by = String(req.body?.by ?? '').slice(0, 30);
-      const r = await deps.record(by);
-      if (!r.ok || !r.path) return res.json({ ok: false, error: r.error ?? 'não consegui salvar o replay' });
-      // um replay novo substitui o que estava esperando
-      if (pending) { if (timer) clearTimeout(timer); timer = null; done(pending, 'cancelado', 'trocado por um replay mais novo'); }
-      const rep: Rep = { id: `r${Date.now().toString(36)}${++seq}`, by, path: r.path, savedAt: Date.now(), airAt: cfg.airSec > 0 ? Date.now() + cfg.airSec * 1000 : null, state: cfg.airSec > 0 ? 'aguardando' : 'salvo', note: r.clean ? 'câmera limpa' : 'COM PLACAR — a câmera limpa não estava gravando', clean: !!r.clean };
-      if (rep.airAt) {
-        pending = rep;
-        timer = setTimeout(() => { timer = null; void go(rep); }, cfg.airSec * 1000);
-      } else done(rep, 'salvo', 'o diretor põe no ar pelo painel');
-      console.log(`[replay-celular] ${by || '?'} salvou um replay${rep.airAt ? ` — no ar em ${cfg.airSec} s` : ''}`);
-      res.json({ ok: true, id: rep.id, airSec: rep.airAt ? cfg.airSec : 0, clean: rep.clean });
-    } finally {
-      saving = false;
-    }
+    const by = String(req.body?.by ?? '').slice(0, 30);
+    // um replay novo substitui o que estava esperando
+    if (pending) { if (timer) clearTimeout(timer); timer = null; done(pending, 'cancelado', 'trocado por um replay mais novo'); }
+    const rep: Rep = { id: `r${Date.now().toString(36)}${++seq}`, by, path: '', savedAt: Date.now(), airAt: cfg.airSec > 0 ? Date.now() + cfg.airSec * 1000 : null, state: cfg.airSec > 0 ? 'aguardando' : 'salvo', note: 'salvando…', clean: true };
+    rep.pronto = deps.record(by).then((r) => {
+      if (!r.ok || !r.path) throw new Error(r.error ?? 'não consegui salvar o replay');
+      rep.path = r.path;
+      rep.clean = !!r.clean;
+      if (rep.note === 'salvando…') rep.note = r.clean ? 'câmera limpa' : 'COM PLACAR — a câmera limpa não estava gravando';
+    }).finally(() => { saving = false; });
+    rep.pronto.catch((e) => {
+      // falhou antes de ir pro ar: sai da espera com o erro
+      if (rep.state === 'aguardando' || rep.state === 'salvo') { if (pending === rep && timer) { clearTimeout(timer); timer = null; } if (pending === rep) done(rep, 'erro', String(e?.message ?? e)); else { rep.state = 'erro'; rep.note = String(e?.message ?? e); } }
+      console.log('[replay-celular] não salvou:', e?.message ?? e);
+    });
+    if (rep.airAt) {
+      pending = rep;
+      timer = setTimeout(() => { timer = null; void go(rep); }, cfg.airSec * 1000);
+    } else void rep.pronto.then(() => done(rep, 'salvo', 'o diretor põe no ar pelo painel'), () => {});
+    console.log(`[replay-celular] ${by || '?'} pediu um replay${rep.airAt ? ` — no ar em ${cfg.airSec} s` : ''}`);
+    res.json({ ok: true, id: rep.id, airSec: rep.airAt ? cfg.airSec : 0, clean: true });
   });
   app.post('/api/replay/phone/now', async (_req, res) => {
     if (!pending) return res.json({ ok: false, error: 'nenhum replay esperando' });

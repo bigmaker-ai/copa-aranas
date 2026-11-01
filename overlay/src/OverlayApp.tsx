@@ -12,6 +12,8 @@ import { Lineup, LINEUP_IN, LINEUP_OUT } from './remotion/Lineup.js';
 import { LowerThird, LOWER_IN, LOWER_OUT } from './remotion/LowerThird.js';
 import { OneShotLayer } from './OneShotLayer.js';
 import { MascoteLayer } from './MascoteLayer.js';
+import { ChatCanto } from './ChatLayer.js';
+import { TarjaLayer } from './TarjaLayer.js';
 import { SubStinger, SUB_DURATION } from './remotion/SubStinger.js';
 import { CardStinger, CARD_DURATION } from './remotion/CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './remotion/PeriodCard.js';
@@ -22,6 +24,7 @@ import { sponsorFor } from './sponsorPick.js';
 import { StoppageSponsor, useStoppageSponsor } from './StoppageSponsor.js';
 import { HighlightsSting, HIGHLIGHTS_STING_DURATION } from './remotion/HighlightsSting.js';
 import { GroupTable, TABLE_DURATION, TABLE_MOVE_FRAME } from './remotion/GroupTable.js';
+import { BracketCard, BRACKET_DURATION } from './remotion/BracketCard.js';
 import { OtherGoal, OTHER_GOAL_DURATION } from './remotion/OtherGoal.js';
 import { sfxOtherGoal, sfxTable } from './sfx.js';
 import { CANVAS } from '@aranas/shared';
@@ -34,6 +37,7 @@ const isScorer = (c: Cue): c is CueOf<'scorer'> => c.name === 'scorer';
 const isBench = (c: Cue): c is CueOf<'bench'> => c.name === 'bench';
 const isHl = (c: Cue): c is CueOf<'hl:enter'> | CueOf<'hl:exit'> => c.name === 'hl:enter' || c.name === 'hl:exit';
 const isTable = (c: Cue): c is CueOf<'table'> => c.name === 'table';
+const isBracket = (c: Cue): c is CueOf<'bracket'> => c.name === 'bracket';
 const isOtherGoal = (c: Cue): c is CueOf<'otherGoal'> => c.name === 'otherGoal';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
@@ -237,10 +241,15 @@ export function OverlayApp() {
       {/* tabela ao vivo (alguém passou alguém) e gol em outro jogo do dia */}
       <OneShotLayer cues={cueLog} state={state} match={isTable} component={GroupTable} duration={TABLE_DURATION}
         toProps={(c) => ({ title: c.title, before: c.before, after: c.after, mover: c.mover })} />
+      {/* mata-mata: o chaveamento */}
+      <OneShotLayer cues={cueLog} state={state} match={isBracket} component={BracketCard} duration={BRACKET_DURATION}
+        toProps={(c) => ({ title: c.title, fases: c.fases })} />
       <OneShotLayer cues={cueLog} state={state} match={isOtherGoal} component={OtherGoal} duration={OTHER_GOAL_DURATION}
         toProps={(c) => ({ home: c.home, away: c.away, homeShort: c.homeShort, awayShort: c.awayShort, homeLogo: c.homeLogo, awayLogo: c.awayLogo, homeScore: c.homeScore, awayScore: c.awayScore, side: c.side })} />
 
       <MascoteLayer state={state} />
+      <TarjaLayer state={state} />
+      <ChatCanto state={state} />
       <GoalLayer event={lastCue} state={state} onActive={setGoalOn} />
       <ReplayLayer event={lastCue} state={state} />
 

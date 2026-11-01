@@ -63,8 +63,16 @@ export type Cue =
   | { name: 'hl:exit' } // melhores momentos saindo: a mesma vinheta
   /** tabela ao vivo: entra na ordem antiga e o time `mover` sobe pra posição nova */
   | { name: 'table'; title: string; before: TableRow[]; after: TableRow[]; mover?: number }
+  /** MATA-MATA: o chaveamento (quartas → semi → final) com placares e quem passou */
+  | { name: 'bracket'; title: string; fases: BracketFase[] }
   /** gol em outro jogo do dia: bolinha embaixo + placar daquele jogo */
   | { name: 'otherGoal'; home: string; away: string; homeShort?: string; awayShort?: string; homeLogo?: string; awayLogo?: string; homeScore: number; awayScore: number; side: Side };
+
+/** um time no chaveamento do mata-mata */
+export interface BracketTeam { name: string; short?: string; logo?: string; score?: number | null; win?: boolean }
+/** um jogo do mata-mata (`quando` = "DOM 01/11 · 16:00" se ainda não acabou) */
+export interface BracketJogo { home: BracketTeam; away: BracketTeam; quando?: string; fim: boolean; aoVivo?: boolean; penaltis?: boolean }
+export interface BracketFase { nome: string; jogos: BracketJogo[] }
 
 /** uma linha da tabela (classificação) */
 export interface TableRow {

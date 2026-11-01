@@ -37,6 +37,10 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
   let lastError = '';
   let segurando = false; // locução do patrocinador gravando: não divide em partes agora
   const parts: Part[] = [];
+  /** os últimos arquivos da gravação com a hora real de início/fim — pra recortar "os últimos N segundos" mesmo passando de uma parte pra outra */
+  const segs: Array<{ path: string; start: number; end: number | null }> = [];
+  const segAbre = (file: string) => { const t = Date.now(); const u = segs[segs.length - 1]; if (u && u.end == null) u.end = t; segs.push({ path: file, start: t, end: null }); if (segs.length > 12) segs.shift(); };
+  const segFecha = () => { const u = segs[segs.length - 1]; if (u && u.end == null) u.end = Date.now(); };
   // caminho → rótulo pro Replay Studio (guardado em arquivo: a parte continua na aba JOGO INTEIRO depois de reiniciar)
   const LABELS_FILE = path.resolve(process.cwd(), 'gravacao-partes.json');
   const labels = new Map<string, string>();
@@ -78,9 +82,11 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
       if (ev?.outputState === 'OBS_WEBSOCKET_OUTPUT_STARTED') {
         recording = true;
         curPath = String(ev.outputPath ?? '');
+        segAbre(curPath);
         if (!partStart) openPart();
       } else if (ev?.outputState === 'OBS_WEBSOCKET_OUTPUT_STOPPED') {
         recording = false;
+        segFecha();
         if (ours) closePart(String(ev.outputPath ?? curPath));
         partStart = 0;
         if (stopping) { ours = false; stopping = false; }
@@ -90,11 +96,20 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
     obs.on('RecordFileChanged', (ev: any) => {
       if (ours) closePart(curPath);
       curPath = String(ev?.newOutputPath ?? '');
+      segAbre(curPath);
       openPart();
     });
     obs.on('ConnectionClosed', () => { watching = false; recording = false; });
-    const st = (await obs.call('GetRecordStatus')) as { outputActive: boolean };
+    const st = (await obs.call('GetRecordStatus')) as { outputActive: boolean; outputDuration?: number };
     recording = st.outputActive;
+    // já estava gravando (servidor reiniciou no meio): o arquivo = o mais novo da pasta de gravação
+    if (recording && !segs.length) {
+      try {
+        const dir = ((await obs.call('GetRecordDirectory')) as { recordDirectory: string }).recordDirectory;
+        const novo = fs.readdirSync(dir).filter((f) => /\.(mp4|mkv|mov|flv|ts)$/i.test(f)).map((f) => ({ f: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((x, y) => y.t - x.t)[0];
+        if (novo) { curPath = curPath || novo.f; segs.push({ path: novo.f, start: Date.now() - (st.outputDuration ?? 0), end: null }); }
+      } catch { /* sem pasta: só os próximos trechos */ }
+    }
   }
 
   async function start() {
@@ -196,5 +211,7 @@ export function registerGravacao(app: Express, deps: { get: () => OverlayState }
     start,
     stop,
     segurar: (on: boolean) => { segurando = on; },
+    /** arquivos (com hora real) que cobrem o trecho [t0, t1] */
+    trechos: (t0: number, t1: number) => segs.filter((s) => s.path && s.start < t1 && (s.end ?? Date.now()) > t0).map((s) => ({ ...s })),
   };
 }

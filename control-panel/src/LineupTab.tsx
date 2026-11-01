@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { OverlayState, Side } from '@aranas/shared';
 import { httpBase } from './serverAddr.js';
 import { cachedUrls, prefetch } from './photoCache.js';
+import { compartilharOuBaixar, gerarImagemEscalacao } from './lineupImage.js';
 
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '4-2-2-2'];
 const BENCH_MAX = 12;
@@ -46,7 +47,13 @@ interface RPlayer {
   photo: string;
   apelido?: string;
   sobrenome?: string;
+  /** número de cadastro (a chave pra corrigir no servidor) */
+  orig?: number;
+  /** acrescentado no app (não veio do iFut) */
+  novo?: boolean;
 }
+/** o que o formulário de jogador manda pro servidor */
+export interface JogadorForm { orig: number | null; name: string; number: string; apelido: string; position: string; remover?: boolean }
 /** minúsculo e sem acento ("João" acha com "joao") */
 const semAcento = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 interface RTeam {
@@ -99,9 +106,10 @@ function PlayerPicker({
   currentNum,
   onPick,
   onClose,
-  onApelido,
+  onSalvar,
 }: {
-  onApelido?: (p: RPlayer) => void;
+  /** corrigir/acrescentar/tirar jogador (salvo pros próximos jogos); devolve o erro ou null */
+  onSalvar?: (j: JogadorForm) => Promise<string | null>;
   players: RPlayer[];
   photoSrc: (path: string) => string;
   role: string | null; // role do slot, ou null = banco
@@ -112,6 +120,24 @@ function PlayerPicker({
 }) {
   const [q, setQ] = useState('');
   const wantPos = role ? ROLE_POS[role] : null;
+  // formulário de jogador aberto (corrigir ou acrescentar)
+  const [edit, setEdit] = useState<JogadorForm | null>(null);
+  const [editErr, setEditErr] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [tirarArm, setTirarArm] = useState(false);
+  const posicoes = useMemo(() => [...new Set(players.map((p) => p.position).filter(Boolean))].sort(), [players]);
+  const abre = (p: RPlayer | null) => {
+    setEditErr('');
+    setTirarArm(false);
+    setEdit(p ? { orig: p.orig ?? p.number, name: p.name, number: String(p.number), apelido: p.apelido ?? '', position: p.position } : { orig: null, name: q.trim(), number: '', apelido: '', position: wantPos ?? '' });
+  };
+  const salva = async (remover = false) => {
+    if (!edit || !onSalvar) return;
+    setSalvando(true);
+    const err = await onSalvar({ ...edit, remover });
+    setSalvando(false);
+    if (err) setEditErr(err); else setEdit(null);
+  };
 
   const list = useMemo(() => {
     const term = semAcento(q.trim());
@@ -141,8 +167,31 @@ function PlayerPicker({
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <strong>{role ? `Escolher ${ROLE_LABEL[role]}` : 'Adicionar ao banco'}</strong>
+          {onSalvar && !edit && <button className="pl-novo" onClick={() => abre(null)}>+ novo jogador</button>}
           <button onClick={onClose}>✕</button>
         </div>
+        {edit && (
+          <div className="pl-form">
+            <div className="pl-form-tit">{edit.orig == null ? 'Novo jogador (fica salvo no elenco)' : 'Corrigir jogador (vale pros próximos jogos)'}</div>
+            <div className="pl-form-row">
+              <label style={{ flex: '0 0 78px' }}>Nº<input inputMode="numeric" value={edit.number} onChange={(e) => setEdit({ ...edit, number: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></label>
+              <label style={{ flex: 1 }}>Nome completo<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoCapitalize="characters" /></label>
+            </div>
+            <div className="pl-form-row">
+              <label style={{ flex: 1 }}>Apelido <small className="muted">(o que aparece na tela)</small><input value={edit.apelido} onChange={(e) => setEdit({ ...edit, apelido: e.target.value })} /></label>
+              <label style={{ flex: '0 0 120px' }}>Posição<select value={edit.position} onChange={(e) => setEdit({ ...edit, position: e.target.value })}>
+                <option value="">—</option>
+                {[...new Set([...posicoes, edit.position].filter(Boolean))].map((p) => <option key={p} value={p}>{p}</option>)}
+              </select></label>
+            </div>
+            {editErr && <div className="pl-form-err">{editErr}</div>}
+            <div className="pl-form-row">
+              <button className="primary" disabled={salvando} onClick={() => salva(false)}>{salvando ? 'salvando…' : 'Salvar'}</button>
+              <button onClick={() => setEdit(null)}>Cancelar</button>
+              {edit.orig != null && <button className="danger" onClick={() => (tirarArm ? salva(true) : setTirarArm(true))}>{tirarArm ? 'tirar mesmo?' : 'tirar do elenco'}</button>}
+            </div>
+          </div>
+        )}
         <input
           className="sheet-search"
           placeholder="buscar: nome, apelido ou número (sem acento tudo bem)"
@@ -167,13 +216,14 @@ function PlayerPicker({
                 </span>
                 <span className="si-name">
                   {p.apelido ? <><b>{p.apelido}</b> <small className="muted">({p.name})</small></> : p.name}
-                  {onApelido && (
+                  {p.novo && <small className="muted"> · novo</small>}
+                  {onSalvar && (
                     <span
                       role="button"
-                      title="apelido (o nome que o narrador fala — aparece na tela)"
-                      style={{ marginLeft: 8, opacity: 0.7, cursor: 'pointer' }}
-                      onClick={(e) => { e.stopPropagation(); onApelido(p); }}
-                    >✎ apelido</span>
+                      title="corrigir nome, número, apelido ou posição"
+                      style={{ marginLeft: 8, opacity: 0.75, cursor: 'pointer' }}
+                      onClick={(e) => { e.stopPropagation(); abre(p); }}
+                    >✎ editar</span>
                   )}
                 </span>
                 <span className={`si-tag${match ? ' ok' : ''}`}>{used ? 'escalado' : p.position}</span>
@@ -183,6 +233,7 @@ function PlayerPicker({
           {list.length === 0 && (
             <div className="muted" style={{ padding: 24, textAlign: 'center' }}>
               {players.length ? 'nada encontrado' : 'esse time não tem elenco cadastrado'}
+              {onSalvar && <div style={{ marginTop: 12 }}><button className="pl-novo" onClick={() => abre(null)}>+ acrescentar {q.trim() ? `"${q.trim()}"` : 'jogador'}</button></div>}
             </div>
           )}
         </div>
@@ -211,6 +262,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
   const [pending, setPending] = useState<Draft['pending']>(draft0?.pending ?? null);
   const [picker, setPicker] = useState<{ slot: number | null } | null>(null);
   const [msg, setMsg] = useState('');
+  const [gerandoImg, setGerandoImg] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const draftNow = (): Draft => ({ teamSlug, formation, starters, reserves, coach, autoBench, pending });
@@ -603,6 +655,39 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           {msg && <span className="muted">{msg}</span>}
         </div>
 
+        <div className="row">
+          <button className="ghost" disabled={!team || !filledCount || gerandoImg} onClick={async () => {
+            if (!team) return;
+            setGerandoImg(true);
+            try {
+              const porNum = (n: number | null) => (n == null ? null : team.players.find((p) => p.number === n) ?? null);
+              const jog = (p: RPlayer) => ({ number: p.number, nome: p.apelido || p.short || p.name, photo: p.photo ? psrc(p.photo) : undefined });
+              const outro = state.teams[side === 'home' ? 'away' : 'home'];
+              const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+              const blob = await gerarImagemEscalacao({
+                time: team.name,
+                logo: team.logo ? `${HTTP}${team.logo.startsWith('/') ? '' : '/'}${team.logo}` : undefined,
+                cor: state.teams[side]?.color,
+                formacao: formation,
+                slots,
+                titulares: starters.map((n) => { const p = porNum(n); return p ? jog(p) : null; }),
+                reservas: reserves.map(porNum).filter((p): p is RPlayer => !!p).map(jog),
+                tecnico: coach,
+                sub: `x ${(outro?.name || '').toUpperCase()} · ${hoje}`,
+                copaLogo: `${HTTP}/competition/copa-aranas.png`,
+              });
+              const r = await compartilharOuBaixar(blob, `Escalação ${team.name} ${hoje.replace('/', '-')}.png`);
+              setMsg(r === 'baixado' ? '✔ imagem baixada' : '✔ imagem pronta pra mandar');
+            } catch (e) {
+              setMsg(`não deu: ${(e as Error).message}`);
+            } finally {
+              setGerandoImg(false);
+            }
+          }}>
+            {gerandoImg ? 'gerando…' : '📲 imagem pro WhatsApp'}
+          </button>
+        </div>
+
         <div className="row" style={{ marginTop: 4 }}>
           <span className="muted" style={{ flex: 1 }}>
             passo do slide: <b className="mono">{curStep}/{totalSteps}</b>
@@ -750,12 +835,20 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           currentNum={picker.slot != null ? starters[picker.slot] : null}
           onPick={pick}
           onClose={() => setPicker(null)}
-          onApelido={async (p) => {
-            const v = window.prompt(`Apelido de ${p.name} (nº ${p.number}) — deixe vazio pra tirar`, p.apelido ?? '');
-            if (v == null || !team) return;
-            await fetch(`${HTTP}/api/apelido`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: team.slug, number: p.number, apelido: v }) }).catch(() => null);
-            const d = await fetch(`${HTTP}/api/rosters`).then((r) => r.json()).catch(() => null);
-            if (d?.teams?.length) { setRosters(d.teams); saveJson(ROSTER_KEY, d.teams); }
+          onSalvar={async (j) => {
+            if (!team) return 'escolha o time primeiro';
+            const antes = j.orig != null ? team.players.find((p) => (p.orig ?? p.number) === j.orig)?.number : undefined;
+            const d = await fetch(`${HTTP}/api/elenco/jogador`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: team.slug, ...j }) })
+              .then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+            if (!d.ok) return d.error ?? 'não deu certo';
+            if (d.teams?.length) { setRosters(d.teams); saveJson(ROSTER_KEY, d.teams); }
+            // mudou o número de quem já estava escalado: a escalação acompanha (ou sai, se tirou do elenco)
+            const novo = j.remover ? null : Number(j.number);
+            if (antes != null && antes !== novo) {
+              setStarters((s) => s.map((n) => (n === antes ? novo : n)));
+              setReserves((r) => (novo == null ? r.filter((n) => n !== antes) : r.map((n) => (n === antes ? novo : n))));
+            }
+            return null;
           }}
         />
       )}

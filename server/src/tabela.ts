@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
-import type { Cue, OverlayState, Side, TableRow } from '@aranas/shared';
+import type { BracketFase, BracketJogo, BracketTeam, Cue, OverlayState, Side, TableRow } from '@aranas/shared';
 import { loadGames, logoFor, slugFor, type IfutGame } from './ifut.js';
 
 /**
@@ -17,7 +17,8 @@ import { loadGames, logoFor, slugFor, type IfutGame } from './ifut.js';
 
 const CFG_FILE = path.resolve(process.cwd(), 'tabela.json');
 const PRESETS = path.resolve(process.cwd(), 'team-presets.json');
-interface Cfg { auto: boolean; otherGoals: boolean; minGapSec: number }
+/** vencedores: jogo do mata-mata empatado (pênaltis — o iFut não diz quem passou) → quem o operador marcou */
+interface Cfg { auto: boolean; otherGoals: boolean; minGapSec: number; vencedores?: Record<string, Side> }
 /** placar dos outros jogos (manual ou o último lido do iFut) */
 interface Live { home: number; away: number; at: number; manual: boolean }
 
@@ -92,10 +93,78 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
     if (!groups.length) return [{ name: '', rows: all }];
     return groups.map((g) => ({ name: g.name, rows: all.filter((r) => g.teams.includes(r.id)) }));
   }
-  /** o que dá pra pôr no ar: cada grupo + a GERAL (todos os times juntos) quando tem grupos */
+  /** o que dá pra pôr no ar: o MATA-MATA (quando começou, vem primeiro) + cada grupo + a GERAL */
   function opcoes(): Array<{ name: string; rows: TableRow[] }> {
     const gs = porGrupo();
-    return gs.length > 1 ? [...gs, { name: 'GERAL', rows: table() }] : gs;
+    const base = gs.length > 1 ? [...gs, { name: 'GERAL', rows: table() }] : gs;
+    return chave() ? [{ name: MATA, rows: [] }, ...base] : base;
+  }
+
+  /* ── MATA-MATA: quartas → semi → final (o que o iFut tiver; o resto sai dos vencedores) ── */
+  const MATA = 'MATA-MATA';
+  const real = (t: IfutGame['home']) => !!t.name && !/a definir/i.test(t.name);
+  const faseDe = (g: IfutGame) => (/oitava/i.test(g.round) ? 0 : /quarta/i.test(g.round) ? 1 : /semi/i.test(g.round) ? 2 : /final/i.test(g.round) ? 3 : -1);
+  const DIAS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+  const quando = (iso: string | null) => {
+    if (!iso) return undefined;
+    const d = new Date(iso);
+    return `${DIAS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  /** quem passou: placar, ou (empate encerrado) quem o operador marcou */
+  function vencedor(g: IfutGame, hs: number, as: number, fim: boolean): Side | null {
+    if (!fim) return null;
+    if (hs !== as) return hs > as ? 'home' : 'away';
+    return cfg.vencedores?.[String(g.id)] ?? null;
+  }
+  function jogoDe(g: IfutGame): BracketJogo & { _win: BracketTeam | null } {
+    const ol = g.id === ourId() ? ourLive() : null;
+    const lv = live.get(g.id);
+    const hs = ol && !g.finished ? ol.home : lv && !g.finished && sameDay(g.date) ? lv.home : g.homeScore;
+    const as = ol && !g.finished ? ol.away : lv && !g.finished && sameDay(g.date) ? lv.away : g.awayScore;
+    const aoVivo = !g.finished && (!!ol || (!!lv && sameDay(g.date)));
+    const conta = g.finished || aoVivo;
+    const w = vencedor(g, hs, as, g.finished);
+    const time = (t: IfutGame['home'], sc: number, side: Side): BracketTeam => real(t)
+      ? { name: t.name, short: looks.get(t.id ?? -1)?.short, logo: looks.get(t.id ?? -1)?.logo, score: conta ? sc : null, win: w === side }
+      : { name: 'A DEFINIR' };
+    const home = time(g.home, hs, 'home'), away = time(g.away, as, 'away');
+    return { home, away, fim: g.finished, aoVivo, quando: g.finished || aoVivo ? undefined : quando(g.date), penaltis: g.finished && hs === as, _win: w === 'home' ? home : w === 'away' ? away : null };
+  }
+  /** fases do mata-mata pro card (null = ainda não começou) */
+  function chave(): BracketFase[] | null {
+    const ko = games.filter((g) => !isLeague(g) && faseDe(g) >= 0).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.id - b.id);
+    const primeira = Math.min(...ko.filter((g) => real(g.home) && real(g.away)).map(faseDe));
+    if (!Number.isFinite(primeira)) return null;
+    const NOMES = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'];
+    const fases: BracketFase[] = [];
+    let anteriores: Array<BracketTeam | null> = [];
+    for (let f = primeira; f <= 3; f++) {
+      const doIfut = ko.filter((g) => faseDe(g) === f && real(g.home) && real(g.away));
+      const precisa = 2 ** (3 - f);
+      let jogos: Array<BracketJogo & { _win: BracketTeam | null }>;
+      if (doIfut.length >= precisa || f === primeira) jogos = doIfut.map(jogoDe);
+      else {
+        // fase que o iFut ainda não publicou: os vencedores da fase anterior, 2 a 2 (1º x 2º, 3º x 4º…)
+        const vaga = (t: BracketTeam | null): BracketTeam => (t ? { name: t.name, short: t.short, logo: t.logo } : { name: 'A DEFINIR' });
+        const ifutDaFase = ko.filter((g) => faseDe(g) === f);
+        jogos = Array.from({ length: precisa }, (_, i) => {
+          const g = ifutDaFase[i];
+          return { home: vaga(anteriores[2 * i] ?? null), away: vaga(anteriores[2 * i + 1] ?? null), fim: false, quando: g ? quando(g.date) : undefined, _win: null };
+        });
+      }
+      anteriores = jogos.map((j) => j._win);
+      fases.push({ nome: NOMES[f], jogos: jogos.map(({ _win, ...j }) => j) });
+    }
+    return fases;
+  }
+  /** o card do chaveamento no ar */
+  function showChave() {
+    const fases = chave();
+    if (!fases) return false;
+    lastShow = Date.now();
+    deps.cue({ name: 'bracket', title: `${champ || 'COPA ARANÃS'} · MATA-MATA`.toUpperCase(), fases });
+    console.log('[tabela] mata-mata no ar');
+    return true;
   }
   const tituloDe = (grupo: string) => `${champ || 'CLASSIFICAÇÃO'}${grupo ? ` · ${grupo}` : ''}`.toUpperCase();
 
@@ -200,7 +269,20 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
         const lv = live.get(g.id);
         return { id: g.id, home: g.home.name, away: g.away.name, date: g.date, homeScore: lv?.home ?? g.homeScore, awayScore: lv?.away ?? g.awayScore, finished: g.finished, manual: !!lv?.manual, league: isLeague(g) };
       });
-  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), groups: opcoes(), others: others(), pending: !!pendingShow }));
+  app.get('/api/tabela', (_req, res) => res.json({ ok: true, ...cfg, champ, error, table: table(), groups: opcoes(), chave: chave(), empates: empates(), others: others(), pending: !!pendingShow }));
+  /** jogos do mata-mata encerrados empatados (pênaltis): o operador diz quem passou */
+  function empates() {
+    return games.filter((g) => !isLeague(g) && faseDe(g) >= 0 && g.finished && real(g.home) && real(g.away) && g.homeScore === g.awayScore)
+      .map((g) => ({ id: g.id, home: g.home.name, away: g.away.name, placar: `${g.homeScore} x ${g.awayScore}`, passou: cfg.vencedores?.[String(g.id)] ?? null }));
+  }
+  app.post('/api/tabela/vencedor', (req, res) => {
+    const id = String(req.body?.id ?? '');
+    const side = req.body?.side === 'away' ? 'away' : req.body?.side === 'home' ? 'home' : null;
+    cfg.vencedores = { ...(cfg.vencedores ?? {}) };
+    if (side) cfg.vencedores[id] = side; else delete cfg.vencedores[id];
+    save();
+    res.json({ ok: true });
+  });
   app.post('/api/tabela/cfg', (req, res) => {
     const b = req.body ?? {};
     if (typeof b.auto === 'boolean') cfg.auto = b.auto;
@@ -228,6 +310,7 @@ export function registerTabela(app: Express, deps: { get: () => OverlayState; cu
   app.post('/api/tabela/show', (req, res) => {
     const gs = opcoes();
     const g = gs.find((x) => x.name === String(req.body?.grupo ?? '')) ?? gs[0];
+    if (g.name === MATA) return res.json(showChave() ? { ok: true, grupo: MATA } : { ok: false, error: 'o mata-mata ainda não começou' });
     show(g.rows, g.rows, undefined, g.name);
     res.json({ ok: true, grupo: g.name });
   });

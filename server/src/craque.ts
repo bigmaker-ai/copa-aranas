@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Express } from 'express';
 import type { Craque, CraqueCand, OverlayState, Side } from '@aranas/shared';
 
@@ -6,7 +8,12 @@ import type { Craque, CraqueCand, OverlayState, Side } from '@aranas/shared';
  *  1) MOSTRAR: entra o selo "CRAQUE DO JOGO" (troféu + Copa Aranãs) com o rodízio de patrocinadores do lado
  *  2) cada voto falado → escolhe o jogador no app: entra o card (foto + nº de votos); voto no mesmo = +1
  *  3) REVELAR: o mais votado ganha a animação do troféu (empate → o operador escolhe quem)
+ *  4) ELEITOS: cada revelado fica salvo na lista do jogo (pode ter mais de um craque por jogo) — dá pra
+ *     abrir outra votação sem perder os eleitos e mostrar SÓ a animação do troféu de qualquer um depois
  */
+
+const ELEITOS_FILE = path.resolve(process.cwd(), 'craque-eleitos.json');
+type Eleito = CraqueCand & { at: number };
 export function registerCraque(
   app: Express,
   deps: { get: () => OverlayState; patch: (p: Partial<OverlayState>) => void },
@@ -15,8 +22,23 @@ export function registerCraque(
   const cur = (): Craque => deps.get().craque ?? vazio();
   const set = (c: Craque) => deps.patch({ craque: c } as Partial<OverlayState>);
   const idOf = (team: Side, name: string, number?: number) => `${team}-${number ?? ''}-${name}`.toLowerCase().replace(/\s+/g, '_');
+  /** o jogo = os dois times + o dia (os eleitos de cada jogo ficam separados) */
+  const jogo = () => { const t = deps.get().teams; const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}|${t?.home?.name ?? ''}|${t?.away?.name ?? ''}`; };
+  const lerEleitos = (): Record<string, Eleito[]> => { try { return JSON.parse(fs.readFileSync(ELEITOS_FILE, 'utf8')); } catch { return {}; } };
+  const eleitos = (): Eleito[] => lerEleitos()[jogo()] ?? [];
+  function salvaEleito(c: CraqueCand) {
+    const todos = lerEleitos();
+    const k = jogo();
+    const l = (todos[k] ?? []).filter((x) => x.id !== c.id);
+    l.push({ ...c, at: Date.now() });
+    todos[k] = l;
+    // só os últimos 30 jogos
+    const ks = Object.keys(todos);
+    for (const old of ks.slice(0, Math.max(0, ks.length - 30))) delete todos[old];
+    fs.writeFileSync(ELEITOS_FILE, JSON.stringify(todos, null, 1));
+  }
 
-  app.get('/api/craque', (_req, res) => res.json({ ok: true, craque: cur() }));
+  app.get('/api/craque', (_req, res) => res.json({ ok: true, craque: cur(), eleitos: eleitos() }));
 
   /** mostrar / esconder o selo (mantém os votos) */
   app.post('/api/craque/mostrar', (req, res) => {
@@ -65,12 +87,31 @@ export function registerCraque(
     }
     if (!c.cands.some((x) => x.id === winnerId)) return res.json({ ok: false, error: 'jogador não está na votação' });
     set({ ...c, on: true, phase: 'vencedor', winnerId, lastId: '', seq: c.seq + 1 });
+    salvaEleito(c.cands.find((x) => x.id === winnerId)!);
     res.json({ ok: true });
   });
 
-  /** zera tudo (nova votação) */
+  /** zera a votação (nova votação) — os ELEITOS continuam salvos */
   app.post('/api/craque/zerar', (_req, res) => {
     set(vazio());
+    res.json({ ok: true });
+  });
+
+  /** só a animação do troféu de um eleito (sem a votação) */
+  app.post('/api/craque/eleito/mostrar', (req, res) => {
+    const e = eleitos().find((x) => x.id === String(req.body?.id ?? ''));
+    if (!e) return res.json({ ok: false, error: 'esse craque não está na lista do jogo' });
+    const c = cur();
+    const { at: _at, ...cand } = e;
+    set({ on: true, phase: 'vencedor', cands: [cand], winnerId: e.id, lastId: '', seq: c.seq + 1 });
+    res.json({ ok: true });
+  });
+  /** tira um eleito da lista (eleito por engano) */
+  app.post('/api/craque/eleito/apagar', (req, res) => {
+    const todos = lerEleitos();
+    const k = jogo();
+    todos[k] = (todos[k] ?? []).filter((x) => x.id !== String(req.body?.id ?? ''));
+    fs.writeFileSync(ELEITOS_FILE, JSON.stringify(todos, null, 1));
     res.json({ ok: true });
   });
 

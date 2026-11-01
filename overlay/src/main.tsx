@@ -4,6 +4,7 @@ import { LineupView } from './LineupView.js';
 import { RefereeView } from './RefereeView.js';
 import { BreakView } from './BreakView.js';
 import { SplitView } from './SplitView.js';
+import { ChatView } from './ChatLayer.js';
 import './styles.css';
 
 // ?view=lineup   -> gráfico de escalação em tela cheia (Browser Source separada)
@@ -38,6 +39,8 @@ createRoot(document.getElementById('root')!).render(
     <BreakView kind={view} />
   ) : view === 'split' ? (
     <SplitView />
+  ) : view === 'chat' ? (
+    <ChatView />
   ) : view === 'lineup' ? (
     <LineupView />
   ) : view === 'referee' ? (

@@ -49,6 +49,8 @@ export function registerMascote(app: Express, deps: {
   get: () => OverlayState;
   patch: (p: Partial<OverlayState>) => void;
   liveScene: () => string;
+  /** motivo da tela estar ocupada (null = livre) — o sorteado não entra em cima de outra coisa */
+  ocupada?: () => Promise<string | null>;
 }) {
   let cfg = lerCfg();
   const salva = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 1));
@@ -198,7 +200,8 @@ export function registerMascote(app: Express, deps: {
     const s = deps.get();
     const prog = await currentProgramScene().catch(() => '');
     // só com o jogo rolando na tela: senão tenta de novo em 30 s
-    if (prog !== deps.liveScene() || !s.clock?.running || s.replay?.active || tocando()) { proximo = Date.now() + 30_000; return; }
+    const ocup = deps.ocupada ? await deps.ocupada().catch(() => 'erro') : null;
+    if (prog !== deps.liveScene() || !s.clock?.running || s.replay?.active || tocando() || ocup) { proximo = Date.now() + 30_000; return; }
     const opc = lista().filter((v) => v.pronto && v.sorteio);
     if (!opc.length) { sorteiaProximo(); return; }
     // não repete o último se tiver outro

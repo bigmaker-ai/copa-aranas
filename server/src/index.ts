@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import {
   displayMs,
   PERIOD_SHORT,
+  PERIOD_DISPLAY_OFFSET_MS,
   isInbound,
   type Cue,
   type InboundMessage,
@@ -22,7 +23,7 @@ import { StateStore } from './state-store.js';
 import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
-import { buildLineupBoard, listRosters, loadRosters, salvarApelido } from './lineup.js';
+import { buildLineupBoard, listRosters, loadRosters, salvarApelido, salvarJogador } from './lineup.js';
 import {
   airSteps,
   backToLive,
@@ -89,6 +90,11 @@ import { registerMusica } from './musica.js';
 import { registerEditorCine } from './editorcine.js';
 import { registerTakeAr, TAKE_SOURCE } from './takear.js';
 import { registerLocucao } from './locucao.js';
+import { registerVirais } from './virais.js';
+import { registerPrevia } from './previa.js';
+import { registerYtChat } from './ytchat.js';
+import { registerTarjas } from './tarjas.js';
+import { fonteYoutube, linkYoutube, registerYoutubeTela, YT_FONTE } from './youtube-tela.js';
 import { registerBatePapo, guardarFonte } from './batepapo.js';
 import { registerMascote } from './mascote.js';
 import { registerRegistro } from './registro.js';
@@ -175,6 +181,22 @@ app.get('/rosters.json', (_req, res) => res.sendFile(path.join(OVERLAY_PUBLIC, '
 /* ─────────────────────── ESCALAÇÃO (lineup board) ─────────────────────── */
 
 app.get('/api/rosters', (_req, res) => res.json({ ok: true, teams: listRosters() }));
+/** corrigir nome/número/posição, acrescentar ou tirar um jogador do elenco — salvo pros próximos jogos
+ *  { slug, orig?, name?, number?, position?, apelido?, remover? } (sem orig = jogador novo) */
+app.post('/api/elenco/jogador', (req, res) => {
+  const b = req.body ?? {};
+  const slug = String(b.slug ?? '');
+  if (!slug) return res.json({ ok: false, error: 'qual time?' });
+  const r = salvarJogador(slug, {
+    orig: b.orig == null || b.orig === '' ? null : Number(b.orig),
+    name: b.name != null ? String(b.name) : undefined,
+    number: b.number == null || b.number === '' ? undefined : Number(b.number),
+    position: b.position != null ? String(b.position) : undefined,
+    apelido: b.apelido != null ? String(b.apelido) : undefined,
+    remover: !!b.remover,
+  });
+  res.json(r.ok ? { ok: true, teams: listRosters() } : r);
+});
 /** apelido de um jogador { slug, number, apelido } (vazio = tira) */
 app.post('/api/apelido', (req, res) => {
   const slug = String(req.body?.slug ?? '');
@@ -1020,8 +1042,39 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
 /** dispara um cue (painel, momentos do jogo, ouvinte do narrador) */
 /** registro do jogo (criado mais abaixo; as deixas antes disso não contam) */
 let registro: ReturnType<typeof registerRegistro> | null = null;
+/* TELA OCUPADA: o autor do gol (e o mascote sorteado) só entram com a tela livre — sem replay, sem outra
+   cena, sem card por cima do jogo (patrocinador, tabela, substituição, período…), sem mascote no ar */
+const CUE_SEG: Record<string, number> = { period: 15, sub: 7.5, card: 6, scorer: 8.5, bench: 10.5, 'hl:enter': 3, table: 10.5, bracket: 12.5, otherGoal: 9.5, goal: 6, 'sponsor:flash': 8 };
+let ocupadaAte = 0;
+let acrescimosVistos = 0;
+async function telaOcupada(): Promise<string | null> {
+  const s = store.get() as OverlayState & { mascote?: { at: number; dur: number } | null };
+  if (s.replay?.active) return 'replay no ar';
+  const live = loadSettings().replay.liveScene;
+  const prog = await currentProgramScene().catch(() => '');
+  if (!prog) return 'OBS sem resposta';
+  if (live && prog !== live) return `outra tela no ar (${prog})`;
+  // faixa de patrocinador dos acréscimos (entra quando os acréscimos aumentam)
+  const acr = s.clock?.stoppageMin ?? 0;
+  if (acr > acrescimosVistos) ocupadaAte = Math.max(ocupadaAte, Date.now() + 6000);
+  acrescimosVistos = acr;
+  if (Date.now() < ocupadaAte) return 'animação na tela';
+  if (s.activeSponsor) return 'logo de patrocinador no placar';
+  if (s.visibility?.lineup) return 'escalação na tela';
+  if (s.visibility?.lowerThird) return 'tarja de nome na tela';
+  if ((s as any).tarja?.on) return 'tarja na tela';
+  if (s.penalties?.active) return 'disputa de pênaltis';
+  if (s.craque?.on) return 'craque do jogo na tela';
+  if (s.mascote && Date.now() - s.mascote.at < s.mascote.dur * 1000 + 500) return 'mascote na tela';
+  if (s.bate?.on) return 'bate-papo no ar';
+  if (s.split?.on) return 'tela dividida no ar';
+  return null;
+}
+
 function fireCue(cue: Cue): void {
   registro?.onCue(cue);
+  const seg = CUE_SEG[cue.name];
+  if (seg) ocupadaAte = Math.max(ocupadaAte, Date.now() + seg * 1000);
   if (cue.name === 'sponsor:flash') return rotations.showRandomSponsor(true);
   if (cue.name === 'nameSwap:flash') return rotations.flashName();
   const changed = visibilityPatchFor(cue);
@@ -1219,6 +1272,7 @@ registerMascote(app, {
   get: () => store.get(),
   patch: (p) => broadcastState(store.patch(p as any)),
   liveScene: () => loadSettings().replay.liveScene,
+  ocupada: () => telaOcupada(),
 });
 const dividida = registerDividida(app, {
   overlayBase: 'http://127.0.0.1:5173',
@@ -1227,26 +1281,41 @@ const dividida = registerDividida(app, {
   patch: (p) => broadcastState(store.patch(p as any)),
   airLock,
   fonte: async (f) => {
-    // COMENTÁRIOS DO YOUTUBE (chat ao vivo da transmissão deste jogo) do lado do jogo
+    // COMENTÁRIOS DO YOUTUBE do lado do jogo: a NOSSA página (overlay ?view=chat — cada comentário entra
+    // animado). Antes era a página do chat do YouTube dentro do OBS, que travava no meio do jogo.
     if (f === 'chat') {
-      const vid = youtube.videoIdAtual();
-      if (!vid) return { error: 'salve o link da transmissão do YouTube deste jogo (painel → YouTube)' };
-      const CHAT = '[CA] Chat do YouTube';
-      const settings = {
-        url: `https://www.youtube.com/live_chat?is_popout=1&dark_theme=1&v=${vid}`, width: 760, height: 428, fps: 30, reroute_audio: false, shutdown: false,
-        // só as mensagens, letra grande, fundo escuro da Copa
-        css: 'html,body{background:#0b120e !important;overflow:hidden !important} body{zoom:1.25} yt-live-chat-renderer{background:transparent !important} '
-          + 'yt-live-chat-header-renderer,#panel-pages,yt-live-chat-message-input-renderer,#ticker,yt-live-chat-viewer-engagement-message-renderer,#chat-messages > #contents > #ticker{display:none !important} '
-          + '#author-name{color:#33e02a !important;font-size:15px !important;font-weight:700 !important} #message{color:#fff !important;font-size:18px !important;line-height:1.35 !important} #author-photo{width:28px !important;height:28px !important}',
-      };
+      if (!youtube.videoIdAtual()) return { error: 'salve o link da transmissão do YouTube deste jogo (painel → YouTube)' };
+      const CHAT = '[CA] Comentários do YouTube';
+      const settings = { url: 'http://127.0.0.1:5173/?view=chat', width: 890, height: 501, fps: 30, reroute_audio: false, shutdown: false, css: 'body{background:transparent;margin:0;overflow:hidden}' };
       try {
         const obs = await obsRaw();
         const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
-        // na cena de APOIO: a tela dividida tira e põe as imagens — sem isso o OBS apagava o chat
+        // na cena de APOIO: a tela dividida tira e põe as imagens — sem isso o OBS apagava a fonte
         if (!ins.includes(CHAT)) await guardarFonte(CHAT, { inputKind: 'browser_source', inputSettings: settings });
         else { await obs.call('SetInputSettings', { inputName: CHAT, inputSettings: settings as any, overlay: true }); await guardarFonte(CHAT); }
-      } catch (e) { return { error: `não consegui abrir o chat no OBS: ${(e as Error).message}` }; }
+      } catch (e) { return { error: `não consegui abrir os comentários no OBS: ${(e as Error).message}` }; }
       return { source: CHAT, label: 'COMENTÁRIOS' };
+    }
+    // VÍDEO DO YOUTUBE (o link colado no app) do lado do jogo
+    if (f === 'youtube') {
+      const v = linkYoutube(ytela.link());
+      if (!v) return { error: 'cole o link do vídeo do YouTube primeiro (aba Telas)' };
+      try { await fonteYoutube(v, 'guardar', guardarFonte); } catch (e) { return { error: `não consegui abrir o vídeo no OBS: ${(e as Error).message}` }; }
+      return { source: YT_FONTE, label: 'YOUTUBE' };
+    }
+    // MELHORES MOMENTOS de um lado (o vídeo pronto: o do jogo, senão o do 1º tempo) e o jogo do outro
+    if (f === 'melhores') {
+      const hl = lances.hlFile('jogo') ?? lances.hlFile('1T') ?? lances.hlLatest()?.file;
+      if (!hl || !fs.existsSync(hl)) return { error: 'os melhores momentos ainda não foram gerados (aba Replay → Melhores momentos)' };
+      const HL = '[CA] Melhores momentos · dividida';
+      const settings = { local_file: hl, is_local_file: true, looping: false, restart_on_activate: true, close_when_inactive: true, hw_decode: true };
+      try {
+        const obs = await obsRaw();
+        const ins = ((await obs.call('GetInputList')) as any).inputs.map((i: any) => i.inputName) as string[];
+        if (!ins.includes(HL)) await guardarFonte(HL, { inputKind: 'ffmpeg_source', inputSettings: settings });
+        else { await obs.call('SetInputSettings', { inputName: HL, inputSettings: settings as any, overlay: true }); await guardarFonte(HL); }
+      } catch (e) { return { error: `não consegui abrir os melhores momentos no OBS: ${(e as Error).message}` }; }
+      return { source: HL, label: 'MELHORES MOMENTOS' };
     }
     // take do cinegrafista (vídeo gravado) entrando como imagem de câmera
     if (f === 'take') return { source: TAKE_SOURCE, label: 'TAKE' };
@@ -1331,6 +1400,13 @@ function onMatchEvent(ev: import('@aranas/shared').MatchEvent, heardAt?: number)
 
 /* gravação do jogo inteiro (backup) em partes — aparecem no Replay Studio */
 const gravacao = registerGravacao(app, { get: () => store.get() });
+/* VIRAIS: lance que pode viralizar → recorte do programa (agora ou os últimos 20 s…3 min), deitado e em pé */
+registerVirais(app, { gravacao, get: () => store.get() });
+/* PRÉVIA: foto pequena do que está no ar, pra aba Prévia do app (uma foto pra todos) */
+registerPrevia(app);
+/* VÍDEO DO YOUTUBE no ar (tela cheia com som, ou do lado do jogo na tela dividida) */
+const ytela = registerYoutubeTela(app, { liveScene: () => loadSettings().replay.liveScene, airLock });
+app.post('/api/ytela/link', (req, res) => res.json(ytela.set(String(req.body?.link ?? '')) ? { ok: true } : { ok: false, error: 'link do YouTube inválido' }));
 /* LOCUÇÃO DO PATROCINADOR: grava o trecho do programa (tela do patrocinador + voz) com o nome da empresa */
 registerLocucao(app, {
   gravacao,
@@ -1391,8 +1467,8 @@ const craque = registerCraque(app, { get: () => store.get(), patch: (p) => broad
 const artilheiro = registerArtilheiro(app, {
   get: () => store.get(),
   cue: fireCue,
-  program: () => currentProgramScene(),
   replayActive: () => !!(store.get() as any).replay?.active,
+  ocupada: telaOcupada,
   // corrigiu o nome no "Autor do gol" → corrige também no registro dos gols
   rename: (team, minute, player, number) => {
     const log = [...(store.get().goalsLog ?? [])];
@@ -1403,6 +1479,25 @@ const artilheiro = registerArtilheiro(app, {
     if (k < 0) k = log.map((g) => `${g.team}|${g.minute}`).lastIndexOf(`${team}|${min}`);
     if (k >= 0) { log[k] = { ...log[k], player: player || undefined, number }; broadcastState(store.patch({ goalsLog: log } as any)); }
   },
+});
+
+/* ⚙ CRONÔMETRO pelo app: acertar o tempo que aparece no placar (ex. 23:10), ±1 min/±10 s, pausar/continuar */
+app.get('/api/relogio', (_req, res) => { const c = store.get().clock; res.json({ ok: true, ms: displayMs(c), running: c.running, period: c.period }); });
+app.post('/api/relogio', (req, res) => {
+  const b = req.body ?? {};
+  const c = store.get().clock;
+  const aplica = (op: Parameters<typeof store.clock>[0]) => { const ns = store.clock(op); broadcastState(ns); return ns.clock; };
+  if (b.acao === 'start') return res.json({ ok: true, clock: aplica({ action: 'start' }) });
+  if (b.acao === 'pause') return res.json({ ok: true, clock: aplica({ action: 'pause' }) });
+  if (b.acao === 'set' || b.acao === 'somar') {
+    if (c.period === 'PRE' || c.period === 'HT' || c.period === 'FT') return res.json({ ok: false, error: 'o jogo não está em andamento (comece o tempo primeiro)' });
+    const alvo = b.acao === 'set' ? Number(b.ms) : displayMs(c) + Number(b.ms);
+    if (!Number.isFinite(alvo) || alvo < 0) return res.json({ ok: false, error: 'tempo inválido' });
+    // o que aparece = início da fase (0 no 1º tempo, 45' no 2º…) + o que passou na fase
+    const fase = Math.max(0, alvo - (PERIOD_DISPLAY_OFFSET_MS[c.period] ?? 0));
+    return res.json({ ok: true, clock: aplica({ action: 'set', ms: fase }) });
+  }
+  res.json({ ok: false, error: 'ação inválida' });
 });
 
 /* momentos do jogo (início/intervalo/fim/gol/cartão/substituição) + ouvinte do narrador */
@@ -1457,6 +1552,10 @@ app.post('/api/match/reset', (_req, res) => {
 });
 /* TRANSMISSÃO NO YOUTUBE: link + chave de cada jogo salvos antes; escolheu o jogo → OBS manda o sinal e abre o Studio */
 const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
+/* COMENTÁRIOS DO YOUTUBE: lidos pelo servidor e desenhados pelo overlay (canto da tela ou tela dividida) */
+registerYtChat(app, { videoId: () => youtube.videoIdAtual(), get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
+/* TARJAS salvas (nome de quem aparece, @instagram, texto) — aba Overlays do app */
+registerTarjas(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 /* atualizar o programa pelo painel (baixa do GitHub e religa) */
 registerAtualizar(app);
 /* REGISTRO DE CADA JOGO (escalação, gols, substituições, cartões, craque) — o iFut só guarda o placar */

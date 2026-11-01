@@ -641,6 +641,16 @@ label.field {
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
 }
+.pl-novo { background: #1d6b2a; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; margin-left: auto; margin-right: 8px; }
+.pl-form { background: #121a22; border: 1px solid #2c3b4a; border-radius: 12px; padding: 12px; margin: 0 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+.pl-form-tit { font-weight: 800; font-size: 14px; }
+.pl-form-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.pl-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9fb0c0; min-width: 0; }
+.pl-form input, .pl-form select { font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2c3b4a; background: #0b1117; color: #fff; min-width: 0; }
+.pl-form button { padding: 10px 14px; border-radius: 10px; font-weight: 700; }
+.pl-form button.primary { background: #22c55e; color: #052; border: 0; }
+.pl-form button.danger { background: transparent; color: #ff8a8d; border: 1px solid #a33; margin-left: auto; }
+.pl-form-err { color: #ff8a8d; font-size: 13px; }
 .sheet-head {
   display: flex;
   align-items: center;

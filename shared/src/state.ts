@@ -282,6 +282,10 @@ export interface OverlayState {
   bate?: { on: boolean; rects: Array<{ x: number; y: number; w: number; h: number }>; at: number };
   /** MASCOTE: animação sem fundo (WebM transparente servido pelo :4000) que toca uma vez por cima do jogo */
   mascote?: { id: string; url: string; at: number; dur: number } | null;
+  /** COMENTÁRIOS DO YOUTUBE: os últimos (o overlay anima os que chegam); modo 'canto' = pequenos na tela do jogo */
+  ytchat?: { modo: 'off' | 'canto'; msgs: Array<{ id: string; autor: string; texto: string; foto?: string; at: number; super?: string }> };
+  /** TARJAS da aba Overlays: nome de quem aparece, @instagram… (várias ao mesmo tempo não; uma por vez) */
+  tarja?: { on: boolean; titulo: string; sub?: string; tipo: 'nome' | 'instagram' | 'texto'; at: number } | null;
   /** jogo configurado pelo calendário do iFut (rodada, estádio, horário) */
   match?: MatchInfo;
   visibility: Visibility;

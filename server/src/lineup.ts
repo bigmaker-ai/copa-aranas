@@ -15,6 +15,10 @@ interface RosterPlayer {
   apelido?: string;
   /** o "nome curto" original do iFut (sobrenome) */
   sobrenome?: string;
+  /** número de cadastro (antes de corrigir no app) — a chave dos ajustes */
+  orig?: number;
+  /** jogador acrescentado no app (não vem do iFut) */
+  novo?: boolean;
 }
 interface RosterCoach {
   name: string;
@@ -43,6 +47,7 @@ export function loadRosters(): void {
     let raw = fs.readFileSync(ROSTERS_PATH, 'utf8');
     if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
     ROSTERS = JSON.parse(raw);
+    aplicaAjustes();
     // APELIDOS: o que o narrador fala ("Bolacha") no lugar do sobrenome do iFut — vale pra escalação, telas e app
     const ap = lerApelidos();
     for (const r of Object.values(ROSTERS)) for (const p of r.players) {
@@ -55,6 +60,85 @@ export function loadRosters(): void {
     console.warn('[lineup] rosters.json não encontrado — rode: node scripts/build-rosters.mjs');
     ROSTERS = {};
   }
+}
+
+/* AJUSTES DO ELENCO feitos no app (nome/número/posição errados no iFut, jogador que não está lá):
+   ficam em elenco-ajustes.json e valem pra todos os jogos (o rosters.json do iFut não é mexido) */
+const AJUSTES_PATH = path.resolve(process.cwd(), 'elenco-ajustes.json');
+type Ajuste = { name?: string; number?: number; position?: string; removido?: boolean };
+type AjustesTime = { edits?: Record<string, Ajuste>; novos?: Array<{ name: string; number: number; position: string }> };
+const lerAjustes = (): Record<string, AjustesTime> => { try { return JSON.parse(fs.readFileSync(AJUSTES_PATH, 'utf8')); } catch { return {}; } };
+/** nome curto pro card (último sobrenome; ignora conectivos) — igual ao build-rosters */
+function shortName(full: string) {
+  const toks = full.split(/\s+/).filter(Boolean);
+  const skip = new Set(['da', 'de', 'do', 'das', 'dos', 'e', 'di', 'del']);
+  const meaningful = toks.filter((t) => !skip.has(t.toLowerCase()));
+  return (meaningful[meaningful.length - 1] ?? toks[toks.length - 1] ?? full).toUpperCase();
+}
+function aplicaAjustes() {
+  const aj = lerAjustes();
+  for (const [slug, a] of Object.entries(aj)) {
+    const r = ROSTERS[slug];
+    if (!r) continue;
+    r.players = r.players
+      .map((p) => {
+        const e = a.edits?.[String(p.number)];
+        const q: RosterPlayer = { ...p, orig: p.number };
+        if (!e) return q;
+        if (e.removido) return null;
+        if (e.name) { q.name = e.name; q.short = shortName(e.name); }
+        if (e.number != null) q.number = e.number;
+        if (e.position) q.position = e.position;
+        return q;
+      })
+      .filter((p): p is RosterPlayer => !!p);
+    for (const n of a.novos ?? []) r.players.push({ number: n.number, name: n.name, short: shortName(n.name), age: null, position: n.position || '', photo: '', orig: n.number, novo: true });
+  }
+}
+/**
+ * editar/acrescentar/tirar um jogador do elenco (vale pros próximos jogos).
+ * `orig` = o número de cadastro (ou de quando foi acrescentado); sem `orig` = jogador novo.
+ */
+export function salvarJogador(slug: string, j: { orig?: number | null; name?: string; number?: number; position?: string; apelido?: string; remover?: boolean }): { ok: boolean; error?: string } {
+  const r = ROSTERS[slug];
+  if (!r) return { ok: false, error: 'time sem elenco cadastrado' };
+  const aj = lerAjustes();
+  const t: AjustesTime = (aj[slug] ??= {});
+  t.edits ??= {};
+  t.novos ??= [];
+  const name = (j.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const number = j.number != null && Number.isFinite(Number(j.number)) ? Math.round(Number(j.number)) : undefined;
+  if (number != null && (number < 0 || number > 999)) return { ok: false, error: 'número inválido' };
+  const atual = j.orig != null ? r.players.find((p) => (p.orig ?? p.number) === j.orig) : undefined;
+  if (j.orig != null && !atual) return { ok: false, error: 'jogador não encontrado' };
+  // número repetido no mesmo time
+  if (number != null && r.players.some((p) => p.number === number && p !== atual)) return { ok: false, error: `já tem o nº ${number} nesse time` };
+  if (!atual) {
+    if (!name || number == null) return { ok: false, error: 'diga o nome e o número' };
+    t.novos.push({ name: name.toUpperCase(), number, position: j.position ?? '' });
+  } else if (atual.novo) {
+    const i = t.novos.findIndex((n) => n.number === atual.orig);
+    if (j.remover) t.novos.splice(i, 1);
+    else if (i >= 0) t.novos[i] = { name: name ? name.toUpperCase() : t.novos[i].name, number: number ?? t.novos[i].number, position: j.position ?? t.novos[i].position };
+  } else {
+    const k = String(atual.orig ?? atual.number);
+    const e: Ajuste = { ...(t.edits[k] ?? {}) };
+    if (j.remover) e.removido = true;
+    if (name) e.name = name.toUpperCase();
+    if (number != null) e.number = number;
+    if (j.position) e.position = j.position;
+    t.edits[k] = e;
+  }
+  fs.writeFileSync(AJUSTES_PATH, JSON.stringify(aj, null, 1));
+  if (j.apelido != null && !j.remover) {
+    const a = lerApelidos();
+    const key = `${slug}#${number ?? atual?.number}`;
+    const v = j.apelido.trim().slice(0, 24);
+    if (v) a[key] = v; else delete a[key];
+    fs.writeFileSync(APELIDOS_PATH, JSON.stringify(a, null, 1));
+  }
+  loadRosters();
+  return { ok: true };
 }
 
 const APELIDOS_PATH = path.resolve(process.cwd(), 'apelidos.json');
@@ -79,6 +163,8 @@ export function listRosters() {
     city: META[r.slug]?.city ?? '',
     logo: META[r.slug]?.logo ?? `/logos/${r.slug}.png`,
     players: r.players.map((p) => ({
+      orig: p.orig ?? p.number,
+      novo: !!p.novo,
       number: p.number,
       name: p.name,
       short: p.short,
