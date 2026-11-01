@@ -13,6 +13,9 @@ const destino = path.resolve(process.argv[2]);
 const PUB = path.resolve('../overlay/public');
 const AQUI = path.resolve('../site-times');
 
+/* escudos gravados no sistema com nome diferente do time */
+const ESCUDO: Record<string, string> = { 'guinda-f-c': '/logos/guinda.png', 'the-dogs': '/logos/thr-dogs.png' };
+
 const achaArquivo = (f: string) => [f, f.replace(/\.png$/i, '.jpg'), f.replace(/\.jpe?g$/i, '.png')].find((x) => fs.existsSync(x));
 function imagem(url: string, saida: string, lado: number, quadrada: boolean): boolean {
   const rel = decodeURIComponent(url).replace(/^\//, '');
@@ -33,11 +36,12 @@ const times = listRosters().slice().sort((a, b) => a.name.localeCompare(b.name, 
 const indice = [];
 let semFoto = 0;
 for (const t of times) {
-  const logo = imagem(t.logo, path.join(destino, 'logos', `${t.slug}.png`), 128, false) ? `logos/${t.slug}.png` : '';
+  const logo = imagem(ESCUDO[t.slug] ?? t.logo, path.join(destino, 'logos', `${t.slug}.png`), 128, false) ? `logos/${t.slug}.png` : '';
+  if (!logo) console.log(`sem escudo: ${t.name}`);
   const players = t.players.map((p, i) => {
     const arq = `fotos/${t.slug}/${i}.jpg`;
     const tem = !!p.photo && imagem(p.photo, path.join(destino, arq), 200, true);
-    if (p.photo && !tem) semFoto++;
+    if (p.photo && !tem) { semFoto++; console.log(`sem foto: ${t.name} ${p.number} ${p.name} (${p.photo})`); }
     return { orig: p.orig, number: p.number, name: p.name, position: p.position ?? '', photo: tem ? arq : '' };
   });
   fs.writeFileSync(path.join(destino, 'dados', `${t.slug}.json`), JSON.stringify({ slug: t.slug, name: t.name, city: t.city, logo, players, coaches: t.coaches.map((c) => ({ name: c.name })) }));
