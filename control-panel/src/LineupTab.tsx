@@ -47,13 +47,13 @@ interface RPlayer {
   photo: string;
   apelido?: string;
   sobrenome?: string;
-  /** número de cadastro (a chave pra corrigir no servidor) */
-  orig?: number;
+  /** identidade do cadastro (a chave pra corrigir no servidor; o iFut repete número) */
+  orig?: string;
   /** acrescentado no app (não veio do iFut) */
   novo?: boolean;
 }
 /** o que o formulário de jogador manda pro servidor */
-export interface JogadorForm { orig: number | null; name: string; number: string; apelido: string; position: string; remover?: boolean }
+export interface JogadorForm { orig: string | null; name: string; number: string; apelido: string; position: string; remover?: boolean }
 /** minúsculo e sem acento ("João" acha com "joao") */
 const semAcento = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 interface RTeam {
@@ -115,7 +115,7 @@ function PlayerPicker({
   /** corrigir/acrescentar/tirar jogador (salvo pros próximos jogos); devolve o erro ou null */
   onSalvar?: (j: JogadorForm) => Promise<string | null>;
   /** foto nova do jogador (já reduzida, JPEG em dataURL); devolve o erro ou null */
-  onFoto?: (orig: number, dataUrl: string) => Promise<string | null>;
+  onFoto?: (orig: string, dataUrl: string) => Promise<string | null>;
   players: RPlayer[];
   photoSrc: (path: string) => string;
   role: string | null; // role do slot, ou null = banco
@@ -133,11 +133,12 @@ function PlayerPicker({
   const [tirarArm, setTirarArm] = useState(false);
   // foto em tamanho grande (toque na foto)
   const [zoom, setZoom] = useState<RPlayer | null>(null);
+  const atual = currentNum != null ? players.find((p) => p.number === currentNum) : undefined;
   const posicoes = useMemo(() => [...new Set(players.map((p) => p.position).filter(Boolean))].sort(), [players]);
   const abre = (p: RPlayer | null) => {
     setEditErr('');
     setTirarArm(false);
-    setEdit(p ? { orig: p.orig ?? p.number, name: p.name, number: String(p.number), apelido: p.apelido ?? '', position: p.position } : { orig: null, name: q.trim(), number: '', apelido: '', position: wantPos ?? '' });
+    setEdit(p ? { orig: p.orig ?? String(p.number), name: p.name, number: String(p.number), apelido: p.apelido ?? '', position: p.position } : { orig: null, name: q.trim(), number: '', apelido: '', position: wantPos ?? '' });
   };
   const salva = async (remover = false) => {
     if (!edit || !onSalvar) return;
@@ -183,14 +184,25 @@ function PlayerPicker({
             <img src={photoFull ? photoFull(zoom.photo) : photoSrc(zoom.photo)} alt="" onError={(e) => { const i = e.currentTarget; if (!i.dataset.f) { i.dataset.f = '1'; i.src = photoSrc(zoom.photo); } }} />
             <b>{zoom.number} · {zoom.apelido || zoom.name}</b>
             {zoom.apelido && <span>{zoom.name}</span>}
-            <small>{zoom.position} · toque pra fechar</small>
+            <small>{zoom.position} · toque na tela pra fechar</small>
+            {onSalvar && <button className="pl-zoom-edit" onClick={(e) => { e.stopPropagation(); const p = zoom; setZoom(null); abre(p); }}>✏️ editar nome, número e foto</button>}
+          </div>
+        )}
+        {/* o jogador que já está nesta posição: foto maior + lápis */}
+        {!edit && atual && (
+          <div className="pl-atual">
+            <span className="pl-atual-foto" onClick={() => { if (atual.photo) setZoom(atual); }}>
+              {atual.photo ? <img src={photoSrc(atual.photo)} alt="" /> : atual.number}
+            </span>
+            <span className="pl-atual-nome"><small className="muted">nesta posição</small><b>{atual.number} · {atual.apelido || atual.name}</b></span>
+            {onSalvar && <button className="pl-atual-edit" title="editar nome, número e foto" onClick={() => abre(atual)}>✏️</button>}
           </div>
         )}
         {edit && (
           <div className="pl-form">
             <div className="pl-form-tit">{edit.orig == null ? 'Novo jogador (fica salvo no elenco)' : 'Corrigir jogador (vale pros próximos jogos)'}</div>
             {(() => {
-              const p = edit.orig != null ? players.find((x) => (x.orig ?? x.number) === edit.orig) : undefined;
+              const p = edit.orig != null ? players.find((x) => x.orig === edit.orig) : undefined;
               return (
                 <div className="pl-form-row" style={{ alignItems: 'center' }}>
                   {p?.photo ? <img className="pl-form-foto" src={photoSrc(p.photo)} alt="" title="ver grande" onClick={() => setZoom(p)} /> : <div className="pl-form-foto pl-sem-foto">{edit.number || '?'}</div>}
@@ -251,26 +263,25 @@ function PlayerPicker({
             const match = !!wantPos && p.position === wantPos;
             return (
               <button
-                key={p.number}
+                key={p.orig ?? p.number}
                 className={`sheet-item${used ? ' used' : ''}`}
-                onClick={() => onPick(p.number)}
+                onClick={(e) => {
+                  // foto = ver grande · lápis = editar · o resto da linha = escolher o jogador
+                  const alvo = e.target as HTMLElement;
+                  if (alvo.closest('.si-edit')) return abre(p);
+                  if (alvo.closest('.si-pic') && p.photo) return setZoom(p);
+                  onPick(p.number);
+                }}
               >
                 <span className="si-num">{p.number}</span>
-                <span className="si-pic" title="ver a foto grande" onClick={(e) => { if (!p.photo) return; e.stopPropagation(); setZoom(p); }}>
+                <span className="si-pic" title="ver a foto grande">
                   {p.photo ? <img src={photoSrc(p.photo)} alt="" loading="lazy" /> : null}
                 </span>
                 <span className="si-name">
                   {p.apelido ? <><b>{p.apelido}</b> <small className="muted">({p.name})</small></> : p.name}
                   {p.novo && <small className="muted"> · novo</small>}
-                  {onSalvar && (
-                    <span
-                      role="button"
-                      title="corrigir nome, número, apelido ou posição"
-                      style={{ marginLeft: 8, opacity: 0.75, cursor: 'pointer' }}
-                      onClick={(e) => { e.stopPropagation(); abre(p); }}
-                    >✎ editar</span>
-                  )}
                 </span>
+                {onSalvar && <span className="si-edit" role="button" title="corrigir nome, número, apelido, posição ou foto">✏️</span>}
                 <span className={`si-tag${match ? ' ok' : ''}`}>{used ? 'escalado' : p.position}</span>
               </button>
             );
@@ -891,7 +902,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           }}
           onSalvar={async (j) => {
             if (!team) return 'escolha o time primeiro';
-            const antes = j.orig != null ? team.players.find((p) => (p.orig ?? p.number) === j.orig)?.number : undefined;
+            const antes = j.orig != null ? team.players.find((p) => p.orig === j.orig)?.number : undefined;
             const d = await fetch(`${HTTP}/api/elenco/jogador`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: team.slug, ...j }) })
               .then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
             if (!d.ok) return d.error ?? 'não deu certo';

@@ -665,6 +665,7 @@
       </div>
       <div class="msGrid" id="msGrid"><div class="hint">carregando…</div></div>
       <button id="msParar" style="width:100%;margin-top:10px">⏹ tirar o mascote da tela</button>
+      <button id="msAtualizar" style="width:100%;margin-top:8px">🔄 atualizar (procurar vídeos novos na pasta)</button>
       <div class="msg" id="msMsg"></div>
       <div class="hint" style="margin-top:8px">Vídeo novo na pasta <b>00 - Arquivos/13 - Mascote/Videos</b> aparece aqui sozinho (o PC tira o verde em ~20 s); apagou da pasta, some daqui.</div>
     </div>
@@ -1372,6 +1373,14 @@
   $('msAleat').onchange = msCfg;
   $('msMin').onchange = msCfg;
   $('msMax').onchange = msCfg;
+  $('msAtualizar').onclick = async () => {
+    $('msAtualizar').disabled = true;
+    const r = await api('/api/mascote/atualizar', {});
+    $('msAtualizar').disabled = false;
+    if (!r.ok) return say($('msMsg'), r.error, false);
+    say($('msMsg'), r.novos.length ? `✔ ${r.novos.length} vídeo(s) novo(s) — tirando o fundo verde (uns 30 s cada)` : `✔ nenhum vídeo novo (${r.total} na pasta)`, true);
+    msLoad(true);
+  };
   $('msParar').onclick = async () => { await api('/api/mascote/parar', {}); say($('msMsg'), '✔ saiu da tela', true); msLoad(); };
   setInterval(() => { if (tab === 'ms') msLoad(); }, 4000);
   $('repLiveGame').onclick = () => { if (document.body.classList.contains('embed')) window.open('/replay-mobile?live=1', '_blank'); else location.href = '/replay-mobile?live=1'; };

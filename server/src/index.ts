@@ -190,7 +190,7 @@ app.post('/api/elenco/jogador', (req, res) => {
   const slug = String(b.slug ?? '');
   if (!slug) return res.json({ ok: false, error: 'qual time?' });
   const r = salvarJogador(slug, {
-    orig: b.orig == null || b.orig === '' ? null : Number(b.orig),
+    orig: b.orig == null || b.orig === '' ? null : String(b.orig),
     name: b.name != null ? String(b.name) : undefined,
     number: b.number == null || b.number === '' ? undefined : Number(b.number),
     position: b.position != null ? String(b.position) : undefined,
@@ -204,10 +204,10 @@ app.post('/api/elenco/jogador', (req, res) => {
 app.post('/api/elenco/foto', async (req, res) => {
   const b = req.body ?? {};
   const slug = String(b.slug ?? '').replace(/[^a-z0-9-]/gi, '');
-  const orig = Number(b.orig);
+  const orig = String(b.orig ?? '');
   const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(b.dataUrl ?? ''));
-  if (!slug || !Number.isFinite(orig) || !m) return res.json({ ok: false, error: 'foto inválida' });
-  const nome = `${orig}-app-${Date.now().toString(36)}.jpg`;
+  if (!slug || !orig || !m) return res.json({ ok: false, error: 'foto inválida' });
+  const nome = `app-${Date.now().toString(36)}.jpg`;
   const pub = path.resolve(process.cwd(), '../overlay/public');
   const dir = path.join(pub, 'players', slug), dirR = path.join(pub, 'rostos', 'players', slug);
   fs.mkdirSync(dir, { recursive: true });

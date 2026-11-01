@@ -15,8 +15,8 @@ interface RosterPlayer {
   apelido?: string;
   /** o "nome curto" original do iFut (sobrenome) */
   sobrenome?: string;
-  /** número de cadastro (antes de corrigir no app) — a chave dos ajustes */
-  orig?: number;
+  /** identidade do cadastro (número + nome originais; o iFut repete número) — a chave dos ajustes */
+  orig?: string;
   /** jogador acrescentado no app (não vem do iFut) */
   novo?: boolean;
 }
@@ -80,10 +80,14 @@ function aplicaAjustes() {
   for (const [slug, a] of Object.entries(aj)) {
     const r = ROSTERS[slug];
     if (!r) continue;
+    const antigos = new Set<string>();
     r.players = r.players
       .map((p) => {
-        const e = a.edits?.[String(p.number)];
-        const q: RosterPlayer = { ...p, orig: p.number };
+        const orig = `${p.number}|${p.name}`;
+        let e = a.edits?.[orig];
+        // ajuste salvo no formato antigo (só o número): vale só pro 1º jogador com esse número
+        if (!e && a.edits?.[String(p.number)] && !antigos.has(String(p.number))) { e = a.edits[String(p.number)]; antigos.add(String(p.number)); }
+        const q: RosterPlayer = { ...p, orig };
         if (!e) return q;
         if (e.removido) return null;
         if (e.name) { q.name = e.name; q.short = shortName(e.name); }
@@ -93,14 +97,14 @@ function aplicaAjustes() {
         return q;
       })
       .filter((p): p is RosterPlayer => !!p);
-    for (const n of a.novos ?? []) r.players.push({ number: n.number, name: n.name, short: shortName(n.name), age: null, position: n.position || '', photo: n.photo ?? '', orig: n.number, novo: true });
+    for (const n of a.novos ?? []) r.players.push({ number: n.number, name: n.name, short: shortName(n.name), age: null, position: n.position || '', photo: n.photo ?? '', orig: `novo:${n.number}`, novo: true });
   }
 }
 /**
  * editar/acrescentar/tirar um jogador do elenco (vale pros próximos jogos).
  * `orig` = o número de cadastro (ou de quando foi acrescentado); sem `orig` = jogador novo.
  */
-export function salvarJogador(slug: string, j: { orig?: number | null; name?: string; number?: number; position?: string; apelido?: string; remover?: boolean; photo?: string }): { ok: boolean; error?: string } {
+export function salvarJogador(slug: string, j: { orig?: string | null; name?: string; number?: number; position?: string; apelido?: string; remover?: boolean; photo?: string }): { ok: boolean; error?: string } {
   const r = ROSTERS[slug];
   if (!r) return { ok: false, error: 'time sem elenco cadastrado' };
   const aj = lerAjustes();
@@ -110,19 +114,20 @@ export function salvarJogador(slug: string, j: { orig?: number | null; name?: st
   const name = (j.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
   const number = j.number != null && Number.isFinite(Number(j.number)) ? Math.round(Number(j.number)) : undefined;
   if (number != null && (number < 0 || number > 999)) return { ok: false, error: 'número inválido' };
-  const atual = j.orig != null ? r.players.find((p) => (p.orig ?? p.number) === j.orig) : undefined;
+  const atual = j.orig != null ? r.players.find((p) => (p.orig ?? `${p.number}|${p.name}`) === j.orig) : undefined;
   if (j.orig != null && !atual) return { ok: false, error: 'jogador não encontrado' };
   // número repetido no mesmo time
-  if (number != null && r.players.some((p) => p.number === number && p !== atual)) return { ok: false, error: `já tem o nº ${number} nesse time` };
+  // (só se MUDOU o número: o iFut repete número, e dá pra corrigir só o nome de quem está repetido)
+  if (number != null && number !== atual?.number && r.players.some((p) => p.number === number && p !== atual)) return { ok: false, error: `já tem o nº ${number} nesse time` };
   if (!atual) {
     if (!name || number == null) return { ok: false, error: 'diga o nome e o número' };
     t.novos.push({ name: name.toUpperCase(), number, position: j.position ?? '' });
   } else if (atual.novo) {
-    const i = t.novos.findIndex((n) => n.number === atual.orig);
+    const i = t.novos.findIndex((n) => `novo:${n.number}` === atual.orig);
     if (j.remover) t.novos.splice(i, 1);
     else if (i >= 0) t.novos[i] = { name: name ? name.toUpperCase() : t.novos[i].name, number: number ?? t.novos[i].number, position: j.position ?? t.novos[i].position, photo: j.photo ?? t.novos[i].photo };
   } else {
-    const k = String(atual.orig ?? atual.number);
+    const k = atual.orig ?? `${atual.number}|${atual.name}`;
     const e: Ajuste = { ...(t.edits[k] ?? {}) };
     if (j.remover) e.removido = true;
     if (name) e.name = name.toUpperCase();
@@ -165,7 +170,7 @@ export function listRosters() {
     city: META[r.slug]?.city ?? '',
     logo: META[r.slug]?.logo ?? `/logos/${r.slug}.png`,
     players: r.players.map((p) => ({
-      orig: p.orig ?? p.number,
+      orig: p.orig ?? `${p.number}|${p.name}`,
       novo: !!p.novo,
       number: p.number,
       name: p.name,

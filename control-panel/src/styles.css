@@ -641,6 +641,7 @@ label.field {
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
 }
+.sheet-head .pl-novo { width: auto; height: auto; min-width: 0; white-space: nowrap; font-size: 13px; }
 .pl-novo { background: #1d6b2a; color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; margin-left: auto; margin-right: 8px; }
 .pl-form { background: #121a22; border: 1px solid #2c3b4a; border-radius: 12px; padding: 12px; margin: 0 12px 10px; display: flex; flex-direction: column; gap: 10px; }
 .pl-form-tit { font-weight: 800; font-size: 14px; }
@@ -659,6 +660,13 @@ label.field {
 .si-pic { cursor: zoom-in; }
 .pl-foto-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 10px; border: 1px solid #2c3b4a; background: #16202a; color: #fff; font-weight: 700; cursor: pointer; }
 .pl-sem-foto { display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 900; color: #cfd8e0; background: #0b1117; }
+.si-edit { flex-shrink: 0; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid #2c3b4a; background: #16202a; font-size: 18px; margin-left: 6px; }
+.pl-atual { display: flex; align-items: center; gap: 12px; margin: 0 12px 10px; padding: 10px 12px; border-radius: 14px; background: #121a22; border: 1px solid #22c55e66; }
+.pl-atual-foto { width: 76px; height: 76px; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #0b1117; border: 2px solid #22c55e; font-size: 30px; font-weight: 900; color: #fff; cursor: zoom-in; }
+.pl-atual-foto img { width: 100%; height: 100%; object-fit: cover; }
+.pl-atual-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
+.pl-atual-edit { flex-shrink: 0; width: 52px; height: 52px; border-radius: 12px; font-size: 22px; padding: 0; }
+.pl-zoom-edit { margin-top: 8px; padding: 14px 18px; border-radius: 12px; border: 0; background: #22c55e; color: #052; font-weight: 800; font-size: 16px; }
 .pl-form-err { color: #ff8a8d; font-size: 13px; }
 .sheet-head {
   display: flex;

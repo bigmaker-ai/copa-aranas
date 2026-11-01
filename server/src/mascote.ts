@@ -23,7 +23,7 @@ const EXT = /\.(mp4|mov|webm|mkv)$/i;
 type Cfg = { aleatorio: boolean; minMin: number; maxMin: number; fora: string[]; vistos: string[] };
 type Meta = { src: string; size: number; mtime: number; dur: number; foto?: number };
 /** versão da foto do app (sobe quando o jeito de fazer a foto muda: refaz só a foto) */
-const FOTO_V = 5;
+const FOTO_V = 6;
 export type Mascote = { id: string; url: string; at: number; dur: number } | null;
 
 const lerCfg = (): Cfg => {
@@ -89,20 +89,25 @@ export function registerMascote(app: Express, deps: {
   /** foto do app: um quadro do meio, RECORTADO onde o mascote está (no vídeo ele fica pequeno no canto) */
   async function foto(id: string, dur: number) {
     const webm = path.join(SAIDA(), `${id}.webm`);
-    const t = String(dur * 0.45);
     // onde tem mascote = onde a transparência não é zero (o decodificador libvpx é o que lê a transparência)
     // decodifica do começo e corta no tempo: pulando direto (-ss) a transparência vem errada nos 1ºs quadros
-    const corta = `trim=start=${t},setpts=PTS-STARTPTS`;
-    // a transparência em 192×108 (1 px = 10 px da tela); a caixa = onde ela passa de 25%
-    const alfa = await new Promise<Buffer>((ok) => {
-      const p = spawn('ffmpeg', ['-v', 'error', '-c:v', 'libvpx-vp9', '-i', webm, '-vf', `${corta},alphaextract,scale=192:108:flags=neighbor`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true });
-      const bufs: Buffer[] = [];
-      p.stdout.on('data', (b) => bufs.push(b));
-      p.on('exit', () => ok(Buffer.concat(bufs)));
-      p.on('error', () => ok(Buffer.alloc(0)));
-    });
+    const cortaEm = (t: number) => `trim=start=${t},setpts=PTS-STARTPTS`;
+    let corta = cortaEm(dur * 0.5);
     let x0 = 192, y0 = 108, x1 = -1, y1 = -1;
-    if (alfa.length >= 192 * 108) for (let j = 0; j < 108; j++) for (let i = 0; i < 192; i++) if (alfa[j * 192 + i] > 64) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
+    // o quadro do MEIO do vídeo; se o mascote não estiver na tela nesse ponto, os pontos mais perto do meio
+    for (const k of [0.5, 0.4, 0.6, 0.3, 0.7]) {
+      corta = cortaEm(dur * k);
+      // a transparência em 192×108 (1 px = 10 px da tela); a caixa = onde ela passa de 25%
+      const alfa = await new Promise<Buffer>((ok) => {
+        const p = spawn('ffmpeg', ['-v', 'error', '-c:v', 'libvpx-vp9', '-i', webm, '-vf', `${corta},alphaextract,scale=192:108:flags=neighbor`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true });
+        const bufs: Buffer[] = [];
+        p.stdout.on('data', (b) => bufs.push(b));
+        p.on('exit', () => ok(Buffer.concat(bufs)));
+        p.on('error', () => ok(Buffer.alloc(0)));
+      });
+      if (alfa.length >= 192 * 108) for (let j = 0; j < 108; j++) for (let i = 0; i < 192; i++) if (alfa[j * 192 + i] > 64) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
+      if (x1 >= 0) break;
+    }
     let [w, h, x, y] = x1 >= 0 ? [(x1 - x0 + 1) * 10, (y1 - y0 + 1) * 10, x0 * 10, y0 * 10] : [1920, 1080, 0, 0];
     const cx = x + w / 2, cy = y + h / 2;
     // folga em volta e formato 16:9 (o cartão do app), sem sair da tela
@@ -217,6 +222,12 @@ export function registerMascote(app: Express, deps: {
     res.json({ ok: true, videos: lista(), aleatorio: cfg.aleatorio, minMin: cfg.minMin, maxMin: cfg.maxMin, proximoEm: cfg.aleatorio && proximo ? Math.max(0, proximo - Date.now()) : null, convertendo, tocando: tocando() ? ((deps.get() as any).mascote as Mascote)?.id : null });
   });
   app.post('/api/mascote/tocar', (req, res) => res.json(tocar(String(req.body?.id ?? ''))));
+  /** botão 🔄 do app: confere a pasta agora (sem esperar a próxima volta da vigia) */
+  app.post('/api/mascote/atualizar', (_req, res) => {
+    vigia();
+    const v = lista();
+    res.json({ ok: true, total: v.length, novos: v.filter((x) => !x.pronto).map((x) => x.nome) });
+  });
   app.post('/api/mascote/parar', (_req, res) => { deps.patch({ mascote: null } as Partial<OverlayState>); res.json({ ok: true }); });
   app.post('/api/mascote/config', (req, res) => {
     const b = req.body ?? {};
