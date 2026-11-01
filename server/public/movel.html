@@ -68,10 +68,49 @@
   [data-ic="previa"] { --m: url(/ui/icons/eye.svg); }
   [data-ic="virais"] { --m: url(/ui/icons/flame.svg); }
   [data-ic="overlays"] { --m: url(/ui/icons/layers.svg); }
-  [data-ic="layers"] { --m: url(/ui/icons/layers.svg); }
+  [data-ic="efeitos"] { --m: url(/ui/icons/volume-2.svg); }
+  .fxSet { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .fxSet::-webkit-scrollbar { display: none; }
+  .fxSet button { flex: 0 0 auto; width: auto; min-height: 40px; padding: 0 14px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+  .fxSet button.on { background: var(--green); color: #041004; border-color: var(--green); }
+  .fxBar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .fxBar input[type=range] { flex: 1; min-width: 0; width: auto; }
+  .fxBar button { flex: 0 0 auto; width: auto; min-height: 40px; padding: 0 12px; }
+  .fxBar .on { background: #ffd45a; color: #241800; border-color: #ffd45a; }
+  .fxGrid { display: grid; grid-template-columns: repeat(var(--fxCols, 3), 1fr); gap: 8px; }
+  .fxCard { position: relative; width: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 2px solid #2a3340; padding: 0; min-height: 0; background: #16202a center/cover no-repeat; display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
+  .fxCard:active { transform: scale(.95); }
+  .fxCard .em { font-size: calc(90px / var(--fxCols, 3) * 1.6); line-height: 1; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+  .fxCard.foto .em { position: absolute; right: 4px; top: 4px; font-size: calc(60px / var(--fxCols, 3) * 1.6); }
+  .fxCard .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 6px; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; font-weight: 800; font-size: calc(13px + 9px / var(--fxCols, 3)); line-height: 1.15; text-align: left; }
+  .fxCard .us { position: absolute; left: 5px; top: 5px; background: rgba(0,0,0,.6); color: #ffd45a; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 8px; }
+  .fxCard .fix { position: absolute; left: 5px; bottom: auto; top: 5px; font-size: 16px; filter: drop-shadow(0 1px 3px #000); }
+  .fxCard.fixado { border-color: #ffd45a; }
+  .fxCard.fixado .us { left: 26px; }
+  .fxCard.segura { transform: scale(.92); transition: transform .5s; }
+  .fxCard.toca { border-color: var(--green); box-shadow: 0 0 0 3px var(--green), 0 0 22px var(--green); }
+  .fxCard.edit::after { content: "✎"; position: absolute; left: 6px; bottom: 6px; display: none; }
+  .fxGrid.organizar .fxCard { border-style: dashed; border-color: #ffd45a; }
+  .fxEd { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.7); display: none; align-items: flex-end; }
+  .fxEd.on { display: flex; }
+  .fxEd > div { width: 100%; max-height: 92vh; overflow: auto; background: var(--bg, #0b1110); border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .fxPrev { width: 110px; height: 110px; border-radius: 14px; background: #16202a center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 54px; flex: 0 0 auto; border: 2px solid #2a3340; }
+  .fxSetEd { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fxSetEd button { width: auto; min-height: 38px; padding: 0 12px; border-radius: 19px; font-size: 13px; }
+  .fxSetEd button.on { background: var(--green); color: #041004; border-color: var(--green); }  [data-ic="layers"] { --m: url(/ui/icons/layers.svg); }
   [data-ic="history"] { --m: url(/ui/icons/history.svg); }
   [data-ic="goal"] { --m: url(/ui/icons/goal.svg); }
   [data-ic="clapperboard"] { --m: url(/ui/icons/clapperboard.svg); }
+  .tmTema { border-top: 1px solid #1d2630; padding: 8px 0; }
+  .tmTema:first-child { border-top: 0; }
+  .tmHead { display: flex; gap: 8px; align-items: center; }
+  .tmHead .nm { flex: 1; font-weight: 800; font-size: 15px; min-width: 0; }
+  .tmHead .nm small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .tmHead button { width: auto; min-height: 42px; padding: 0 12px; }
+  .tmThumbs { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; }
+  .tmThumbs .tk { flex: 0 0 auto; width: 120px; display: flex; flex-direction: column; gap: 4px; }
+  .tmThumbs img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; background: #000; }
+  .tmThumbs button { width: 100%; min-height: 34px; padding: 0 4px; font-size: 12px; }
   .ytcMsg { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid #1d2630; font-size: 13px; }
   .ytcMsg b { color: var(--green); }
   .ovTipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -80,7 +119,8 @@
   .ovItem:first-child { border-top: 0; }
   .ovItem .t { flex: 1; font-weight: 700; font-size: 14px; line-height: 1.25; word-break: break-word; }
   .ovItem .t small { display: block; color: var(--muted); font-weight: 500; }
-  .ovItem button { min-height: 42px; padding: 0 12px; }
+  .ovItem button { flex: 0 0 auto; width: auto; min-height: 42px; padding: 0 12px; }
+  .ovItem .t { min-width: 0; }
   .ovItem.on .t { color: var(--green); }
   .pvBox { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid #2a3340; }
   .pvBox img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -585,6 +625,7 @@
       <button id="tabPv" data-ic="previa">Prévia</button>
       <button id="tabVr" data-ic="virais">Virais</button>
       <button id="tabOv" data-ic="overlays">Overlays</button>
+      <button id="tabFx" data-ic="efeitos">Efeitos</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
 
@@ -646,7 +687,7 @@
       </div>
       <div class="msg" id="vrMsg"></div>
       <div class="card"><div class="lbl" data-ic="folder">Salvos agora há pouco</div><div id="vrLista"><div class="hint">nenhum ainda</div></div></div>
-      <div class="hint" style="margin-top:8px">Vai pra pasta <b>14 - Virais</b> no PC: <b>Horizontal</b> (como saiu na transmissão) e <b>Vertical</b> (pra stories/reels, com o fundo da Copa).</div>
+      <div class="hint" style="margin-top:8px">Vai pra pasta <b>15 - Virais</b> no PC: <b>Horizontal</b> (como saiu na transmissão) e <b>Vertical</b> (pra stories/reels, com o fundo da Copa).</div>
     </div>
 
     <!-- OVERLAYS: tarjas salvas (nome de quem aparece, @instagram, texto) -->
@@ -660,9 +701,31 @@
         <div class="row" style="margin-top:8px"><button id="ovAr" class="air">▶ NO AR AGORA</button><button id="ovSalvar">💾 salvar</button></div>
         <div class="msg" id="ovMsg"></div>
       </div>
-      <div class="card"><div class="lbl" data-ic="folder">Tarjas salvas</div><div id="ovLista"><div class="hint">nenhuma ainda — salve as que vai usar de novo (narrador, comentaristas, @ da Copa…)</div></div></div>
+      <div class="card"><div class="lbl" data-ic="folder" id="ovListaTit">Tarjas salvas</div><div id="ovLista"><div class="hint">nenhuma ainda — salve as que vai usar de novo (narrador, comentaristas, @ da Copa…)</div></div></div>
       <button id="ovTirar" style="width:100%">⏹ tirar a tarja da tela</button>
     </div>
+
+    <!-- EFEITOS SONOROS: toca no ar; setores no menu de cima; os mais usados primeiro -->
+    <div id="paneFx" class="hidden">
+      <div class="fxSet" id="fxSet"></div>
+      <div class="fxBar"><span class="dHint" style="margin:0">menores</span><input type="range" id="fxZoom" min="2" max="6" step="1" value="3" style="direction:rtl"><span class="dHint" style="margin:0">maiores</span></div>
+      <div class="fxGrid" id="fxGrid"><div class="hint">carregando…</div></div>
+      <div class="row" style="margin-top:12px"><button id="fxParar">⏹ parar o som</button><button id="fxOrg">✎ organizar</button></div>
+      <div class="row" style="margin-top:12px;align-items:center"><span class="dHint" style="margin:0;flex:0 0 auto">volume na live</span><input type="range" id="fxVol" min="0" max="100" step="5" style="flex:1;min-width:0"></div>
+      <div class="msg" id="fxMsg"></div>
+      <div class="hint" style="margin-top:6px">Toque = toca NA LIVE (e nas caixas do PC). Segure = ⭐ fixa no topo. Som novo na pasta <b>14 - Efeitos sonoros</b> aparece sozinho em "Novos". ✎ organizar: troque nome, emoji, foto e setor (e crie setores).</div>
+    </div>
+    <div class="fxEd" id="fxEd"><div>
+      <div style="display:flex;gap:14px;align-items:center">
+        <div class="fxPrev" id="fxEdPrev"></div>
+        <div style="flex:1;min-width:0"><input type="text" id="fxEdNome" placeholder="nome"><div class="row" style="margin-top:8px"><input type="text" id="fxEdEmoji" placeholder="emoji" style="max-width:90px;text-align:center;font-size:22px"><button id="fxEdOuvir">🎧 ouvir no celular</button></div></div>
+      </div>
+      <div class="lbl" style="margin-top:14px">Setor</div>
+      <div class="fxSetEd" id="fxEdSet"></div>
+      <div class="row" style="margin-top:12px"><label class="btnlink" style="flex:1;text-align:center;cursor:pointer">🖼 trocar a foto<input type="file" id="fxEdFoto" accept="image/*" hidden></label><button id="fxEdSemFoto">sem foto</button></div>
+      <div class="row" style="margin-top:12px"><button id="fxEdSalvar" class="air">salvar</button><button id="fxEdFechar">fechar</button></div>
+      <div class="msg" id="fxEdMsg"></div>
+    </div></div>
 
     <!-- TABELA: grupos do iFut com o placar ao vivo + gol dos outros jogos (animação no OBS) -->
     <div id="paneTb" class="hidden">
@@ -788,6 +851,13 @@
         </div>
       </div>
       <div class="msg" id="tlMsg"></div>
+      <div class="card">
+        <div class="lbl" data-ic="clapperboard">Takes por tema <small>· cinegrafista</small></div>
+        <div id="tmLista"><div class="hint">nenhum tema ainda — na câmera do cinegrafista, escolha o 🏷 tema antes de gravar</div></div>
+        <button id="tmSair" style="width:100%;margin-top:8px">⏹ tirar o take do ar (volta pro jogo)</button>
+        <div class="dHint" style="margin-top:6px">▶ = os takes do tema em sequência, em loop. Toque no tema pra ver cada take (cada um roda sozinho em loop). Tema com o nome de um patrocinador roda sozinho dentro da tela dele.</div>
+        <div class="msg" id="tmMsg"></div>
+      </div>
       <div class="card">
         <div class="lbl" data-ic="play">Vídeo do YouTube na transmissão</div>
         <input type="text" id="ytLink" placeholder="cole o link do vídeo (youtube.com / youtu.be)" autocapitalize="off" autocomplete="off" style="width:100%">
@@ -954,6 +1024,7 @@
           <svg class="ring" viewBox="0 0 108 108"><circle class="trk" cx="54" cy="54" r="48"/><circle id="repArc" class="arc" cx="54" cy="54" r="48"/></svg>
           <span id="repBig">REPLAY</span><small id="repSub">salva o lance</small>
         </button>
+        <label class="row" style="gap:10px;align-items:center;justify-content:center;margin:8px 0 2px;font-weight:700"><input type="checkbox" id="repDiv" style="flex:0 0 auto;width:22px;height:22px"> replay em tela dividida (do lado do jogo)</label>
         <div id="repWarn" class="repWarn hidden"></div>
         <div id="repState" class="repState"></div>
         <div id="repActs" class="hidden"></div>
@@ -1221,9 +1292,12 @@
     if (t === 'pv') pvLiga(); else pvDesliga();
     $('paneVr').classList.toggle('hidden', t !== 'vr');
     $('paneOv').classList.toggle('hidden', t !== 'ov');
+    $('paneFx').classList.toggle('hidden', t !== 'fx');
+    $('tabFx').classList.toggle('on', t === 'fx');
+    if (t === 'fx') fxLoad(true);
     $('tabOv').classList.toggle('on', t === 'ov');
     if (t === 'ov') ovLoad();
-    if (t === 'tl') setTimeout(() => { ytcLoad(); ytLoad(); }, 0);
+    if (t === 'tl') setTimeout(() => { ytcLoad(); ytLoad(); tmLoad(); }, 0);
     $('tabVr').classList.toggle('on', t === 'vr');
     if (t === 'vr') vrLoad();
     $('tabMs').classList.toggle('on', t === 'ms');
@@ -1437,7 +1511,7 @@
     try { conhecidas = JSON.parse(localStorage.getItem(MENUS + '.todas') || 'null'); } catch { /* */ }
     // aba que não existia quando o menu foi salvo (ex: Mascote) aparece até a pessoa escolher
     // menu salvo antes desta versão: conhecia todas menos a Mascote
-    if (esc && !conhecidas) conhecidas = todas.map((b) => b.id).filter((id) => !['tabMs', 'tabPv', 'tabVr', 'tabOv'].includes(id));
+    if (esc && !conhecidas) conhecidas = todas.map((b) => b.id).filter((id) => !['tabMs', 'tabPv', 'tabVr', 'tabOv', 'tabFx'].includes(id));
     if (esc) esc = [...esc, ...todas.map((b) => b.id).filter((id) => !conhecidas.includes(id))];
     for (const b of todas) { const on = !esc || esc.includes(b.id); b.classList.toggle('hidden', !on); if (on) vis++; }
     document.body.classList.toggle('menu3', vis <= 3);
@@ -1591,6 +1665,182 @@
   };
   $('tabPv').onclick = () => showTab('pv');
   $('tabOv').onclick = () => showTab('ov');
+  $('tabFx').onclick = () => showTab('fx');
+
+  /* ── EFEITOS SONOROS ── */
+  var fxEst = null, fxSetor = '', fxOrg = false, fxEditando = null, fxNovaFoto = null, fxAudio = null;
+  try { fxSetor = localStorage.getItem('aranas.fx.setor') || 'mais'; } catch { fxSetor = 'mais'; }
+  // o tamanho dos cartões (mais colunas = menores) fica salvo neste celular
+  const fxCols = () => { let c = 3; try { c = Number(localStorage.getItem('aranas.fx.cols')) || 3; } catch { /* */ } return Math.max(2, Math.min(6, c)); };
+  $('fxGrid').style.setProperty('--fxCols', fxCols());
+  $('fxZoom').value = fxCols();
+  $('fxZoom').oninput = (e) => { $('fxGrid').style.setProperty('--fxCols', e.target.value); try { localStorage.setItem('aranas.fx.cols', e.target.value); } catch { /* */ } };
+  const fxEsc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const FX_COR = ['#1d4ed8', '#7c3aed', '#be185d', '#b45309', '#047857', '#0e7490', '#9f1239', '#4d7c0f'];
+  const fxCor = (s) => FX_COR[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % FX_COR.length];
+  async function fxLoad(tudo) {
+    const r = await api('/api/efeitos');
+    if (!r.ok) return;
+    const k = JSON.stringify([r.setores, r.efeitos.map((e) => [e.arquivo, e.nome, e.emoji, e.setor, e.img, e.usos, e.fixado]), fxSetor, fxOrg]);
+    const mudou = k !== fxLoad.k;
+    fxLoad.k = k;
+    fxEst = r;
+    if (tudo || mudou) {
+      if (document.activeElement !== $('fxVol')) $('fxVol').value = Math.round(r.volume * 100);
+      const usados = r.efeitos.filter((e) => e.usos > 0 || e.fixado);
+      const chips = [['mais', '⭐ Mais usados'], ['todos', 'Todos'], ...r.setores.map((s) => [s.id, s.nome])];
+      if (fxSetor === 'mais' && !usados.length) fxSetor = 'todos';
+      $('fxSet').innerHTML = chips.map(([id, nm]) => `<button data-fxs="${id}" class="${id === fxSetor ? 'on' : ''}">${fxEsc(nm)}${fxOrg && !['mais', 'todos', 'novos'].includes(id) ? ' ✎' : ''}</button>`).join('') + (fxOrg ? '<button data-fxs="+">＋ setor</button>' : '');
+      $('fxSet').querySelectorAll('[data-fxs]').forEach((b) => (b.onclick = async () => {
+        const id = b.dataset.fxs;
+        if (id === '+') { fxSetorCriar(); return; }
+        if (fxOrg && id === fxSetor && !['mais', 'todos', 'novos'].includes(id)) { fxSetorEditar(id); return; }
+        fxSetor = id; try { localStorage.setItem('aranas.fx.setor', id); } catch { /* */ }
+        fxLoad(true);
+      }));
+      const lista = fxSetor === 'mais' ? usados.slice(0, 24) : fxSetor === 'todos' ? r.efeitos : r.efeitos.filter((e) => e.setor === fxSetor);
+      $('fxGrid').classList.toggle('organizar', fxOrg);
+      $('fxGrid').innerHTML = lista.length ? lista.map((e) => `<button class="fxCard ${e.img ? 'foto' : ''} ${e.fixado ? 'fixado' : ''}" data-fx="${fxEsc(e.arquivo)}" style="${e.img ? `background-image:url('/efeitos-img/${encodeURIComponent(e.img)}')` : `background:radial-gradient(circle at 30% 25%, ${fxCor(e.setor)}, #0b1117 85%)`}">
+          <span class="em">${fxEsc(e.emoji)}</span>${e.fixado ? '<span class="fix">⭐</span>' : ''}${e.usos ? `<span class="us">${e.usos}×</span>` : ''}<span class="nm">${fxEsc(e.nome)}</span></button>`).join('')
+        : `<div class="hint" style="grid-column:1/-1">${fxSetor === 'mais' ? 'toque nos efeitos — os mais usados aparecem aqui' : 'nenhum efeito neste setor — em ✎ organizar, escolha o setor de cada efeito'}</div>`;
+      $('fxGrid').querySelectorAll('[data-fx]').forEach((b) => {
+        // SEGURAR o cartão = estrelinha (fixa no topo / desfixa); tocar = toca o som
+        let t = 0, segurou = false;
+        const solta = () => { clearTimeout(t); b.classList.remove('segura'); };
+        b.addEventListener('pointerdown', () => {
+          segurou = false;
+          b.classList.add('segura');
+          t = setTimeout(async () => {
+            segurou = true;
+            b.classList.remove('segura');
+            if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
+            const x = await api('/api/efeitos/fixar', { arquivo: b.dataset.fx });
+            say($('fxMsg'), x.ok ? (x.fixado ? '⭐ fixado no topo' : 'tirado do topo') : x.error, x.ok);
+            fxLoad(true);
+          }, 650);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, solta));
+        b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        b.onclick = () => { if (segurou) { segurou = false; return; } if (fxOrg) fxAbrir(b.dataset.fx); else fxTocar(b); };
+      });
+    }
+    $('fxGrid').querySelectorAll('[data-fx]').forEach((b) => b.classList.toggle('toca', b.dataset.fx === r.tocando));
+  }
+  async function fxTocar(b) {
+    b.classList.add('toca');
+    if (navigator.vibrate) navigator.vibrate(30);
+    const r = await api('/api/efeitos/tocar', { arquivo: b.dataset.fx });
+    if (!r.ok) say($('fxMsg'), r.error, false);
+    setTimeout(() => fxLoad(), 400);
+  }
+  setInterval(() => { if (tab === 'fx') fxLoad(); }, 2500);
+  $('fxParar').onclick = async () => { await api('/api/efeitos/parar', {}); fxLoad(); };
+  $('fxOrg').onclick = () => { fxOrg = !fxOrg; $('fxOrg').classList.toggle('on', fxOrg); $('fxOrg').textContent = fxOrg ? '✓ pronto (sair de organizar)' : '✎ organizar'; if (fxOrg) window.scrollTo({ top: 0, behavior: 'smooth' }); say($('fxMsg'), fxOrg ? 'toque num efeito pra editar · toque de novo no setor aberto pra renomear' : '', true); fxLoad(true); };
+  $('fxVol').onchange = async (e) => { const r = await api('/api/efeitos/volume', { volume: Number(e.target.value) / 100 }); say($('fxMsg'), r.ok ? `✔ volume ${e.target.value}%` : r.error, r.ok); };
+  async function fxSetorCriar() {
+    const nome = (window.prompt('Nome do novo setor (ex: Torcida, Gol, Juiz)') || '').trim();
+    if (!nome) return;
+    const r = await api('/api/efeitos/setor', { acao: 'criar', nome });
+    if (r.ok) { fxSetor = r.id; } else say($('fxMsg'), r.error, false);
+    fxLoad(true);
+  }
+  async function fxSetorEditar(id) {
+    const s = fxEst.setores.find((x) => x.id === id);
+    const nome = window.prompt(`Renomear "${s.nome}" — ou escreva APAGAR pra tirar o setor (os efeitos vão pra "Novos")`, s.nome);
+    if (nome == null || !nome.trim()) return;
+    const r = nome.trim().toUpperCase() === 'APAGAR' ? await api('/api/efeitos/setor', { acao: 'apagar', id }) : await api('/api/efeitos/setor', { acao: 'renomear', id, nome });
+    if (!r.ok) say($('fxMsg'), r.error, false);
+    if (nome.trim().toUpperCase() === 'APAGAR') fxSetor = 'todos';
+    fxLoad(true);
+  }
+  // ── editor de um efeito ──
+  function fxPrev(e, img) {
+    const p = $('fxEdPrev');
+    p.style.backgroundImage = img ? `url('${img}')` : '';
+    p.style.background = img ? '' : `radial-gradient(circle at 30% 25%, ${fxCor(e.setor)}, #0b1117 85%)`;
+    if (img) p.style.backgroundImage = `url('${img}')`;
+    p.textContent = $('fxEdEmoji').value || e.emoji;
+  }
+  function fxAbrir(arquivo) {
+    const e = fxEst.efeitos.find((x) => x.arquivo === arquivo);
+    if (!e) return;
+    fxEditando = { ...e }; fxNovaFoto = null;
+    $('fxEdNome').value = e.nome; $('fxEdEmoji').value = e.emoji;
+    $('fxEdSet').innerHTML = fxEst.setores.map((s) => `<button data-fxes="${s.id}" class="${s.id === e.setor ? 'on' : ''}">${fxEsc(s.nome)}</button>`).join('');
+    $('fxEdSet').querySelectorAll('[data-fxes]').forEach((b) => (b.onclick = () => { fxEditando.setor = b.dataset.fxes; $('fxEdSet').querySelectorAll('[data-fxes]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    fxPrev(e, e.img ? `/efeitos-img/${encodeURIComponent(e.img)}` : '');
+    say($('fxEdMsg'), '', true);
+    $('fxEd').classList.add('on');
+  }
+  $('fxEdEmoji').oninput = () => { $('fxEdPrev').textContent = $('fxEdEmoji').value; };
+  $('fxEdOuvir').onclick = () => {
+    if (!fxEditando) return;
+    try { fxAudio?.pause(); } catch { /* */ }
+    fxAudio = new Audio(`/efeitos-som/${encodeURIComponent(fxEditando.arquivo)}`);
+    fxAudio.play().catch(() => say($('fxEdMsg'), 'o celular não deixou tocar — toque de novo', false));
+  };
+  // foto da galeria: reduz no celular (lado maior 480 px) antes de mandar
+  $('fxEdFoto').onchange = (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 480 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      fxNovaFoto = c.toDataURL('image/jpeg', 0.85);
+      fxPrev(fxEditando, fxNovaFoto);
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+    ev.target.value = '';
+  };
+  $('fxEdSemFoto').onclick = () => { fxNovaFoto = ''; fxPrev(fxEditando, ''); };
+  $('fxEdFechar').onclick = () => { $('fxEd').classList.remove('on'); try { fxAudio?.pause(); } catch { /* */ } };
+  $('fxEd').onclick = (e) => { if (e.target === $('fxEd')) $('fxEdFechar').onclick(); };
+  $('fxEdSalvar').onclick = async () => {
+    if (!fxEditando) return;
+    const r = await api('/api/efeitos/editar', { arquivo: fxEditando.arquivo, nome: $('fxEdNome').value, emoji: $('fxEdEmoji').value, setor: fxEditando.setor, semFoto: fxNovaFoto === '' });
+    if (!r.ok) return say($('fxEdMsg'), r.error, false);
+    if (fxNovaFoto) {
+      const x = await api('/api/efeitos/imagem', { arquivo: fxEditando.arquivo, dataUrl: fxNovaFoto });
+      if (!x.ok) return say($('fxEdMsg'), x.error, false);
+    }
+    $('fxEd').classList.remove('on');
+    say($('fxMsg'), '✔ salvo', true);
+    fxLoad(true);
+  };
+
+  /* ── TAKES POR TEMA (cinegrafista) ── */
+  var tmAberto = '';
+  async function tmLoad() {
+    const r = await api('/api/cine/temas');
+    if (!r.ok) return;
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    $('tmLista').innerHTML = r.temas.length ? r.temas.map((t, i) => `<div class="tmTema">
+        <div class="tmHead">
+          <span class="nm" data-tmab="${i}">${t.patrocinador ? '🏷 ' : '🎬 '}${esc(t.tema)}<small>${t.takes.length} take${t.takes.length === 1 ? '' : 's'}${t.patrocinador ? ' · roda na tela do patrocinador' : ''} · toque pra ver</small></span>
+          <button class="air" data-tmseq="${i}" data-modo="cheia">▶</button>
+          <button data-tmseq="${i}" data-modo="dividida">◧</button>
+        </div>
+        ${tmAberto === t.tema ? `<div class="tmThumbs">${t.takes.map((k, j) => `<div class="tk"><img src="${k.thumb}" alt="" onerror="this.style.visibility='hidden'"><button data-tmk="${i}:${j}" data-modo="cheia">🔁 loop</button><button data-tmk="${i}:${j}" data-modo="dividida">◧ loop</button></div>`).join('')}</div>` : ''}
+      </div>`).join('') : '<div class="hint">nenhum tema ainda — na câmera do cinegrafista, escolha o 🏷 tema antes de gravar</div>';
+    $('tmLista').querySelectorAll('[data-tmab]').forEach((b) => (b.onclick = () => { const t = r.temas[+b.dataset.tmab].tema; tmAberto = tmAberto === t ? '' : t; tmLoad(); }));
+    $('tmLista').querySelectorAll('[data-tmseq]').forEach((b) => (b.onclick = async () => {
+      const t = r.temas[+b.dataset.tmseq];
+      say($('tmMsg'), t.takes.length > 1 ? 'emendando os takes… (a 1ª vez demora uns segundos)' : 'colocando no ar…', true);
+      const x = await api('/api/cine/temas/tocar', { tema: t.tema, modo: b.dataset.modo });
+      say($('tmMsg'), x.ok ? `✔ "${t.tema}" no ar em loop${b.dataset.modo === 'dividida' ? ' (do lado do jogo)' : ''} — ⏹ pra tirar` : x.error, x.ok);
+    }));
+    $('tmLista').querySelectorAll('[data-tmk]').forEach((b) => (b.onclick = async () => {
+      const [i, j] = b.dataset.tmk.split(':').map(Number);
+      const k = r.temas[i].takes[j];
+      const x = await api('/api/cine/takes/tocar', { who: k.who, file: k.file, modo: b.dataset.modo, loop: true });
+      say($('tmMsg'), x.ok ? '✔ take no ar em loop — ⏹ pra tirar' : x.error, x.ok);
+    }));
+  }
+  $('tmSair').onclick = async () => { const x = await api('/api/cine/takes/sair', {}); say($('tmMsg'), x.ok ? '✔ voltou pro jogo' : x.error, x.ok); };
 
   /* ── VÍDEO DO YOUTUBE ── */
   async function ytLoad() { const r = await api('/api/ytela'); if (r.ok && r.link && !$('ytLink').value) $('ytLink').value = r.link; }
@@ -1622,14 +1872,17 @@
   /* ── OVERLAYS: tarjas ── */
   var ovTipo = 'nome', ovEditando = '';
   const OV_PH = { nome: ['nome de quem aparece', 'embaixo: cargo / time (opcional)'], instagram: ['@ do instagram', 'embaixo: texto (opcional, ex: SIGA A COPA)'], texto: ['texto', 'embaixo (opcional)'] };
-  const ovSetTipo = (t) => { ovTipo = t; document.querySelectorAll('[data-ovt]').forEach((b) => b.classList.toggle('on', b.dataset.ovt === t)); $('ovTit').placeholder = OV_PH[t][0]; $('ovSub').placeholder = OV_PH[t][1]; };
+  const ovSetTipo = (t) => { ovTipo = t; document.querySelectorAll('[data-ovt]').forEach((b) => b.classList.toggle('on', b.dataset.ovt === t)); $('ovTit').placeholder = OV_PH[t][0]; $('ovSub').placeholder = OV_PH[t][1]; ovLoad(); };
   document.querySelectorAll('[data-ovt]').forEach((b) => (b.onclick = () => ovSetTipo(b.dataset.ovt)));
   const ovIc = { nome: '👤', instagram: '📸', texto: '💬' };
   async function ovLoad() {
     const r = await api('/api/tarjas');
     if (!r.ok) return;
-    $('ovLista').innerHTML = r.lista.length ? r.lista.map((t) => `<div class="ovItem ${r.noAr === t.id ? 'on' : ''}"><span class="t">${ovIc[t.tipo]} ${t.tipo === 'instagram' ? '@' : ''}${t.titulo.replace(/</g, '&lt;')}${t.sub ? `<small>${t.sub.replace(/</g, '&lt;')}</small>` : ''}</span><button data-ove="${t.id}">✎</button><button data-ovx="${t.id}">✕</button><button class="air" data-ovm="${t.id}">${r.noAr === t.id ? '● NO AR' : '▶'}</button></div>`).join('')
-      : '<div class="hint">nenhuma ainda — salve as que vai usar de novo (narrador, comentaristas, @ da Copa…)</div>';
+    const OV_NOME = { nome: 'nomes', instagram: 'instagrams', texto: 'textos' };
+    const lista = r.lista.filter((t) => t.tipo === ovTipo);
+    $('ovListaTit').textContent = `${OV_NOME[ovTipo]} salvos`;
+    $('ovLista').innerHTML = lista.length ? lista.map((t) => `<div class="ovItem ${r.noAr === t.id ? 'on' : ''}"><span class="t">${ovIc[t.tipo]} ${t.tipo === 'instagram' ? '@' : ''}${t.titulo.replace(/</g, '&lt;')}${t.sub ? `<small>${t.sub.replace(/</g, '&lt;')}</small>` : ''}</span><button data-ove="${t.id}">✎</button><button data-ovx="${t.id}">✕</button><button class="air" data-ovm="${t.id}">${r.noAr === t.id ? '● NO AR' : '▶'}</button></div>`).join('')
+      : `<div class="hint">nenhum ${ovTipo === 'instagram' ? '@' : ovTipo} salvo ainda — salve os que vai usar de novo</div>`;
     $('ovLista').querySelectorAll('[data-ovm]').forEach((b) => (b.onclick = async () => {
       const on = b.textContent.includes('NO AR');
       const x = on ? await api('/api/tarjas/tirar', {}) : await api('/api/tarjas/mostrar', { id: b.dataset.ovm, segundos: Number($('ovSeg').value) });
@@ -2203,6 +2456,7 @@
       $('repWarn').textContent = '⚠ o último replay saiu COM PLACAR: a câmera limpa não estava gravando. Avise o diretor (painel → câmeras gravando).';
       fillSel($('repTail'), [6, 8, 10, 12, 15, 20, 25, 30], r.tailSec, (v) => `${v} segundos`);
       fillSel($('repAir'), [0, 5, 10, 15, 20, 25, 30, 45, 60], r.airSec, (v) => (v ? `${v} s depois` : 'não — só salva (o diretor põe)'));
+      if (document.activeElement !== $('repDiv')) $('repDiv').checked = !!r.dividida;
       $('repHint').textContent = r.airSec > 0
         ? `Toque = grava. Ele entra no ar sozinho em ${r.airSec} s — na contagem: toque de novo = vai JÁ · segure = cancela.`
         : 'O replay fica salvo — o diretor põe no ar pelo painel.';
@@ -2236,6 +2490,7 @@
     el.innerHTML = vals.map((v) => `<option value="${v}"${v === cur ? ' selected' : ''}>${fmt(v)}</option>`).join('');
   };
   $('repTail').onchange = async (e) => { const r = await api('/api/replay/tail', { seconds: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ duração salva' : r.error, r.ok); pollRep(); };
+  $('repDiv').onchange = async (e) => { const r = await api('/api/replay/phone/cfg', { dividida: e.target.checked }); say($('repMsg'), r.ok ? (r.dividida ? '✔ o replay entra do lado do jogo' : '✔ o replay entra em tela cheia') : r.error, r.ok); };
   $('repAir').onchange = async (e) => { const r = await api('/api/replay/phone/cfg', { airSec: Number(e.target.value) }); say($('repMsg'), r.ok ? '✔ salvo' : r.error, r.ok); pollRep(); };
 
   /* BOTÃO ÚNICO: toque = grava · na contagem: toque = vai pro ar JÁ · segure 1 s = cancela */

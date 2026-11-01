@@ -8,8 +8,8 @@ import type { GravacaoCtl } from './locucao.js';
  * VIRAIS: lances que podem viralizar, recortados da gravação do PROGRAMA (o que foi ao ar).
  *  - ⏺ GRAVAR AGORA: marca o começo; tocar de novo fecha e salva
  *  - JÁ ACONTECEU: salva os últimos 20 s / 40 s / 1 / 2 / 3 min (ninguém apertou na hora)
- *   14 - Virais/Horizontal/Viral - <data hora> - <placar> <minuto>.mp4
- *   14 - Virais/Vertical/…  (pra stories/reels/TikTok, fundo da Copa com a logo em cima)
+ *   15 - Virais/Horizontal/Viral - <data hora> - <placar> <minuto>.mp4
+ *   15 - Virais/Vertical/…  (pra stories/reels/TikTok, fundo da Copa com a logo em cima)
  */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +39,7 @@ export function registerVirais(app: Express, deps: { gravacao: GravacaoCtl; get:
     void (async () => {
       try {
         await sleep(2500); // o OBS termina de escrever o trecho
-        const out = await recortar(deps.gravacao.trechos(t0, t1), t0, t1, dados('14 - Virais'), it.nome);
+        const out = await recortar(deps.gravacao.trechos(t0, t1), t0, t1, dados('15 - Virais'), it.nome);
         Object.assign(it, { estado: 'pronto', horizontal: out.horizontal, vertical: out.vertical });
         console.log('[virais] salvo:', out.horizontal);
       } catch (e) {

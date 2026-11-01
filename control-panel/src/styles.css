@@ -650,6 +650,13 @@ label.field {
 .pl-form button { padding: 10px 14px; border-radius: 10px; font-weight: 700; }
 .pl-form button.primary { background: #22c55e; color: #052; border: 0; }
 .pl-form button.danger { background: transparent; color: #ff8a8d; border: 1px solid #a33; margin-left: auto; }
+.pl-zoom { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px; }
+.pl-zoom img { max-width: min(92vw, 520px); max-height: 70vh; border-radius: 18px; object-fit: contain; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.pl-zoom b { font-size: 22px; color: #fff; }
+.pl-zoom span { color: #cfd8e0; }
+.pl-zoom small { color: #8a9aa8; }
+.pl-form-foto { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; cursor: zoom-in; border: 2px solid #2c3b4a; }
+.si-pic { cursor: zoom-in; }
 .pl-form-err { color: #ff8a8d; font-size: 13px; }
 .sheet-head {
   display: flex;

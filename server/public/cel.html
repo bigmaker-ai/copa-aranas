@@ -135,6 +135,10 @@
   #tkPlayer.open { display: flex; }
   #tkPlayer video { max-width: 100%; max-height: 80vh; border-radius: 10px; background: #000; }
   .autoRec { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 15px; font-weight: 600; color: #cfe6d8; }
+  .temaRow { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; }
+  .temaRow select { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border-radius: 12px; background: #16201b; color: #fff; border: 1px solid #2c4a3a; }
+  .temaRow span { font-size: 14px; color: #cfe6d8; font-weight: 700; }
+  .mt .tm { display: inline-block; margin-top: 3px; background: #1f3a2a; color: #9ff59a; border-radius: 8px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
   .autoRec input { width: 22px; height: 22px; accent-color: #33e02a; flex: none; }
 </style>
 </head>
@@ -205,6 +209,7 @@
       </div>
       <div class="msg" id="msg2" style="margin-top:0"></div>
 
+      <div class="temaRow"><span>🏷 tema</span><select id="tema"><option value="">take livre (sem tema)</option></select></div>
       <div class="row recRow">
         <button id="btnRec" class="recBtn">⏺ GRAVAR</button>
         <button id="btnPause" class="pauseBtn hidden">⏸ PAUSAR</button>
@@ -706,7 +711,7 @@
     diag('PARAR apertado');
     if (!R.pc) return;
     say($('msg2'), '✂ salvando o take no PC…', true);
-    api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'fim' })
+    api('/api/cine/gravar', { cam: me.id, who: me.name, acao: 'fim', tema: $('tema').value })
       .then((r) => { if (!r.ok) diag('take falhou: ' + r.error); return r; })
       .then((r) => say($('msg2'), r.ok ? '✔ take no PC (aba Replay) · a cópia do celular vai pra galeria' : r.error, r.ok));
   }
@@ -751,6 +756,35 @@
   const PADRAO = 'aranas.cel.padraoDividida';
   try { $('padraoDiv').checked = localStorage.getItem(PADRAO) === '1'; } catch { /* */ }
   $('padraoDiv').onchange = (e) => { try { localStorage.setItem(PADRAO, e.target.checked ? '1' : '0'); } catch { /* */ } };
+
+  /* ── TEMA do take: pra uma coisa específica (ex.: detalhes do produto de um patrocinador) — os takes do
+     mesmo tema rodam em sequência (aba Telas do app) e, se o tema for um patrocinador, na tela dele ── */
+  const TEMA_KEY = 'aranas.cel.tema';
+  async function carregaTemas() {
+    const r = await api('/api/cine/temas');
+    if (!r.ok) return;
+    const atual = $('tema').value || (() => { try { return localStorage.getItem(TEMA_KEY) || ''; } catch { return ''; } })();
+    const usados = r.temas.map((t) => t.tema);
+    const marcas = (r.sugestoes || []).filter((m) => !usados.includes(m));
+    const op = (v) => `<option value="${v.replace(/"/g, '&quot;')}">${v}</option>`;
+    $('tema').innerHTML = '<option value="">take livre (sem tema)</option>'
+      + (usados.length ? `<optgroup label="temas já usados">${usados.map(op).join('')}</optgroup>` : '')
+      + (marcas.length ? `<optgroup label="patrocinadores">${marcas.map(op).join('')}</optgroup>` : '')
+      + (atual && !usados.includes(atual) && !marcas.includes(atual) ? op(atual) : '')
+      + '<option value="+">+ outro tema…</option>';
+    $('tema').value = atual;
+  }
+  $('tema').onchange = () => {
+    if ($('tema').value === '+') {
+      const t = (window.prompt('Nome do tema (ex: Aperam, Vestiário, Torcida)') || '').trim().slice(0, 40);
+      if (t) { const o = document.createElement('option'); o.value = o.textContent = t; $('tema').insertBefore(o, $('tema').lastElementChild); $('tema').value = t; }
+      else $('tema').value = '';
+    }
+    try { localStorage.setItem(TEMA_KEY, $('tema').value); } catch { /* */ }
+    say($('msg2'), $('tema').value ? `🏷 os próximos takes vão pro tema "${$('tema').value}"` : 'takes livres (sem tema)', true);
+  };
+  carregaTemas();
+  setInterval(carregaTemas, 60_000);
 
   /* ── MEUS TAKES: ver, pôr no ar (como a imagem da câmera, não como replay) e apagar ── */
   let mtKey = '';

@@ -107,7 +107,10 @@ function PlayerPicker({
   onPick,
   onClose,
   onSalvar,
+  photoFull,
 }: {
+  /** a foto ORIGINAL (grande) — pra ver o jogador em tamanho maior */
+  photoFull?: (path: string) => string;
   /** corrigir/acrescentar/tirar jogador (salvo pros próximos jogos); devolve o erro ou null */
   onSalvar?: (j: JogadorForm) => Promise<string | null>;
   players: RPlayer[];
@@ -125,6 +128,8 @@ function PlayerPicker({
   const [editErr, setEditErr] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [tirarArm, setTirarArm] = useState(false);
+  // foto em tamanho grande (toque na foto)
+  const [zoom, setZoom] = useState<RPlayer | null>(null);
   const posicoes = useMemo(() => [...new Set(players.map((p) => p.position).filter(Boolean))].sort(), [players]);
   const abre = (p: RPlayer | null) => {
     setEditErr('');
@@ -170,9 +175,18 @@ function PlayerPicker({
           {onSalvar && !edit && <button className="pl-novo" onClick={() => abre(null)}>+ novo jogador</button>}
           <button onClick={onClose}>✕</button>
         </div>
+        {zoom && (
+          <div className="pl-zoom" onClick={() => setZoom(null)}>
+            <img src={photoFull ? photoFull(zoom.photo) : photoSrc(zoom.photo)} alt="" onError={(e) => { const i = e.currentTarget; if (!i.dataset.f) { i.dataset.f = '1'; i.src = photoSrc(zoom.photo); } }} />
+            <b>{zoom.number} · {zoom.apelido || zoom.name}</b>
+            {zoom.apelido && <span>{zoom.name}</span>}
+            <small>{zoom.position} · toque pra fechar</small>
+          </div>
+        )}
         {edit && (
           <div className="pl-form">
             <div className="pl-form-tit">{edit.orig == null ? 'Novo jogador (fica salvo no elenco)' : 'Corrigir jogador (vale pros próximos jogos)'}</div>
+            {(() => { const p = edit.orig != null ? players.find((x) => (x.orig ?? x.number) === edit.orig) : undefined; return p?.photo ? <img className="pl-form-foto" src={photoSrc(p.photo)} alt="" title="ver grande" onClick={() => setZoom(p)} /> : null; })()}
             <div className="pl-form-row">
               <label style={{ flex: '0 0 78px' }}>Nº<input inputMode="numeric" value={edit.number} onChange={(e) => setEdit({ ...edit, number: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></label>
               <label style={{ flex: 1 }}>Nome completo<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoCapitalize="characters" /></label>
@@ -211,7 +225,7 @@ function PlayerPicker({
                 onClick={() => onPick(p.number)}
               >
                 <span className="si-num">{p.number}</span>
-                <span className="si-pic">
+                <span className="si-pic" title="ver a foto grande" onClick={(e) => { if (!p.photo) return; e.stopPropagation(); setZoom(p); }}>
                   {p.photo ? <img src={photoSrc(p.photo)} alt="" loading="lazy" /> : null}
                 </span>
                 <span className="si-name">
@@ -835,6 +849,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           currentNum={picker.slot != null ? starters[picker.slot] : null}
           onPick={pick}
           onClose={() => setPicker(null)}
+          photoFull={(p) => `${HTTP}${p.startsWith('/') ? '' : '/'}${p}`}
           onSalvar={async (j) => {
             if (!team) return 'escolha o time primeiro';
             const antes = j.orig != null ? team.players.find((p) => (p.orig ?? p.number) === j.orig)?.number : undefined;

@@ -1,0 +1,230 @@
+{
+ "setores": [
+  {
+   "id": "faro",
+   "nome": "Rodrigo Faro"
+  },
+  {
+   "id": "memes",
+   "nome": "Memes"
+  },
+  {
+   "id": "gritos",
+   "nome": "Gritos e torcida"
+  },
+  {
+   "id": "trilhas",
+   "nome": "Trilhas"
+  },
+  {
+   "id": "novos",
+   "nome": "Novos"
+  }
+ ],
+ "efeitos": {
+  "aaal.mp3": {
+   "nome": "Aaal",
+   "emoji": "😮",
+   "setor": "gritos",
+   "usos": 3,
+   "ultimo": 1793536257614,
+   "img": "grito.jpg"
+  },
+  "aiaiai-rodrigo-faro_nUJAkpL.mp3": {
+   "nome": "Ai ai ai",
+   "emoji": "😩",
+   "setor": "faro",
+   "img": "anjo.jpg",
+   "usos": 1,
+   "ultimo": 1793536235274
+  },
+  "cavalo-rodrigo-faro.mp3": {
+   "nome": "Cavalo!",
+   "emoji": "🐴",
+   "setor": "faro",
+   "img": "cavalo.jpg",
+   "usos": 1,
+   "ultimo": 1793536254591
+  },
+  "danca-gatinho-danca-hora-do-faro.mp3": {
+   "nome": "Dança gatinho",
+   "emoji": "🐱",
+   "setor": "faro",
+   "img": "gato.jpg",
+   "usos": 1,
+   "ultimo": 1793536241909
+  },
+  "demaals.mp3": {
+   "nome": "Demaaais",
+   "emoji": "🔥",
+   "setor": "gritos",
+   "usos": 0,
+   "img": "fogos.jpg"
+  },
+  "duck-sound-meme.mp3": {
+   "nome": "Quack",
+   "emoji": "🦆",
+   "setor": "memes",
+   "img": "pato.jpg",
+   "usos": 1,
+   "ultimo": 1793536346133
+  },
+  "e-brincadeira-hein-rodrigo-faro_EoAOq9y.mp3": {
+   "nome": "É brincadeira, hein",
+   "emoji": "😏",
+   "setor": "faro",
+   "img": "faro.jpg",
+   "usos": 0
+  },
+  "ele-g0sta.mp3": {
+   "nome": "Ele gosta (curto)",
+   "emoji": "😍",
+   "setor": "faro",
+   "img": "morango.jpg",
+   "usos": 0
+  },
+  "ele-gosta-faro_xdjJDzn.mp3": {
+   "nome": "Ele gosta",
+   "emoji": "😍",
+   "setor": "faro",
+   "img": "coracao.jpg",
+   "usos": 0
+  },
+  "eu-nao-entendi-o-que-ele-falou-vai-dar-namoro.mp3": {
+   "nome": "Não entendi… vai dar namoro",
+   "emoji": "💘",
+   "setor": "memes",
+   "usos": 1,
+   "ultimo": 1793536260260,
+   "img": "aliancas.jpg"
+  },
+  "faroeste-western-theme.mp3": {
+   "nome": "Faroeste",
+   "emoji": "🌵",
+   "setor": "trilhas",
+   "img": "faroeste.jpg",
+   "usos": 0
+  },
+  "iiiihaaa.mp3": {
+   "nome": "Iiiihaaa!",
+   "emoji": "🤠",
+   "setor": "gritos",
+   "img": "iha.jpg",
+   "usos": 0
+  },
+  "marinho-q-merrda-hein-sabia-nao.mp3": {
+   "nome": "Que m* hein, sabia não",
+   "emoji": "🤦",
+   "setor": "memes",
+   "usos": 0,
+   "img": "macaco.jpg"
+  },
+  "metal-gear-alert-sound-effect_XKoHReZ.mp3": {
+   "nome": "Alerta!",
+   "emoji": "❗",
+   "setor": "memes",
+   "img": "alerta.jpg",
+   "usos": 1,
+   "ultimo": 1793536240588
+  },
+  "nao-rodrigo-faro.mp3": {
+   "nome": "Não!",
+   "emoji": "🙅",
+   "setor": "faro",
+   "usos": 1,
+   "ultimo": 1793536245272
+  },
+  "oh-no-meme-2020_hX2n56J.mp3": {
+   "nome": "Oh no, oh no",
+   "emoji": "😱",
+   "setor": "memes",
+   "usos": 0,
+   "img": "vulcao.jpg"
+  },
+  "olha-la-rodrigo-faro.mp3": {
+   "nome": "Olha lá",
+   "emoji": "👀",
+   "setor": "faro",
+   "img": "binoculo.jpg",
+   "usos": 0
+  },
+  "papepe.mp3": {
+   "nome": "Pa pe pê",
+   "emoji": "🎺",
+   "setor": "memes",
+   "img": "trompete.jpg",
+   "usos": 1,
+   "ultimo": 1793536246756
+  },
+  "pare-rodrigo-faro_LmfJYq9.mp3": {
+   "nome": "Pare!",
+   "emoji": "✋",
+   "setor": "faro",
+   "img": "pare.jpg",
+   "usos": 0
+  },
+  "que-isso-meu-filho-calma-vai-dar-namoro.mp3": {
+   "nome": "Que isso meu filho, calma",
+   "emoji": "💘",
+   "setor": "memes",
+   "usos": 1,
+   "ultimo": 1793536248697,
+   "img": "passarinhos.jpg"
+  },
+  "som-inentendivel-rodrigo-faro.mp3": {
+   "nome": "Som inentendível",
+   "emoji": "🤪",
+   "setor": "faro",
+   "img": "radio.jpg",
+   "usos": 0
+  },
+  "tapa-faro.mp3": {
+   "nome": "Tapa",
+   "emoji": "👋",
+   "setor": "faro",
+   "img": "tapa.jpg",
+   "usos": 1,
+   "ultimo": 1793536268962,
+   "fixado": false
+  },
+  "tome-rodrigo-faro_xDXKGwq.mp3": {
+   "nome": "Tome!",
+   "emoji": "🫵",
+   "setor": "faro",
+   "img": "luva.jpg",
+   "usos": 0
+  },
+  "ui-rodrigo-faro.mp3": {
+   "nome": "Ui",
+   "emoji": "😳",
+   "setor": "faro",
+   "usos": 0
+  },
+  "Vamos conversar.mp3": {
+   "nome": "Vamos conversar",
+   "emoji": "🗣️",
+   "setor": "memes",
+   "img": "microfone.jpg",
+   "usos": 1,
+   "ultimo": 1793536361221
+  },
+  "vc me liga e diz.mp3": {
+   "nome": "Você me liga e diz",
+   "emoji": "📞",
+   "setor": "memes",
+   "img": "telefone.jpg",
+   "usos": 1,
+   "ultimo": 1793536356711
+  },
+  "weeeee_original_1193597514938524841.mp3": {
+   "nome": "Weeeee",
+   "emoji": "🎢",
+   "setor": "gritos",
+   "img": "weee.jpg",
+   "usos": 1,
+   "ultimo": 1793536266358
+  }
+ },
+ "volume": 0.6,
+ "versao": 2
+}

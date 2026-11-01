@@ -72,7 +72,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const lerp = (a: Rect, b: Rect, t: number): Rect => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
-export function registerPatrocinio(app: Express, deps: { liveScene: () => string; period: () => string; get: () => OverlayState }) {
+export function registerPatrocinio(app: Express, deps: { liveScene: () => string; period: () => string; get: () => OverlayState; /** takes do produto (tema do cinegrafista com o nome da marca) */ takesDe?: (marca: string) => Promise<string | null> }) {
   let cfg: Cfg = { folder: '', arts: [], seconds: 10, slideSeconds: 10, animMs: 800, next: 0, mode: 'auto', oldScene: '', auto: { mode: 'suggest', gap: 30, periods: true }, mention: { mode: 'suggest', seconds: 15 } };
   try {
     cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) };
@@ -212,6 +212,42 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     await obs.call('SetSceneItemTransform', { sceneName: PATRO_SCENE, sceneItemId: innerId!, sceneItemTransform: tf(FULL) as any });
   }
 
+  /* ── TAKES DO PRODUTO na janela: o cinegrafista gravou takes com o tema dessa marca → a sequência roda
+     em loop (sem som) DENTRO da janela da arte, por cima do jogo encolhido; some antes de qualquer animação ── */
+  const TAKES = MARK + 'Patrocínio · takes do produto';
+  async function itemTakes(): Promise<number | null> {
+    const obs = await obsRaw();
+    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>;
+    return items.find((i) => i.sourceName === TAKES)?.sceneItemId ?? null;
+  }
+  async function escondeTakes() {
+    const id = await itemTakes().catch(() => null);
+    if (id != null) await (await obsRaw()).call('SetSceneItemEnabled', { sceneName: INNER, sceneItemId: id, sceneItemEnabled: false }).catch(() => {});
+  }
+  async function mostraTakes(art: Art, r: Rect) {
+    if (!deps.takesDe) return;
+    const file = await deps.takesDe(brandOf(art.file)).catch(() => null);
+    if (!file) { await escondeTakes(); return; }
+    const obs = await obsRaw();
+    const settings = { local_file: file, is_local_file: true, looping: true, restart_on_activate: true, close_when_inactive: true, hw_decode: true };
+    let id = await itemTakes();
+    const { inputs } = (await obs.call('GetInputList')) as unknown as { inputs: Array<{ inputName: string }> };
+    if (id == null) {
+      id = inputs.some((i) => i.inputName === TAKES)
+        ? ((await obs.call('CreateSceneItem', { sceneName: INNER, sourceName: TAKES, sceneItemEnabled: false })) as any).sceneItemId as number
+        : ((await obs.call('CreateInput', { sceneName: INNER, inputName: TAKES, inputKind: 'ffmpeg_source', inputSettings: settings as any, sceneItemEnabled: false })) as any).sceneItemId as number;
+    } else await obs.call('SetInputSettings', { inputName: TAKES, inputSettings: settings as any, overlay: true });
+    await obs.call('SetInputMute', { inputName: TAKES, inputMuted: true }).catch(() => {});
+    await obs.call('SetSceneItemTransform', { sceneName: INNER, sceneItemId: id, sceneItemTransform: tf(r) as any });
+    // logo acima do jogo, embaixo das artes
+    const items = ((await obs.call('GetSceneItemList', { sceneName: INNER })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number; sceneItemIndex: number }>;
+    const jogo = items.find((i) => i.sceneItemId === ids.game);
+    if (jogo) await obs.call('SetSceneItemIndex', { sceneName: INNER, sceneItemId: id, sceneItemIndex: jogo.sceneItemIndex + 1 }).catch(() => {});
+    await obs.call('SetSceneItemEnabled', { sceneName: INNER, sceneItemId: id, sceneItemEnabled: true });
+    await obs.call('TriggerMediaInputAction', { inputName: TAKES, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' }).catch(() => {});
+    console.log(`[patrocinio] takes do produto na janela: ${brandOf(art.file)}`);
+  }
+
   /** troca de cena sempre em CORTE (a animação é nossa; o corte é invisível porque a 1ª imagem é igual) */
   let selfAt = 0; // a última troca de cena feita POR NÓS (o vigia não confunde com o operador)
   async function cutTo(sceneName: string) {
@@ -345,6 +381,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     hold = !!o.hold || already;
     await tween(cfg.animMs, (t) => zoomAt(cfg.arts[i], target, t));
     curRect = target;
+    void mostraTakes(cfg.arts[i], target).catch(() => {});
     clearTimers();
     if (enabled().length > 1 && cfg.slideSeconds > 0) rotTimer = setInterval(() => run(() => rotate()).catch(() => {}), cfg.slideSeconds * 1000);
     if (!hold) { endsAt = Date.now() + cfg.seconds * 1000; backTimer = setTimeout(() => run(() => exit()).catch(() => {}), cfg.seconds * 1000); }
@@ -358,6 +395,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     if ((await currentProgramScene()) !== PATRO_SCENE) { active = false; clearTimers(); return { ok: false, error: 'saiu da cena de patrocínio' }; }
     const obs = await obsRaw();
     const art = cfg.arts[i];
+    await escondeTakes();
     await setFile(front === 'A' ? ART_B : ART_A, art.out);
     await sleep(150);
     const a = curRect, b = gameRect(art), toB = front === 'A';
@@ -365,6 +403,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     front = toB ? 'B' : 'A';
     curArt = i;
     curRect = b;
+    void mostraTakes(art, b).catch(() => {});
     void obs;
     return { ok: true };
   }
@@ -428,6 +467,7 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
     }
     if (prog !== PATRO_SCENE) return { ok: true }; // o operador já trocou de cena
     // saída: o contrário — a arte cresce até o buraco cobrir a tela, aí corta pro jogo
+    await escondeTakes();
     const art = cfg.arts[curArt];
     const a = curRect;
     if (art) await tween(cfg.animMs, (t) => zoomAt(art, a, 1 - t));
@@ -846,6 +886,8 @@ export function registerPatrocinio(app: Express, deps: { liveScene: () => string
       }
     },
     /** nomes das marcas (dica pro Whisper escrever certo) */
+    /** os nomes das marcas (sugestões de tema dos takes do cinegrafista) */
+    marcas: () => [...new Set(cfg.arts.map((a) => brandOf(a.file)).filter(Boolean))],
     brands: () => [...new Set(cfg.arts.filter((a) => a.on).flatMap((a) => brandOf(a.file).split(/\s+/).filter((w) => !GENERIC.has(norm(w)) && w.length >= 3)))],
     /** o Claude entendeu parada / volta numa frase que as regras não pegaram */
     pauseFrom: (text: string) => { if (cfg.auto.mode !== 'off') openPause('jogo parado (🤖)', 'narr', text, 4 * 60_000); },

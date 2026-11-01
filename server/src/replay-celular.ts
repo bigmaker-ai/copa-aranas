@@ -12,7 +12,8 @@ import type { Express } from 'express';
  */
 
 const CFG_FILE = path.resolve(process.cwd(), 'replay-celular.json');
-interface Cfg { airSec: number }
+/** dividida = o replay entra do lado do jogo (tela dividida) em vez de tela cheia */
+interface Cfg { airSec: number; dividida?: boolean }
 type State = 'aguardando' | 'no ar' | 'cancelado' | 'pulado' | 'salvo' | 'erro';
 interface Rep { id: string; by: string; path: string; savedAt: number; airAt: number | null; state: State; note: string; clean: boolean; airedAt?: number; /** o arquivo fica pronto em segundo plano (o celular não espera) */ pronto?: Promise<void> }
 
@@ -23,6 +24,8 @@ export function registerReplayCelular(
     record: (by: string) => Promise<{ ok: boolean; path?: string; error?: string; clean?: boolean }>;
     /** põe esse replay no ar (vinheta na entrada e na saída) */
     air: (file: string) => Promise<{ ok: boolean; error?: string }>;
+    /** o replay do lado do jogo (tela dividida) */
+    airDividida?: (file: string) => Promise<{ ok: boolean; error?: string }>;
     /** motivo pra NÃO cortar agora (replay já no ar, intervalo…) ou null */
     canAir: () => Promise<string | null>;
     tailSec: () => number;
@@ -45,6 +48,8 @@ export function registerReplayCelular(
     history.unshift(r);
     history.splice(12);
   };
+  /** tela cheia (com vinheta) ou do lado do jogo, conforme a caixinha */
+  const airDe = (file: string) => (cfg.dividida && deps.airDividida ? deps.airDividida(file) : deps.air(file));
   async function go(r: Rep) {
     if (timer) { clearTimeout(timer); timer = null; }
     // a contagem acabou antes do arquivo ficar pronto: espera o arquivo (e desiste se não salvou)
@@ -52,7 +57,7 @@ export function registerReplayCelular(
     if (r.state !== 'aguardando' || pending !== r) return; // cancelaram enquanto salvava
     const why = await deps.canAir().catch(() => null);
     if (why) return done(r, 'pulado', why);
-    const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+    const a = await airDe(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
     if (a.ok) { r.airedAt = Date.now(); done(r, 'no ar', `${r.by ? r.by + ' · ' : ''}foi pro ar`); }
     else done(r, 'erro', a.error ?? 'não foi pro ar');
   }
@@ -97,7 +102,7 @@ export function registerReplayCelular(
     if (!fs.existsSync(r.path)) return res.json({ ok: false, error: 'o arquivo desse replay não existe mais' });
     const why = await deps.canAir().catch(() => null);
     if (why) return res.json({ ok: false, error: why });
-    const a = await deps.air(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+    const a = await airDe(r.path).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
     if (a.ok) { r.airedAt = Date.now(); r.state = 'no ar'; r.note = 'foi pro ar depois (da lista)'; }
     res.json(a);
   });
@@ -110,8 +115,9 @@ export function registerReplayCelular(
   app.post('/api/replay/phone/cfg', (req, res) => {
     const s = Number(req.body?.airSec);
     if (Number.isFinite(s) && s >= 0 && s <= 120) cfg.airSec = Math.round(s);
+    if (typeof req.body?.dividida === 'boolean') cfg.dividida = req.body.dividida;
     save();
-    res.json({ ok: true, airSec: cfg.airSec });
+    res.json({ ok: true, airSec: cfg.airSec, dividida: !!cfg.dividida });
   });
   /* MINIATURA de cada replay da lista: um quadro perto do FIM (onde está o lance), pequenininha */
   const THUMBS = path.resolve(process.cwd(), 'cache', 'replay-thumbs');
@@ -138,6 +144,6 @@ export function registerReplayCelular(
       inSec: r.airAt && r.state === 'aguardando' ? Math.max(0, Math.ceil((r.airAt - Date.now()) / 1000)) : null,
       airedAgoMs: r.airedAt ? Date.now() - r.airedAt : null,
     });
-    res.json({ ok: true, airSec: cfg.airSec, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 10).map(view) });
+    res.json({ ok: true, airSec: cfg.airSec, dividida: !!cfg.dividida, tailSec: deps.tailSec(), saving, pending: pending ? view(pending) : null, history: history.slice(0, 10).map(view) });
   });
 }

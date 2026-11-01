@@ -2,6 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
@@ -94,6 +95,7 @@ import { registerVirais } from './virais.js';
 import { registerPrevia } from './previa.js';
 import { registerYtChat } from './ytchat.js';
 import { registerTarjas } from './tarjas.js';
+import { registerEfeitos } from './efeitos.js';
 import { fonteYoutube, linkYoutube, registerYoutubeTela, YT_FONTE } from './youtube-tela.js';
 import { registerBatePapo, guardarFonte } from './batepapo.js';
 import { registerMascote } from './mascote.js';
@@ -698,7 +700,7 @@ app.post('/api/settings/cams/setup', async (_req, res) => {
 
 /** tela de patrocínio (estilo Cazé): o jogo encolhe pra janela da arte e volta sozinho.
  *  Com artes configuradas usa a cena animada "[CA] Patrocínio"; sem artes, o jeito antigo. */
-const patrocinio = registerPatrocinio(app, { liveScene: () => loadSettings().replay.liveScene, period: () => store.get().clock.period, get: () => store.get() });
+const patrocinio = registerPatrocinio(app, { liveScene: () => loadSettings().replay.liveScene, period: () => store.get().clock.period, get: () => store.get(), takesDe: (marca) => cineEd.takesDe(marca) });
 app.post('/api/sponsor/frame', async (req, res) => {
   const on = (req.body as { on?: boolean })?.on !== false;
   if (patrocinio.ready()) return res.json(await patrocinio.set(on).catch((e) => ({ ok: false, error: String(e?.message ?? e) })));
@@ -1197,6 +1199,18 @@ const lances = registerLances(app, {
 registerReplayCelular(app, {
   record: (by) => recordReplay(by),
   air: (file) => lances.airTail(file),
+  // REPLAY EM TELA DIVIDIDA: os últimos N s do replay (como no ar em tela cheia) do lado do jogo, depois volta
+  airDividida: async (file) => {
+    const tail = lances.tailSec();
+    const tmp = path.join(os.tmpdir(), `copa-replay-dividida-${Date.now()}.mp4`);
+    const ok = await new Promise<boolean>((res) => {
+      const p = spawn('ffmpeg', ['-v', 'error', '-y', '-sseof', `-${tail}`, '-i', file, '-c', 'copy', '-movflags', '+faststart', tmp], { windowsHide: true });
+      p.on('exit', (c) => res(c === 0)); p.on('error', () => res(false));
+    });
+    const r = await takeAr.tocar(ok ? tmp : file, tail, 'dividida', false, 'replayclip');
+    setTimeout(() => { try { fs.rmSync(tmp, { force: true }); } catch { /* tocando ainda */ } }, (tail + 30) * 1000);
+    return r;
+  },
   // o replay é o CHEFE: entra por cima de qualquer tela (câmera do celular, tela dividida, patrocínio…)
   // e depois volta pro jogo. Só não entra em cima de outro replay.
   canAir: async () => (store.get().replay?.active ? 'já tinha um replay no ar' : null),
@@ -1319,6 +1333,8 @@ const dividida = registerDividida(app, {
     }
     // take do cinegrafista (vídeo gravado) entrando como imagem de câmera
     if (f === 'take') return { source: TAKE_SOURCE, label: 'TAKE' };
+    // o replay (os últimos segundos) do lado do jogo
+    if (f === 'replayclip') return { source: TAKE_SOURCE, label: 'REPLAY' };
     if (f === 'replay') {
       // a saída do Replay Studio (o que está sendo navegado: posição, pausa, velocidade, zoom)
       const src = studioNames().source;
@@ -1342,11 +1358,13 @@ void dividida;
 /* TAKE DO CINEGRAFISTA NO AR como imagem de câmera (tela cheia ou dividida), não como replay */
 const takeAr = registerTakeAr({ airLock, dividida });
 /* EDITOR DO CINEGRAFISTA: vídeos gravados no celular (com pausa) → galeria + edição na batida da trilha */
-registerEditorCine(app, {
+const cineEd = registerEditorCine(app, {
   air: (file, dur) => lances.airTake(file, dur),
   canAir: async () => (store.get().replay?.active ? 'já tem um replay no ar' : null),
   cut: (camId, from, to, label) => cameras.cutRaw(camId, from, to, label),
-  tocar: (file, dur, modo) => takeAr.tocar(file, dur, modo),
+  tocar: (file, dur, modo, loop) => takeAr.tocar(file, dur, modo, loop),
+  sair: () => takeAr.sair(),
+  marcas: () => patrocinio.marcas(),
   gravandoCam: (camId) => cameras.recording(camId),
 });
 /* SPOTIFY nas músicas do jogo (app do Spotify no PC; conecta uma vez pelo painel) */
@@ -1358,6 +1376,12 @@ const musica = registerMusica(app, {
     const live = loadSettings().replay.liveScene;
     return all.filter((n) => n === live || n === INICIO || n === INTERVALO || /replay|melhores momentos/i.test(n));
   },
+});
+
+/* EFEITOS SONOROS (aba Efeitos do app): tocam no ar pela fonte "[CA] Efeito sonoro" nas cenas da transmissão
+   (não nas cenas de gravação das câmeras nem na de apoio) */
+registerEfeitos(app, {
+  scenes: async () => (await listObsScenes().catch(() => [] as string[])).filter((n) => !/gravação|Fontes guardadas|Câmera limpa|· animação/i.test(n)),
 });
 
 /* ESPAÇO EM DISCO da pasta de gravação: avisa < 25 GB; < 3 GB para as gravações extras (a live segue) */

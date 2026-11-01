@@ -105,7 +105,11 @@ export function registerEditorCine(app: Express, deps: {
   /** o OBS está gravando essa câmera agora? */
   gravandoCam?: (camId: string) => boolean;
   /** põe o take no ar COMO CÂMERA (tela cheia/dividida), sem replay */
-  tocar?: (file: string, dur: number, modo: 'cheia' | 'dividida') => Promise<{ ok: boolean; error?: string; blocked?: boolean }>;
+  tocar?: (file: string, dur: number, modo: 'cheia' | 'dividida', loop?: boolean) => Promise<{ ok: boolean; error?: string; blocked?: boolean }>;
+  /** tira o take (ou a sequência em loop) do ar */
+  sair?: () => Promise<{ ok: boolean; error?: string }>;
+  /** marcas dos patrocinadores (sugestões de tema) */
+  marcas?: () => string[];
 } = {}) {
   fs.mkdirSync(TRILHAS(), { recursive: true });
   const jobs = new Map<string, Job>();
@@ -137,6 +141,9 @@ export function registerEditorCine(app: Express, deps: {
       fs.mkdirSync(dir, { recursive: true });
       const dest = path.join(dir, `take-${carimbo(g.start)}.mp4`);
       fs.copyFileSync(out, dest);
+      // TEMA do take (ex.: o patrocinador): os takes do mesmo tema rodam em sequência
+      const tema = String(req.body?.tema ?? '').trim().slice(0, 40);
+      if (tema) setTema(who, path.basename(dest), tema);
       try { fs.rmSync(out, { force: true }); } catch { /* */ }
       await miniatura(dest);
       console.log('[cine] take salvo:', who, path.basename(dest));
@@ -351,8 +358,85 @@ export function registerEditorCine(app: Express, deps: {
     if (!deps.tocar) return res.json({ ok: false, error: 'indisponível' });
     const full = path.join(dirOf(String(req.body?.who ?? '')), safe(String(req.body?.file ?? '')));
     if (!VIDEO.test(full) || !fs.existsSync(full)) return res.json({ ok: false, error: 'vídeo não encontrado' });
-    res.json(await deps.tocar(full, await duracao(full), req.body?.modo === 'dividida' ? 'dividida' : 'cheia'));
+    res.json(await deps.tocar(full, await duracao(full), req.body?.modo === 'dividida' ? 'dividida' : 'cheia', !!req.body?.loop));
   });
+  /* ── TEMAS: takes pra uma coisa específica (ex.: detalhes do produto de um patrocinador) ──
+     cada tema roda em SEQUÊNCIA (os takes emendados, em loop) ou cada take sozinho em loop;
+     tema com o nome de um patrocinador roda sozinho na JANELA da tela dele */
+  const TEMAS_FILE = () => path.join(ROOT(), '.temas.json');
+  const lerTemas = (): Record<string, string> => { try { return JSON.parse(fs.readFileSync(TEMAS_FILE(), 'utf8')); } catch { return {}; } };
+  function setTema(who: string, file: string, tema: string) {
+    const t = lerTemas();
+    const k = `${safe(who)}/${safe(file)}`;
+    if (tema) t[k] = tema; else delete t[k];
+    fs.mkdirSync(ROOT(), { recursive: true });
+    fs.writeFileSync(TEMAS_FILE(), JSON.stringify(t, null, 1));
+  }
+  const normTema = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  /** os takes de cada tema (só os que ainda existem), mais antigo primeiro */
+  function porTema(): Map<string, Array<{ who: string; file: string; full: string; at: number }>> {
+    const out = new Map<string, Array<{ who: string; file: string; full: string; at: number }>>();
+    for (const [k, tema] of Object.entries(lerTemas())) {
+      const [who, file] = k.split('/');
+      const full = path.join(ROOT(), who, file);
+      if (!fs.existsSync(full)) continue;
+      const l = out.get(tema) ?? [];
+      l.push({ who, file, full, at: fs.statSync(full).mtimeMs });
+      out.set(tema, l);
+    }
+    for (const l of out.values()) l.sort((a, b) => a.at - b.at);
+    return out;
+  }
+  /** a sequência de um tema num vídeo só (refeita só quando os takes do tema mudam) */
+  const fazendo = new Map<string, Promise<string>>();
+  async function sequencia(tema: string): Promise<string> {
+    const l = porTema().get(tema) ?? [];
+    if (!l.length) throw new Error('nenhum take nesse tema');
+    if (l.length === 1) return l[0].full;
+    const dir = path.join(ROOT(), '_temas');
+    fs.mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, safe(tema) || 'tema');
+    const chave = l.map((t) => `${t.who}/${t.file}@${Math.round(t.at)}`).join('|');
+    try { if (fs.readFileSync(`${base}.chave`, 'utf8') === chave && fs.existsSync(`${base}.mp4`)) return `${base}.mp4`; } catch { /* refaz */ }
+    if (fazendo.has(tema)) return fazendo.get(tema)!;
+    const p = (async () => {
+      // emenda tudo no mesmo tamanho (1920×1080, 30 qps), sem som (é imagem de produto/detalhe)
+      const ins = l.flatMap((t) => ['-i', t.full]);
+      const fil = l.map((_, i) => `[${i}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v${i}];`).join('') + l.map((_, i) => `[v${i}]`).join('') + `concat=n=${l.length}:v=1:a=0[v]`;
+      const r = await run('ffmpeg', ['-y', '-v', 'error', ...ins, '-filter_complex', fil, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-movflags', '+faststart', `${base}.tmp.mp4`]);
+      if (r.code !== 0) throw new Error('não consegui emendar os takes do tema');
+      fs.renameSync(`${base}.tmp.mp4`, `${base}.mp4`);
+      fs.writeFileSync(`${base}.chave`, chave);
+      return `${base}.mp4`;
+    })().finally(() => fazendo.delete(tema));
+    fazendo.set(tema, p);
+    return p;
+  }
+
+  app.get('/api/cine/temas', async (_req, res) => {
+    const temas = [...porTema()].map(([tema, l]) => ({
+      tema, takes: l.map((t) => ({ who: t.who, file: t.file, thumb: `/cine-arquivos/${encodeURIComponent(t.who)}/.thumbs/${encodeURIComponent(t.file)}.jpg` })),
+      patrocinador: (deps.marcas?.() ?? []).some((m) => normTema(m) === normTema(tema)),
+    })).sort((a, b) => a.tema.localeCompare(b.tema, 'pt'));
+    res.json({ ok: true, temas, sugestoes: deps.marcas?.() ?? [] });
+  });
+  /** muda/tira o tema de um take já gravado: { who, file, tema } */
+  app.post('/api/cine/takes/tema', (req, res) => {
+    const who = safe(String(req.body?.who ?? '')), file = safe(String(req.body?.file ?? ''));
+    if (!fs.existsSync(path.join(ROOT(), who, file))) return res.json({ ok: false, error: 'take não encontrado' });
+    setTema(who, file, String(req.body?.tema ?? '').trim().slice(0, 40));
+    res.json({ ok: true });
+  });
+  /** a sequência do tema no ar, em loop: { tema, modo: 'cheia' | 'dividida' } */
+  app.post('/api/cine/temas/tocar', async (req, res) => {
+    if (!deps.tocar) return res.json({ ok: false, error: 'indisponível' });
+    try {
+      const f = await sequencia(String(req.body?.tema ?? ''));
+      res.json(await deps.tocar(f, await duracao(f), req.body?.modo === 'dividida' ? 'dividida' : 'cheia', true));
+    } catch (e) { res.json({ ok: false, error: String((e as Error)?.message ?? e) }); }
+  });
+  app.post('/api/cine/takes/sair', async (_req, res) => res.json(deps.sair ? await deps.sair() : { ok: true }));
+
   app.post('/api/cine/takes/apagar', (req, res) => {
     const dir = dirOf(String(req.body?.who ?? ''));
     const f = safe(String(req.body?.file ?? ''));
@@ -366,6 +450,15 @@ export function registerEditorCine(app: Express, deps: {
     res.json({ ok: true });
   });
   app.get('/editor-cine', (_req, res) => res.sendFile(path.resolve(process.cwd(), 'public/editor-cine.html')));
+
+  return {
+    /** o vídeo com os takes do tema dessa MARCA (pra janela da tela do patrocinador) ou null */
+    takesDe: async (marca: string): Promise<string | null> => {
+      const n = normTema(marca);
+      const tema = [...porTema().keys()].find((t) => normTema(t) === n);
+      return tema ? sequencia(tema).catch(() => null) : null;
+    },
+  };
 }
 
 interface Opts { media: number; variacao: number; duracao: number; formatos: Array<'h' | 'v'>; batida: boolean; trilha: string | null }
