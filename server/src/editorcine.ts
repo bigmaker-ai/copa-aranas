@@ -413,12 +413,40 @@ export function registerEditorCine(app: Express, deps: {
     return p;
   }
 
+  /** temas criados na mão (além dos patrocinadores, que já são temas sozinhos) */
+  const LISTA_FILE = () => path.join(ROOT(), '.temas-lista.json');
+  const lerLista = (): string[] => { try { return JSON.parse(fs.readFileSync(LISTA_FILE(), 'utf8')); } catch { return []; } };
+  app.post('/api/cine/temas/novo', (req, res) => {
+    const nome = String(req.body?.nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!nome) return res.json({ ok: false, error: 'nome do tema?' });
+    const l = lerLista();
+    if (!l.some((t) => normTema(t) === normTema(nome))) l.push(nome);
+    fs.mkdirSync(ROOT(), { recursive: true });
+    fs.writeFileSync(LISTA_FILE(), JSON.stringify(l, null, 1));
+    res.json({ ok: true, nome });
+  });
+  app.post('/api/cine/temas/apagar', (req, res) => {
+    const n = normTema(String(req.body?.nome ?? ''));
+    fs.writeFileSync(LISTA_FILE(), JSON.stringify(lerLista().filter((t) => normTema(t) !== n), null, 1));
+    res.json({ ok: true });
+  });
+
   app.get('/api/cine/temas', async (_req, res) => {
     const temas = [...porTema()].map(([tema, l]) => ({
       tema, takes: l.map((t) => ({ who: t.who, file: t.file, thumb: `/cine-arquivos/${encodeURIComponent(t.who)}/.thumbs/${encodeURIComponent(t.file)}.jpg` })),
       patrocinador: (deps.marcas?.() ?? []).some((m) => normTema(m) === normTema(tema)),
     })).sort((a, b) => a.tema.localeCompare(b.tema, 'pt'));
-    res.json({ ok: true, temas, sugestoes: deps.marcas?.() ?? [] });
+    // TODOS os temas pra escolher na câmera: cada patrocinador (automático) + os criados + os que já têm take
+    const marcas = deps.marcas?.() ?? [];
+    const vistos = new Set<string>();
+    const lista: Array<{ nome: string; patrocinador: boolean; takes: number }> = [];
+    for (const [nome, patrocinador] of [...marcas.map((m) => [m, true] as const), ...lerLista().map((t) => [t, false] as const), ...temas.map((t) => [t.tema, false] as const)]) {
+      const k = normTema(nome);
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      lista.push({ nome, patrocinador: patrocinador || marcas.some((m) => normTema(m) === k), takes: temas.find((t) => normTema(t.tema) === k)?.takes.length ?? 0 });
+    }
+    res.json({ ok: true, temas, lista, sugestoes: marcas });
   });
   /** muda/tira o tema de um take já gravado: { who, file, tema } */
   app.post('/api/cine/takes/tema', (req, res) => {

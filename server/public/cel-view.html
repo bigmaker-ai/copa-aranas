@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<video id="v" autoplay playsinline muted></video>
+<video id="v" autoplay playsinline></video>
 <div id="dbg">aguardando o celular…</div>
 <script>
 (() => {
@@ -59,12 +59,15 @@
     pcFrom = from;
     pc = new RTCPeerConnection({ iceServers: [] });
     pc.ontrack = (e) => {
-      v.srcObject = e.streams[0];
-      startRec(e.streams[0]);
+      if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0];
+      // imagem e som chegam separados (2 faixas da mesma stream): a gravação do replay começa uma vez só
+      if (e.track.kind === 'video') startRec(e.streams[0]);
       // reserva pequena (~0,15 s) contra a oscilação do Wi-Fi: sem ela, qualquer variação vira travadinha
       try { e.receiver.jitterBufferTarget = 150; } catch {}
       try { e.receiver.playoutDelayHint = 0.15; } catch {}
-      v.play().catch(() => {});
+      // com SOM (a fonte do OBS manda pro mixer: live + retorno do PC); se o navegador barrar, mudo
+      v.muted = false;
+      v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
     };
     pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: from, data: { cand: e.candidate } }); };
     pc.onconnectionstatechange = () => {

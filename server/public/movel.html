@@ -854,7 +854,8 @@
       <div class="card">
         <div class="lbl" data-ic="clapperboard">Takes por tema <small>· cinegrafista</small></div>
         <div id="tmLista"><div class="hint">nenhum tema ainda — na câmera do cinegrafista, escolha o 🏷 tema antes de gravar</div></div>
-        <button id="tmSair" style="width:100%;margin-top:8px">⏹ tirar o take do ar (volta pro jogo)</button>
+        <div class="row" style="margin-top:8px"><button id="tmSair">⏹ tirar do ar</button><button id="tmNovo">+ novo tema</button></div>
+        <div class="dHint" id="tmInfo" style="margin-top:6px"></div>
         <div class="dHint" style="margin-top:6px">▶ = os takes do tema em sequência, em loop. Toque no tema pra ver cada take (cada um roda sozinho em loop). Tema com o nome de um patrocinador roda sozinho dentro da tela dele.</div>
         <div class="msg" id="tmMsg"></div>
       </div>
@@ -1818,6 +1819,8 @@
     const r = await api('/api/cine/temas');
     if (!r.ok) return;
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const L = r.lista || [];
+    $('tmInfo').textContent = L.length ? `${L.length} temas pro cinegrafista escolher: ${L.filter((t) => t.patrocinador).length} patrocinadores (automáticos) + ${L.filter((t) => !t.patrocinador).length} criados` : '';
     $('tmLista').innerHTML = r.temas.length ? r.temas.map((t, i) => `<div class="tmTema">
         <div class="tmHead">
           <span class="nm" data-tmab="${i}">${t.patrocinador ? '🏷 ' : '🎬 '}${esc(t.tema)}<small>${t.takes.length} take${t.takes.length === 1 ? '' : 's'}${t.patrocinador ? ' · roda na tela do patrocinador' : ''} · toque pra ver</small></span>
@@ -1840,6 +1843,13 @@
       say($('tmMsg'), x.ok ? '✔ take no ar em loop — ⏹ pra tirar' : x.error, x.ok);
     }));
   }
+  $('tmNovo').onclick = async () => {
+    const t = (window.prompt('Nome do novo tema (ex: Vestiário, Torcida, Bastidores) — os patrocinadores já são temas') || '').trim();
+    if (!t) return;
+    const x = await api('/api/cine/temas/novo', { nome: t });
+    say($('tmMsg'), x.ok ? `✔ tema "${x.nome}" criado — já aparece na câmera dos cinegrafistas` : x.error, x.ok);
+    tmLoad();
+  };
   $('tmSair').onclick = async () => { const x = await api('/api/cine/takes/sair', {}); say($('tmMsg'), x.ok ? '✔ voltou pro jogo' : x.error, x.ok); };
 
   /* ── VÍDEO DO YOUTUBE ── */

@@ -33,7 +33,13 @@
   .net.auto { background: #2b5cff; color: #fff; }
   button { font: inherit; font-weight: 800; color: #eef5f0; background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; user-select: none; -webkit-user-select: none; }
   button:active { transform: scale(.98); }
-  .air { background: var(--red); border-color: var(--red); color: #fff; font-size: 20px; padding: 20px 10px; }
+  .air { background: #2a1214; border: 2px solid var(--red); color: #ffb3b5; font-size: 20px; padding: 20px 10px; transition: background .25s, color .25s; }
+  .air.on { background: var(--red); color: #fff; box-shadow: 0 0 22px rgba(196,22,28,.6); animation: pulse 1.2s infinite; }
+  @keyframes troca { 0% { transform: scale(1); } 35% { transform: scale(.9); filter: brightness(1.6); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
+  .troca { animation: troca .45s ease-out !important; }
+  .somBox { display: flex; gap: 8px; align-items: center; margin: 8px 0 2px; }
+  .somBox .meter { flex: 1; margin: 0; }
+  .somBox span { font-size: 14px; font-weight: 700; color: #cfe6d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
   .row { display: flex; gap: 8px; margin-top: 8px; }
   .row > * { flex: 1; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
@@ -198,13 +204,21 @@
         <span class="hint">zoom</span>
         <input type="range" id="zoom" min="1" max="1" step="0.1" value="1">
       </div>
-      <button id="btnAir" class="air">🔴 PÔR NO AR</button>
+      <button id="btnAir" class="air">PÔR NO AR</button>
       <button id="btnSplit" class="splitBtn">◧ TELA DIVIDIDA (jogo + minha câmera)</button>
       <button id="updBar" class="updBar hidden">🔄 NOVA VERSÃO — toque pra atualizar (os vídeos gravados ficam guardados)</button>
       <label class="autoRec"><input type="checkbox" id="autoRec"> Gravar sempre que minha câmera estiver no ar</label>
       <label class="autoRec"><input type="checkbox" id="padraoDiv"> Minhas imagens entram em TELA DIVIDIDA (desmarcado = tela cheia)</label>
+      <button id="btnBack" class="hidden">⤺ VOLTAR</button>
+      <div class="somBox"><span id="somNome">🎙 som da câmera</span><div class="meter"><i id="somMeter"></i></div><button id="somGear" class="gear" title="microfone da câmera">⚙</button></div>
+      <div id="somCfg" class="cfg hidden">
+        <label class="autoRec"><input type="checkbox" id="somOn" checked> Mandar o som da câmera (vai pra live e pro retorno do PC)</label>
+        <div class="lbl">🎙 microfone da câmera</div>
+        <select id="somMic"></select>
+        <button id="somBusca" style="padding:10px;font-size:14px;margin-top:6px">🔄 procurar microfones (conectou um lapela? toque aqui)</button>
+        <div class="hint" style="margin-top:6px">O som vai junto com a imagem (mesma conexão) — chega no OBS sincronizado com a boca. Enquanto você fala no intercom, o som da câmera fica mudo (sua conversa não vai pro ar).</div>
+      </div>
       <div class="row">
-        <button id="btnBack">⤺ VOLTAR</button>
         <button id="btnLance">⚑ LANCE</button>
       </div>
       <div class="msg" id="msg2" style="margin-top:0"></div>
@@ -397,6 +411,7 @@
     if (!navigator.mediaDevices?.getUserMedia) { diag('sem getUserMedia (http?) ' + location.href); showStep(1); return say($('msg1'), 'este navegador não libera a câmera aqui — abra pelo link seguro'); }
     try {
       await openCamera();
+      await abreSom().catch((e) => diag('som falhou: ' + (e.message || e)));
     } catch (e) {
       diag('câmera falhou: ' + (e.name || '') + ' ' + (e.message || e));
       showStep(1);
@@ -408,6 +423,62 @@
     try { await navigator.wakeLock?.request('screen'); } catch { /* tela pode apagar */ }
     send({ type: 'cel:pub', cam: me.id });
   }
+
+  /* ── SOM DA CÂMERA: microfone escolhido na ⚙ (lapela, fone com microfone…), sem filtros de chamada
+     (sem cancelar eco / reduzir ruído / ganho automático — som de transmissão). Vai junto com a imagem. ── */
+  var somTrack = null, somStream = null, icFalando = false, somAn = null;
+  const SOM_MIC = 'aranas.cel.mic', SOM_ON = 'aranas.cel.somOn';
+  try { $('somOn').checked = localStorage.getItem(SOM_ON) !== '0'; } catch { /* */ }
+  /** liga/desliga o som (caixinha) e muta enquanto fala no intercom */
+  function aplicaSom() { if (somTrack) somTrack.enabled = $('somOn').checked && !icFalando; }
+  async function abreSom() {
+    let id = '';
+    try { id = localStorage.getItem(SOM_MIC) || ''; } catch { /* */ }
+    const cons = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
+    let s;
+    try { s = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...cons, deviceId: { exact: id } } : cons }); }
+    catch { s = await navigator.mediaDevices.getUserMedia({ audio: cons }); } // o microfone salvo sumiu: o padrão
+    const old = somStream;
+    somStream = s;
+    somTrack = s.getAudioTracks()[0];
+    try { somTrack.contentHint = 'music'; } catch { /* */ }
+    aplicaSom();
+    // troca o som nas conexões abertas (sem renegociar)
+    for (const pc of pcs.values()) pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'audio').forEach((t) => t.sender.replaceTrack(somTrack).catch(() => {}));
+    old?.getTracks().forEach((t) => t.stop());
+    $('somNome').textContent = `🎙 ${somTrack.label || 'microfone'}`;
+    medidor();
+    await listaMics();
+  }
+  async function listaMics() {
+    const ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    const atual = somTrack?.getSettings?.().deviceId || '';
+    $('somMic').innerHTML = ds.map((d, i) => `<option value="${d.deviceId}"${d.deviceId === atual ? ' selected' : ''}>${d.label || `microfone ${i + 1}`}</option>`).join('');
+  }
+  function medidor() {
+    try {
+      somAn?.ctx.close();
+      const ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      ctx.createMediaStreamSource(new MediaStream([somTrack])).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      somAn = { ctx, an, buf };
+    } catch { somAn = null; }
+  }
+  setInterval(() => {
+    if (!somAn) return;
+    somAn.an.getByteTimeDomainData(somAn.buf);
+    let pico = 0;
+    for (const v of somAn.buf) pico = Math.max(pico, Math.abs(v - 128));
+    const on = somTrack?.enabled;
+    $('somMeter').style.width = `${on ? Math.min(100, Math.round((pico / 128) * 140)) : 0}%`;
+  }, 90);
+  $('somGear').onclick = () => { $('somCfg').classList.toggle('hidden'); listaMics().catch(() => {}); };
+  $('somMic').onchange = async (e) => { try { localStorage.setItem(SOM_MIC, e.target.value); } catch { /* */ } try { await abreSom(); say($('msg2'), `✔ som: ${somTrack.label}`, true); } catch (er) { say($('msg2'), 'não abriu esse microfone: ' + (er.message || er)); } };
+  $('somBusca').onclick = async () => { await listaMics().catch(() => {}); say($('msg2'), `${$('somMic').options.length} microfone(s) encontrado(s)`, true); };
+  $('somOn').onchange = (e) => { try { localStorage.setItem(SOM_ON, e.target.checked ? '1' : '0'); } catch { /* */ } aplicaSom(); say($('msg2'), e.target.checked ? '🎙 som da câmera ligado' : '🔇 só imagem (sem som)', true); };
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => listaMics().catch(() => {}));
 
   /* ── WebRTC: uma conexão pra cada tela do OBS que pedir a imagem ── */
   function preferH264(pc) {
@@ -427,6 +498,10 @@
     const track = stream.getVideoTracks()[0];
     try { track.contentHint = 'motion'; } catch {}
     const sender = pc.addTrack(track, stream);
+    // o SOM vai na mesma conexão e na mesma stream da imagem (o OBS sincroniza boca e som sozinho);
+    // sem microfone ainda: reserva o lugar do áudio (entra depois sem renegociar)
+    if (somTrack) pc.addTrack(somTrack, stream);
+    else pc.addTransceiver('audio', { direction: 'sendonly', streams: [stream] });
     preferH264(pc);
     pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'cel:signal', to: viewer, data: { cand: e.candidate } }); };
     pc.onconnectionstatechange = async () => {
@@ -477,14 +552,21 @@
   const AUTO = 'aranas.cel.autoRec';
   try { $('autoRec').checked = localStorage.getItem(AUTO) === '1'; } catch { /* */ }
   $('autoRec').onchange = (e) => { try { localStorage.setItem(AUTO, e.target.checked ? '1' : '0'); } catch { /* */ } };
+  var minhaCheia = false; // a minha câmera em TELA CHEIA agora (o botão vermelho)
+  const anima = (b) => { b.classList.remove('troca'); void b.offsetWidth; b.classList.add('troca'); navigator.vibrate?.(50); };
   $('btnAir').onclick = async () => {
+    anima($('btnAir'));
+    // no ar = toque de novo SAI (volta pro jogo)
+    if (minhaCheia) { $('btnAir').classList.remove('on'); $('btnAir').textContent = 'PÔR NO AR'; return $('btnBack').onclick(); }
+    $('btnAir').classList.add('on');
     const r = await api(`/api/celcam/${me.id}/air`, {});
     if (r.blocked) showLock(r.error);
-    say($('msg2'), r.ok ? '✔ no ar' : r.error, r.ok);
+    say($('msg2'), r.ok ? '✔ no ar — toque de novo pra sair' : r.error, r.ok);
     tally();
     if (r.ok && $('autoRec').checked && !rec) { autoGravando = true; startRec(); }
   };
   $('btnSplit').onclick = async () => {
+    anima($('btnSplit'));
     const r = await api('/api/dividida', { fonte: `cel:${me.id}` });
     if (r.blocked) showLock(r.error);
     say($('msg2'), r.ok ? '✔ tela dividida' : r.error, r.ok);
@@ -524,6 +606,9 @@
     const minhaDiv = !!dv.on && dv.fonte === `cel:${me.id}`;
     const on = !!c?.onAir || minhaDiv;
     $('btnSplit').classList.toggle('on', minhaDiv);
+    minhaCheia = !!c?.onAir && !minhaDiv;
+    $('btnAir').classList.toggle('on', minhaCheia);
+    $('btnAir').textContent = minhaCheia ? '● NO AR — toque pra sair' : 'PÔR NO AR';
     $('btnSplit').textContent = minhaDiv ? '◧ TELA DIVIDIDA — ATIVA (toque pra sair)' : '◧ TELA DIVIDIDA (jogo + minha câmera)';
     $('prog').innerHTML = `NO AR: <b>${oQueEstaNoAr(String(r.program || ''), dv, c)}</b>`;
     $('tally').className = 'tally' + (on ? ' onair' : '');
@@ -643,7 +728,9 @@
   async function gravaLocal(R) {
     if (!stream || !window.MediaRecorder) return;
     let mic = null;
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch { /* só imagem */ }
+    // o mesmo microfone escolhido na ⚙ (uma cópia: o intercom mudo não tira o som da gravação)
+    if (somTrack) mic = new MediaStream([somTrack.clone()]);
+    else try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch { /* só imagem */ }
     const tracks = [stream.getVideoTracks()[0], ...(mic ? mic.getAudioTracks() : [])];
     const h = stream.getVideoTracks()[0].getSettings().height || 1080;
     const mime = pickRecMime();
@@ -763,22 +850,29 @@
   async function carregaTemas() {
     const r = await api('/api/cine/temas');
     if (!r.ok) return;
-    const atual = $('tema').value || (() => { try { return localStorage.getItem(TEMA_KEY) || ''; } catch { return ''; } })();
-    const usados = r.temas.map((t) => t.tema);
-    const marcas = (r.sugestoes || []).filter((m) => !usados.includes(m));
-    const op = (v) => `<option value="${v.replace(/"/g, '&quot;')}">${v}</option>`;
+    let atual = $('tema').value;
+    if (!atual) try { atual = localStorage.getItem(TEMA_KEY) || ''; } catch { /* */ }
+    const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const op = (t) => `<option value="${esc(t.nome)}">${esc(t.nome)}${t.takes ? ` (${t.takes})` : ''}</option>`;
+    const lista = r.lista || [];
+    const pat = lista.filter((t) => t.patrocinador), outros = lista.filter((t) => !t.patrocinador);
     $('tema').innerHTML = '<option value="">take livre (sem tema)</option>'
-      + (usados.length ? `<optgroup label="temas já usados">${usados.map(op).join('')}</optgroup>` : '')
-      + (marcas.length ? `<optgroup label="patrocinadores">${marcas.map(op).join('')}</optgroup>` : '')
-      + (atual && !usados.includes(atual) && !marcas.includes(atual) ? op(atual) : '')
-      + '<option value="+">+ outro tema…</option>';
-    $('tema').value = atual;
+      + (pat.length ? `<optgroup label="🏷 patrocinadores">${pat.map(op).join('')}</optgroup>` : '')
+      + (outros.length ? `<optgroup label="🎬 outros temas">${outros.map(op).join('')}</optgroup>` : '')
+      + '<option value="+">+ novo tema…</option>';
+    $('tema').value = lista.some((t) => t.nome === atual) ? atual : '';
   }
-  $('tema').onchange = () => {
+  $('tema').onchange = async () => {
     if ($('tema').value === '+') {
-      const t = (window.prompt('Nome do tema (ex: Aperam, Vestiário, Torcida)') || '').trim().slice(0, 40);
-      if (t) { const o = document.createElement('option'); o.value = o.textContent = t; $('tema').insertBefore(o, $('tema').lastElementChild); $('tema').value = t; }
-      else $('tema').value = '';
+      const t = (window.prompt('Nome do novo tema (ex: Vestiário, Torcida, Bastidores)') || '').trim().slice(0, 40);
+      $('tema').value = '';
+      if (t) {
+        const r = await api('/api/cine/temas/novo', { nome: t });
+        if (!r.ok) return say($('msg2'), r.error);
+        try { localStorage.setItem(TEMA_KEY, r.nome); } catch { /* */ }
+        await carregaTemas();
+        $('tema').value = r.nome;
+      }
     }
     try { localStorage.setItem(TEMA_KEY, $('tema').value); } catch { /* */ }
     say($('msg2'), $('tema').value ? `🏷 os próximos takes vão pro tema "${$('tema').value}"` : 'takes livres (sem tema)', true);
@@ -958,7 +1052,7 @@
     send,
     name: () => `${me?.name ?? 'Câmera'} 📸`,
     onMsg: (t) => say($('icMsg'), t),
-    onTalk: () => paint(),
+    onTalk: (t) => { icFalando = !!t; aplicaSom(); paint(); },
     onPeers: (list, myId) => {
       $('peers').innerHTML = list.map((p) => { const me2 = p.talking && p.to === myId; return `<span class="peer${p.talking ? (me2 ? ' private' : ' talking') : ''}">${p.talking ? '🎙 ' : ''}${p.name}${me2 ? ' (só pra você)' : p.talking && p.to ? ' (particular)' : ''}</span>`; }).join('');
       const others = list.filter((p) => p.id !== myId);

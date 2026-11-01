@@ -1707,6 +1707,9 @@ export async function obsSetupPhoneCam(name: string, viewUrl: string): Promise<O
       await obs.call('SetInputSettings', { inputName: source, inputSettings: settings as any, overlay: true });
       await poeOuRecria(scene, source, 'browser_source', settings);
     }
+    // o SOM da câmera do celular (microfone/lapela do cinegrafista): vai pra live E toca no retorno do PC
+    await obs.call('SetInputAudioMonitorType', { inputName: source, monitorType: 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT' }).catch(() => {});
+    await obs.call('SetInputMute', { inputName: source, inputMuted: false }).catch(() => {});
     // limpa telas cheias que entraram por engano (fundo/molduras da tela dividida cobriam a imagem)
     for (const it of ((await obs.call('GetSceneItemList', { sceneName: scene })) as any).sceneItems as Array<{ sourceName: string; sceneItemId: number }>) {
       if (it.sourceName.startsWith(`${MARK}Dividida`)) await obs.call('RemoveSceneItem', { sceneName: scene, sceneItemId: it.sceneItemId }).catch(() => {});
