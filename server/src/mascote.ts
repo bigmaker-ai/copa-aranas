@@ -7,8 +7,8 @@ import { currentProgramScene } from './obs.js';
 import { dados } from './dados.js';
 
 /**
- * MASCOTE: as animações de 00 - Arquivos/13 - Mascote/Videos (fundo verde) entram por cima do jogo.
- *  - a pasta é VIGIADA: vídeo novo vira uma cópia SEM o verde (WebM com transparência) + foto + prévia
+ * MASCOTE: as animações de 00 - Arquivos/13 - Mascote/Videos (fundo azul; a folha do capacete é verde) entram por cima do jogo.
+ *  - a pasta é VIGIADA: vídeo novo vira uma cópia SEM o fundo (WebM com transparência) + foto + prévia
  *    em "_sem fundo (automático)"; vídeo apagado some do app. Arquivo ainda copiando/baixando = espera.
  *  - aleatório (liga no app): a cada X a Y minutos entra um sorteado — só com o jogo no ar, o
  *    cronômetro andando e sem replay. Cada vídeo pode sair do sorteio (o de GOL já começa fora).
@@ -72,8 +72,8 @@ export function registerMascote(app: Express, deps: {
     });
   }
 
-  /** a cor do fundo = o canto de cima do 1º quadro (cada vídeo vem num verde um pouco diferente) */
-  async function corFundo(src: string): Promise<string> {
+  /** a cor do fundo = o canto de cima do 1º quadro (azul nos vídeos novos; os antigos vêm num verde um pouco diferente cada) */
+  async function corFundo(src: string): Promise<{ cor: string; azul: boolean }> {
     const r = await new Promise<Buffer>((ok) => {
       const p = spawn('ffmpeg', ['-v', 'error', '-i', src, '-frames:v', '1', '-vf', 'crop=8:8:4:4,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true });
       const bufs: Buffer[] = [];
@@ -81,9 +81,11 @@ export function registerMascote(app: Express, deps: {
       p.on('exit', () => ok(Buffer.concat(bufs)));
       p.on('error', () => ok(Buffer.alloc(0)));
     });
-    // não parece verde (vídeo sem fundo verde?): usa o verde padrão
-    if (r.length < 3 || r[1] < 150 || r[0] > 120 || r[2] > 120) return '0x00FF00';
-    return '0x' + [...r.subarray(0, 3)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const hex = () => '0x' + [...r.subarray(0, 3)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    if (r.length >= 3 && r[2] >= 150 && r[0] <= 120 && r[1] <= 120) return { cor: hex(), azul: true };
+    // não parece verde nem azul: usa o verde padrão
+    if (r.length < 3 || r[1] < 150 || r[0] > 120 || r[2] > 120) return { cor: '0x00FF00', azul: false };
+    return { cor: hex(), azul: false };
   }
 
   /** foto do app: um quadro do meio, RECORTADO onde o mascote está (no vídeo ele fica pequeno no canto) */
@@ -128,10 +130,13 @@ export function registerMascote(app: Express, deps: {
     const dur = Number((await roda(['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src], 'ffprobe')).out.trim()) || 0;
     if (!dur) return; // ainda incompleto
     convertendo = arq;
-    console.log(`[mascote] tirando o verde: ${arq}`);
+    console.log(`[mascote] tirando o fundo: ${arq}`);
     try {
-      const cor = await corFundo(src);
-      const key = `chromakey=${cor}:0.14:0.06,despill=type=green:mix=0.6:expand=0.2`;
+      const { cor, azul } = await corFundo(src);
+      // azul: o despill deixaria a placa branca lilás; no lugar dele, 1 px a menos na borda tira o contorno azul
+      const key = azul
+        ? `chromakey=${cor}:0.14:0.06,split[c][a];[a]alphaextract,erosion[e];[c][e]alphamerge`
+        : `chromakey=${cor}:0.14:0.06,despill=type=green:mix=0.6:expand=0.2`;
       const tmp = path.join(SAIDA(), `${id}.tmp.webm`);
       const r = await roda(['-v', 'error', '-y', '-i', src, '-vf', `${key},format=yuva420p`, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '3M',
         '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-an', '-f', 'webm', tmp]);
@@ -188,7 +193,7 @@ export function registerMascote(app: Express, deps: {
   function tocar(id: string): { ok: boolean; error?: string } {
     const v = lista().find((x) => x.id === id);
     if (!v) return { ok: false, error: 'vídeo não encontrado' };
-    if (!v.pronto) return { ok: false, error: 'ainda tirando o fundo verde desse vídeo — um instante' };
+    if (!v.pronto) return { ok: false, error: 'ainda tirando o fundo desse vídeo — um instante' };
     deps.patch({ mascote: { id, url: `/mascote/${id}.webm?v=${metaDe(id)?.mtime ?? 0}`, at: Date.now(), dur: v.dur } } as Partial<OverlayState>);
     return { ok: true };
   }
