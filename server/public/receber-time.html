@@ -72,6 +72,7 @@
       const partes = [pl(r.alterados, 'corrigido', 'corrigidos'), pl(r.novos, 'novo', 'novos'), pl(r.removidos, 'excluído', 'excluídos'), pl(r.fotos, 'foto', 'fotos')].filter(Boolean).join(', ');
       $('msg').className = 'msg ok';
       $('msg').innerHTML = `✔ Pronto${partes ? `: ${esc(partes)}` : ''}.${r.escalacao ? `<br>Escalação ${esc(r.escalacao)}.` : ''}`;
+      $('msg').innerHTML += '<br><br>Para ver no app: aba <b>Escalação</b>, escolha o time e toque em <b>🔄 atualizar dados</b>.';
       $('aplicar').hidden = true;
     } else {
       $('msg').className = 'msg erro';

@@ -495,11 +495,9 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
 
   /** ⚡ PREENCHER AUTOMÁTICO: a escalação do ÚLTIMO JOGO registrado desse time (formação, titulares nas
    *  mesmas posições, reservas, técnico). Sem jogo registrado: chuta pelos cargos do elenco. */
-  async function autoFill() {
-    if (!team) return;
-    try {
-      const r = await fetch(`${HTTP}/api/registro/ultima?slug=${encodeURIComponent(team.slug)}&nome=${encodeURIComponent(team.name)}`).then((x) => x.json());
-      const nums = new Set(team.players.map((p) => p.number));
+  /** põe no formulário uma escalação já pronta; responde se deu (precisa de pelo menos 7 titulares do elenco) */
+  function preencheCom(r: any, elenco: RTeam): boolean {
+      const nums = new Set(elenco.players.map((p) => p.number));
       const tit: (number | null)[] = (r?.titulares ?? []).map((p: { number?: number }) => (p.number != null && nums.has(p.number) ? p.number : null));
       if (r?.ok && tit.filter((n) => n != null).length >= 7) {
         const f = r.formacao && FORMATIONS.includes(r.formacao) ? r.formacao : formation;
@@ -508,7 +506,35 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         setStarters(Array.from({ length: n }, (_, i) => tit[i] ?? null));
         setReserves((r.reservas ?? []).map((p: { number?: number }) => p.number).filter((x: number | undefined): x is number => x != null && nums.has(x) && !tit.includes(x)));
         if (r.tecnico) setCoach(r.tecnico);
-        setMsg(r.doTreinador ? `⚡ preenchido com a escalação que o treinador mandou (${new Date(r.data).toLocaleDateString('pt-BR')}) — confira` : `⚡ preenchido com a escalação do último jogo (${new Date(r.data).toLocaleDateString('pt-BR')} contra ${r.adversario}) — confira quem mudou`);
+        if (!r.doTreinador) setMsg(`⚡ preenchido com a escalação do último jogo (${new Date(r.data).toLocaleDateString('pt-BR')} contra ${r.adversario}) — confira quem mudou`);
+        return true;
+      }
+      return false;
+  }
+  /** 🔄 o que chegou pelo site dos times aparece aqui: baixa o elenco de novo e carrega a escalação do treinador */
+  async function atualizarDados() {
+    setMsg('atualizando…');
+    try {
+      const d = await fetch(`${HTTP}/api/rosters`).then((x) => x.json());
+      const teams: RTeam[] = d.teams ?? [];
+      if (!teams.length) throw new Error('vazio');
+      setRosters(teams);
+      saveJson(ROSTER_KEY, teams);
+      const t = teams.find((x) => x.slug === teamSlug);
+      if (!t) return setMsg('✔ elencos atualizados');
+      const r = await fetch(`${HTTP}/api/registro/ultima?slug=${encodeURIComponent(t.slug)}&nome=${encodeURIComponent(t.name)}`).then((x) => x.json()).catch(() => null);
+      const veio = r?.doTreinador && preencheCom(r, t);
+      setMsg(`✔ ${t.name}: ${t.players.length} jogadores atualizados${veio ? `, e a escalação que chegou (${new Date(r.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}) está aqui — confira` : '. Nenhuma escalação nova do treinador'}`);
+    } catch {
+      setMsg('sem conexão com o PC: não deu para atualizar');
+    }
+  }
+  async function autoFill() {
+    if (!team) return;
+    try {
+      const r = await fetch(`${HTTP}/api/registro/ultima?slug=${encodeURIComponent(team.slug)}&nome=${encodeURIComponent(team.name)}`).then((x) => x.json());
+      if (preencheCom(r, team)) {
+        if (r.doTreinador) setMsg(`⚡ preenchido com a escalação que o treinador mandou (${new Date(r.data).toLocaleDateString('pt-BR')}) — confira`);
         return;
       }
     } catch { /* sem registro: chuta pelos cargos */ }
@@ -694,6 +720,9 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         </div>
 
         <div className="row">
+          <button className="ghost" onClick={atualizarDados} title="traz o que chegou pelo site dos times">
+            🔄 atualizar dados
+          </button>
           <button className="ghost" onClick={autoFill} disabled={!team?.players.length}>
             ⚡ preencher automático
           </button>
