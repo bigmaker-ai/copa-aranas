@@ -4,6 +4,7 @@ import type { Express } from 'express';
 import { displayMs, type Cue, type OverlayState, type Side } from '@aranas/shared';
 import { dados } from './dados.js';
 import { loadGames } from './ifut.js';
+import { escalacaoRecebida } from './times.js';
 
 /**
  * REGISTRO DE CADA JOGO (o iFut só guarda o placar): titulares, reservas, gols com autor e minuto,
@@ -168,6 +169,9 @@ export function registerRegistro(app: Express, deps: { get: () => OverlayState }
   /* ÚLTIMA ESCALAÇÃO de um time (pro ⚡ preencher automático): a do jogo mais recente em que ela foi preenchida */
   app.get('/api/registro/ultima', (req, res) => {
     const slug = String(req.query.slug ?? '');
+    // o treinador mandou pelo site dos times: essa é a que vale
+    const doTreinador = slug ? escalacaoRecebida(slug) : null;
+    if (doTreinador && doTreinador.titulares.length >= 7) return res.json({ ok: true, doTreinador: true, data: new Date(doTreinador.at).toISOString(), adversario: '', formacao: doTreinador.formacao, tecnico: doTreinador.tecnico, titulares: doTreinador.titulares, reservas: doTreinador.reservas });
     const nome = nrm(String(req.query.nome ?? ''));
     const atual = chaveDe(deps.get());
     let regs: Registro[] = [];

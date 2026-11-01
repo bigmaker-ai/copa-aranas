@@ -310,7 +310,8 @@ export function buildLineupBoard(req: LineupRequest): LineupBoard {
       };
     });
   } else {
-    const head = findCoach(req.coach ?? '') ?? roster.coaches[0];
+    // técnico digitado que não está na comissão vale do jeito que veio (não troca pelo primeiro da lista)
+    const head = findCoach(req.coach ?? '') ?? ((req.coach ?? '').trim() ? undefined : roster.coaches[0]);
     const rest = roster.coaches.filter((c) => c !== head);
     const ordered = head ? [head, ...rest] : rest;
     staff = ordered.map((c, i) => ({

@@ -506,7 +506,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
         setStarters(Array.from({ length: n }, (_, i) => tit[i] ?? null));
         setReserves((r.reservas ?? []).map((p: { number?: number }) => p.number).filter((x: number | undefined): x is number => x != null && nums.has(x) && !tit.includes(x)));
         if (r.tecnico) setCoach(r.tecnico);
-        setMsg(`⚡ preenchido com a escalação do último jogo (${new Date(r.data).toLocaleDateString('pt-BR')} contra ${r.adversario}) — confira quem mudou`);
+        setMsg(r.doTreinador ? `⚡ preenchido com a escalação que o treinador mandou (${new Date(r.data).toLocaleDateString('pt-BR')}) — confira` : `⚡ preenchido com a escalação do último jogo (${new Date(r.data).toLocaleDateString('pt-BR')} contra ${r.adversario}) — confira quem mudou`);
         return;
       }
     } catch { /* sem registro: chuta pelos cargos */ }

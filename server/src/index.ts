@@ -61,7 +61,7 @@ import type { PlayStep } from './obs.js';
 import { registerCalibRoutes } from './calib.js';
 import { registerNarrador } from './narrador.js';
 import { registerPreflight, serveApps } from './preflight.js';
-import { registerIfut } from './ifut.js';
+import { slugFor, registerIfut } from './ifut.js';
 import { registerLances } from './lances.js';
 import { OUT_DIR as HIGHLIGHTS_DIR } from './highlights.js';
 import { folderForMatch, vinhetaFile } from './preflight.js';
@@ -95,6 +95,7 @@ import { registerVirais } from './virais.js';
 import { registerPrevia } from './previa.js';
 import { registerYtChat } from './ytchat.js';
 import { registerTarjas } from './tarjas.js';
+import { registerTimes, salvarFotoJogador } from './times.js';
 import { registerEfeitos } from './efeitos.js';
 import { fonteYoutube, linkYoutube, registerYoutubeTela, YT_FONTE } from './youtube-tela.js';
 import { registerBatePapo, guardarFonte } from './batepapo.js';
@@ -221,24 +222,7 @@ app.post('/api/elenco/jogador', (req, res) => {
  *  salva em overlay/public/players/<time>/ (+ a versão "rosto" que o app e o overlay usam) e vale pros próximos jogos */
 app.post('/api/elenco/foto', async (req, res) => {
   const b = req.body ?? {};
-  const slug = String(b.slug ?? '').replace(/[^a-z0-9-]/gi, '');
-  const orig = String(b.orig ?? '');
-  const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(b.dataUrl ?? ''));
-  if (!slug || !orig || !m) return res.json({ ok: false, error: 'foto inválida' });
-  const nome = `app-${Date.now().toString(36)}.jpg`;
-  const pub = path.resolve(process.cwd(), '../overlay/public');
-  const dir = path.join(pub, 'players', slug), dirR = path.join(pub, 'rostos', 'players', slug);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.mkdirSync(dirR, { recursive: true });
-  const tmp = path.join(os.tmpdir(), `copa-foto-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
-  fs.writeFileSync(tmp, Buffer.from(m[2], 'base64'));
-  const ff = (args: string[]) => new Promise<boolean>((ok) => { const p = spawn('ffmpeg', ['-v', 'error', '-y', '-i', tmp, ...args], { windowsHide: true }); p.on('exit', (c) => ok(c === 0)); p.on('error', () => ok(false)); });
-  // a original (até 1200 px) e o "rosto" (320 px, quadrado do centro-alto da foto)
-  const ok1 = await ff(['-vf', "scale='min(1200,iw)':-2", '-q:v', '3', path.join(dir, nome)]);
-  const ok2 = await ff(['-vf', "crop='min(iw,ih)':'min(iw,ih)':'(iw-min(iw,ih))/2':0,scale=320:320", '-q:v', '3', path.join(dirR, nome)]);
-  fs.rmSync(tmp, { force: true });
-  if (!ok1 || !ok2) return res.json({ ok: false, error: 'não consegui salvar a foto' });
-  const r = salvarJogador(slug, { orig, photo: `/players/${slug}/${nome}` });
+  const r = await salvarFotoJogador(String(b.slug ?? ''), String(b.orig ?? ''), String(b.dataUrl ?? ''));
   res.json(r.ok ? { ok: true, teams: listRosters() } : r);
 });
 /** apelido de um jogador { slug, number, apelido } (vazio = tira) */
@@ -1620,6 +1604,18 @@ app.post('/api/match/reset', (_req, res) => {
 const youtube = registerYoutube(app, { currentMatchId: () => store.get().match?.ifutId ?? null });
 /* COMENTÁRIOS DO YOUTUBE: lidos pelo servidor e desenhados pelo overlay (canto da tela ou tela dividida) */
 registerYtChat(app, { videoId: () => youtube.videoIdAtual(), get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
+/* SITE DOS TIMES: o que o treinador corrigiu e mandou por WhatsApp entra no sistema por aqui */
+registerTimes(app, {
+  ladoDe: (slug) => {
+    const t = store.get().teams;
+    return slugFor(t.home.name) === slug ? 'home' : slugFor(t.away.name) === slug ? 'away' : null;
+  },
+  aplicaEscalacao: (lado, board) => {
+    const ativa = (store.get() as any).lineupBoard;
+    // com outra escalação na tela, não troca o que está no ar: só guarda
+    broadcastState(store.patch({ lineupStore: { [lado]: board }, ...(ativa?.visible ? {} : { lineupBoard: board }) } as any));
+  },
+});
 /* TARJAS salvas (nome de quem aparece, @instagram, texto) — aba Overlays do app */
 registerTarjas(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 /* atualizar o programa pelo painel (baixa do GitHub e religa) */
