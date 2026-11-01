@@ -17,7 +17,8 @@
   .l img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
   button { width: 100%; min-height: 62px; border: 0; border-radius: 14px; background: var(--green); color: #052; font: 800 19px system-ui, sans-serif; }
   button:disabled { opacity: .5; }
-  .msg { margin-top: 12px; font-weight: 700; }
+  .msg { margin: 12px 0; font-weight: 700; }
+  .l b { flex: none; width: 30px; }
   .erro { color: var(--red); }
   .ok { color: var(--green); }
 </style>
@@ -25,9 +26,9 @@
 <body>
   <h1 id="tit">Recebendo…</h1>
   <p class="sub" id="sub"></p>
-  <div id="corpo"></div>
   <button id="aplicar" hidden>✔ APLICAR NA TRANSMISSÃO</button>
   <div class="msg" id="msg"></div>
+  <div id="corpo"></div>
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
@@ -49,24 +50,18 @@
     $('sub').textContent = e.message;
     return;
   }
-  const js = p.jogadores || [];
-  const novos = js.filter((j) => j.o == null), tirados = js.filter((j) => j.x), mexidos = js.filter((j) => j.o != null && !j.x);
-  const nomeOrig = (j) => (j.o || '').split('|')[1] || j.o;
-  const linha = (j, txt) => `<div class="l">${j.f ? `<img src="${esc(j.f)}" alt="">` : ''}<span>${txt}</span></div>`;
   const POS = { GK: 'Goleiro', DF: 'Defesa', MF: 'Meio', FW: 'Ataque' };
-  const desc = (j) => [j.num !== undefined ? `nº ${esc(j.num)}` : '', j.nome ? esc(j.nome) : '', j.pos ? esc(POS[j.pos] || j.pos) : '', j.f ? 'foto nova' : ''].filter(Boolean).join(' · ');
+  const lista = p.lista || [];
   $('tit').textContent = p.nome || p.slug;
   $('sub').textContent = 'Confira e aplique no sistema da transmissão.';
   let h = '';
-  if (mexidos.length) h += `<div class="card"><h2>Corrigidos (${mexidos.length})</h2>${mexidos.map((j) => linha(j, `<b>${esc(nomeOrig(j))}</b><br>${desc(j)}`)).join('')}</div>`;
-  if (novos.length) h += `<div class="card"><h2>Novos (${novos.length})</h2>${novos.map((j) => linha(j, desc(j))).join('')}</div>`;
-  if (tirados.length) h += `<div class="card"><h2>Tirados do elenco (${tirados.length})</h2>${tirados.map((j) => linha(j, esc(nomeOrig(j)))).join('')}</div>`;
   if (p.esc?.tit) {
     const n = p.esc.tit.filter((x) => x != null).length;
     h += `<div class="card"><h2>Escalação</h2>${esc(p.esc.form || '')} · ${n} de 11 titulares · ${(p.esc.res || []).length} reservas${p.esc.tec ? `<br>Técnico: ${esc(p.esc.tec)}` : ''}${n < 11 ? '<br><span class="erro">Incompleta: a escalação não entra.</span>' : ''}</div>`;
   }
+  if (lista.length) h += `<div class="card"><h2>Lista completa (${lista.length})</h2>${lista.map(([num, nome, pos]) => `<div class="l"><b>${esc(num)}</b><span style="flex:1">${esc(nome)}</span><small>${esc(POS[pos] || '')}</small></div>`).join('')}</div>`;
   $('corpo').innerHTML = h || '<div class="card">Nenhuma alteração neste envio.</div>';
-  $('aplicar').hidden = !h;
+  $('aplicar').hidden = !h && !(p.jogadores || []).length;
   $('aplicar').onclick = async () => {
     $('aplicar').disabled = true;
     $('msg').className = 'msg';
