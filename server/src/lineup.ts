@@ -222,6 +222,27 @@ export function atualizaNomesBoard<T extends { teamSlug?: string; starters?: Arr
   return { board: { ...b, starters: b.starters?.map(troca), reserves: b.reserves?.map(troca) }, mudou };
 }
 
+/** a lista do jogo (state.lineups, sem o time): acha o elenco que mais bate e troca os sobrenomes pelos nomes atuais */
+export function atualizaNomesLista<T extends { number?: number; name?: string }>(players: T[] | undefined): { players: T[] | undefined; mudou: number } {
+  if (!players?.length) return { players, mudou: 0 };
+  const bate = (r: Roster, s: T) => r.players.find((x) => x.number === s.number && x.sobrenome?.toUpperCase() === s.name?.toUpperCase());
+  let melhor: Roster | undefined;
+  let pontos = 0;
+  for (const r of Object.values(ROSTERS)) {
+    const n = players.filter((s) => bate(r, s)).length;
+    if (n > pontos) { pontos = n; melhor = r; }
+  }
+  if (!melhor) return { players, mudou: 0 };
+  let mudou = 0;
+  const novos = players.map((s) => {
+    const p = bate(melhor!, s);
+    if (!p || p.short.toUpperCase() === s.name?.toUpperCase()) return s;
+    mudou++;
+    return { ...s, name: p.short.toUpperCase() };
+  });
+  return { players: novos, mudou };
+}
+
 export function getRoster(slug: string): Roster | undefined {
   return ROSTERS[slug];
 }

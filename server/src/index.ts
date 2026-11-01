@@ -24,7 +24,7 @@ import { StateStore } from './state-store.js';
 import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
-import { atualizaNomesBoard, buildLineupBoard, listRosters, loadRosters, salvarApelido, salvarJogador } from './lineup.js';
+import { atualizaNomesBoard, atualizaNomesLista, buildLineupBoard, listRosters, loadRosters, salvarApelido, salvarJogador } from './lineup.js';
 import {
   airSteps,
   backToLive,
@@ -132,9 +132,16 @@ loadRosters();
   const quadro = atualizaNomesBoard(st.lineupBoard);
   const casa = atualizaNomesBoard(st.lineupStore?.home);
   const fora = atualizaNomesBoard(st.lineupStore?.away);
-  if (quadro.mudou + casa.mudou + fora.mudou) {
-    store.patch({ lineupBoard: quadro.board, lineupStore: { home: casa.board, away: fora.board } } as any);
-    console.log(`[lineup] escalação guardada: ${quadro.mudou + casa.mudou + fora.mudou} nomes atualizados`);
+  const jogoCasa = atualizaNomesLista(st.lineups?.home?.players);
+  const jogoFora = atualizaNomesLista(st.lineups?.away?.players);
+  const total = quadro.mudou + casa.mudou + fora.mudou + jogoCasa.mudou + jogoFora.mudou;
+  if (total) {
+    store.patch({
+      lineupBoard: quadro.board,
+      lineupStore: { home: casa.board, away: fora.board },
+      lineups: { home: { players: jogoCasa.players }, away: { players: jogoFora.players } },
+    } as any);
+    console.log(`[lineup] escalação guardada: ${total} nomes atualizados`);
   }
 }
 
