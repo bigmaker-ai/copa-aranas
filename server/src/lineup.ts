@@ -50,8 +50,8 @@ export function loadRosters(): void {
     aplicaAjustes();
     // APELIDOS: o que o narrador fala ("Bolacha") no lugar do sobrenome do iFut — vale pra escalação, telas e app
     const ap = lerApelidos();
+    for (const r of Object.values(ROSTERS)) nomesCurtos(r);
     for (const r of Object.values(ROSTERS)) for (const p of r.players) {
-      p.sobrenome = p.short;
       const a = ap[`${r.slug}#${p.number}`];
       if (a) { p.apelido = a; p.short = a.toUpperCase(); }
     }
@@ -68,7 +68,27 @@ const AJUSTES_PATH = path.resolve(process.cwd(), 'elenco-ajustes.json');
 type Ajuste = { name?: string; number?: number; position?: string; removido?: boolean; photo?: string };
 type AjustesTime = { edits?: Record<string, Ajuste>; novos?: Array<{ name: string; number: number; position: string; photo?: string }> };
 const lerAjustes = (): Record<string, AjustesTime> => { try { return JSON.parse(fs.readFileSync(AJUSTES_PATH, 'utf8')); } catch { return {}; } };
-/** nome curto pro card (último sobrenome; ignora conectivos) — igual ao build-rosters */
+/**
+ * O NOME QUE APARECE NA ESCALAÇÃO = o PRIMEIRO nome ("ALLEFE LEWISTAINE" → ALLEFE). Dois com o mesmo
+ * primeiro nome no time: acrescenta o nome seguinte até diferenciar (LUCAS SILVA / LUCAS COSTA).
+ * O sobrenome continua guardado (busca e reconhecimento do narrador); apelido manda em cima de tudo.
+ */
+function nomesCurtos(r: Roster) {
+  const CONECTIVO = new Set(['da', 'de', 'do', 'das', 'dos', 'e', 'di', 'del']);
+  const partes = r.players.map((p) => p.name.trim().split(/\s+/).filter((w, i) => w && (i === 0 || !CONECTIVO.has(w.toLowerCase()))).map((w) => w.toUpperCase()));
+  const qtd = r.players.map(() => 1);
+  const nome = (i: number) => partes[i].slice(0, qtd[i]).join(' ');
+  for (let volta = 0; volta < 6; volta++) {
+    const vistos = new Map<string, number[]>();
+    r.players.forEach((_, i) => { const n = nome(i); vistos.set(n, [...(vistos.get(n) ?? []), i]); });
+    let mudou = false;
+    for (const grupo of vistos.values()) if (grupo.length > 1) for (const i of grupo) if (qtd[i] < partes[i].length) { qtd[i]++; mudou = true; }
+    if (!mudou) break;
+  }
+  r.players.forEach((p, i) => { p.sobrenome = shortName(p.name); p.short = nome(i) || p.short; });
+}
+
+/** último sobrenome (ignora conectivos) — igual ao build-rosters */
 function shortName(full: string) {
   const toks = full.split(/\s+/).filter(Boolean);
   const skip = new Set(['da', 'de', 'do', 'das', 'dos', 'e', 'di', 'del']);
