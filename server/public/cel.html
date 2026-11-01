@@ -27,7 +27,15 @@
   .prog b { color: #ff5a5a; }
   .progCanto { position: absolute; left: 8px; bottom: 8px; z-index: 6; font-size: 13px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .progCanto:empty { display: none; }
-  .splitBtn.on { background: #33e02a; color: #041004; border-color: #33e02a; font-weight: 900; box-shadow: 0 0 18px rgba(51,224,42,.55); }
+  .splitBtn.on { background: #33e02a; color: #041004; border-color: #33e02a; font-weight: 900; animation: vivoVerde 1.6s ease-in-out infinite; }
+  /* NO AR: luz que respira em volta + um brilho que passa + bolinha piscando — dá pra ver de longe que a imagem está ao vivo */
+  @keyframes vivoVermelho { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,59,48,.75), 0 0 16px rgba(196,22,28,.55); } 50% { box-shadow: 0 0 0 9px rgba(255,59,48,0), 0 0 34px rgba(255,59,48,.85); } }
+  @keyframes vivoVerde { 0%, 100% { box-shadow: 0 0 0 0 rgba(51,224,42,.75), 0 0 14px rgba(51,224,42,.5); } 50% { box-shadow: 0 0 0 9px rgba(51,224,42,0), 0 0 30px rgba(89,255,77,.85); } }
+  @keyframes brilho { 0% { transform: translateX(-120%) skewX(-20deg); } 60%, 100% { transform: translateX(260%) skewX(-20deg); } }
+  @keyframes pisca { 50% { opacity: .15; } }
+  .air.on, .splitBtn.on { position: relative; overflow: hidden; }
+  .air.on::after, .splitBtn.on::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: brilho 2.4s ease-in-out infinite; pointer-events: none; }
+  .vivo { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: currentColor; margin-right: .45em; vertical-align: .05em; animation: pisca 1s steps(1) infinite; }
   @keyframes pulse { 50% { opacity: .7; } }
   .net { position: absolute; left: 8px; right: 8px; bottom: 42px; z-index: 5; padding: 10px 12px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.25; }
   .net.weak { background: #f5a623; color: #111; }
@@ -36,7 +44,7 @@
   button { font: inherit; font-weight: 800; color: #eef5f0; background: #1e2c25; border: 1px solid #2e4538; border-radius: 12px; padding: 14px; width: 100%; user-select: none; -webkit-user-select: none; }
   button:active { transform: scale(.98); }
   .air { background: #2a1214; border: 2px solid var(--red); color: #ffb3b5; font-size: 20px; padding: 20px 10px; transition: background .25s, color .25s; }
-  .air.on { background: var(--red); color: #fff; box-shadow: 0 0 22px rgba(196,22,28,.6); animation: pulse 1.2s infinite; }
+  .air.on { background: var(--red); color: #fff; animation: vivoVermelho 1.4s ease-in-out infinite; }
   @keyframes troca { 0% { transform: scale(1); } 35% { transform: scale(.9); filter: brightness(1.6); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
   .troca { animation: troca .45s ease-out !important; }
   .somBox { display: flex; gap: 8px; align-items: center; margin: 8px 0 2px; }
@@ -562,6 +570,7 @@
     // no ar = toque de novo SAI (volta pro jogo)
     if (minhaCheia) { $('btnAir').classList.remove('on'); $('btnAir').textContent = 'PÔR NO AR'; return $('btnBack').onclick(); }
     $('btnAir').classList.add('on');
+    $('btnAir').innerHTML = '<i class="vivo"></i>NO AR — toque pra sair';
     const r = await api(`/api/celcam/${me.id}/air`, {});
     if (r.blocked) showLock(r.error);
     say($('msg2'), r.ok ? '✔ no ar — toque de novo pra sair' : r.error, r.ok);
@@ -611,8 +620,8 @@
     $('btnSplit').classList.toggle('on', minhaDiv);
     minhaCheia = !!c?.onAir && !minhaDiv;
     $('btnAir').classList.toggle('on', minhaCheia);
-    $('btnAir').textContent = minhaCheia ? '● NO AR — toque pra sair' : 'PÔR NO AR';
-    $('btnSplit').textContent = minhaDiv ? '◧ TELA DIVIDIDA — ATIVA (toque pra sair)' : '◧ TELA DIVIDIDA (jogo + minha câmera)';
+    $('btnAir').innerHTML = minhaCheia ? '<i class="vivo"></i>NO AR — toque pra sair' : 'PÔR NO AR';
+    $('btnSplit').innerHTML = minhaDiv ? '<i class="vivo"></i>◧ DIVIDIDA NO AR — toque pra sair' : '◧ TELA DIVIDIDA (jogo + minha câmera)';
     $('prog').innerHTML = `NO AR: <b>${oQueEstaNoAr(String(r.program || ''), dv, c)}</b>`;
     $('tally').className = 'tally' + (on ? ' onair' : '');
     $('tally').textContent = on ? (minhaDiv ? '● NO AR (DIVIDIDA)' : '● NO AR') : 'FORA DO AR';
