@@ -27,13 +27,14 @@
    "emoji": "😮",
    "setor": "gritos",
    "usos": 6,
-   "ultimo": 1793537541403
+   "ultimo": 1793537541403,
+   "img": "grito.jpg"
   },
   "aiaiai-rodrigo-faro_nUJAkpL.mp3": {
    "nome": "Ai ai ai",
    "emoji": "😩",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "anjo.jpg",
    "usos": 1,
    "ultimo": 1793536235274
   },
@@ -57,7 +58,8 @@
    "nome": "Demaaais",
    "emoji": "🔥",
    "setor": "gritos",
-   "usos": 0
+   "usos": 0,
+   "img": "fogos.jpg"
   },
   "duck-sound-meme.mp3": {
    "nome": "Quack",
@@ -78,14 +80,14 @@
    "nome": "Ele gosta (curto)",
    "emoji": "😍",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "morango.jpg",
    "usos": 0
   },
   "ele-gosta-faro_xdjJDzn.mp3": {
    "nome": "Ele gosta",
    "emoji": "😍",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "coracao.jpg",
    "usos": 0
   },
   "eu-nao-entendi-o-que-ele-falou-vai-dar-namoro.mp3": {
@@ -93,7 +95,8 @@
    "emoji": "💘",
    "setor": "memes",
    "usos": 1,
-   "ultimo": 1793536260260
+   "ultimo": 1793536260260,
+   "img": "aliancas.jpg"
   },
   "faroeste-western-theme.mp3": {
    "nome": "Faroeste",
@@ -113,7 +116,8 @@
    "nome": "Que m* hein, sabia não",
    "emoji": "🤦",
    "setor": "memes",
-   "usos": 0
+   "usos": 0,
+   "img": "macaco.jpg"
   },
   "metal-gear-alert-sound-effect_XKoHReZ.mp3": {
    "nome": "Alerta!",
@@ -127,7 +131,6 @@
    "nome": "Não!",
    "emoji": "🙅",
    "setor": "faro",
-   "img": "faro.jpg",
    "usos": 1,
    "ultimo": 1793536245272
   },
@@ -135,13 +138,14 @@
    "nome": "Oh no, oh no",
    "emoji": "😱",
    "setor": "memes",
-   "usos": 0
+   "usos": 0,
+   "img": "vulcao.jpg"
   },
   "olha-la-rodrigo-faro.mp3": {
    "nome": "Olha lá",
    "emoji": "👀",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "binoculo.jpg",
    "usos": 0
   },
   "papepe.mp3": {
@@ -156,7 +160,7 @@
    "nome": "Pare!",
    "emoji": "✋",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "pare.jpg",
    "usos": 0
   },
   "que-isso-meu-filho-calma-vai-dar-namoro.mp3": {
@@ -164,20 +168,21 @@
    "emoji": "💘",
    "setor": "memes",
    "usos": 3,
-   "ultimo": 1793537443081
+   "ultimo": 1793537443081,
+   "img": "passarinhos.jpg"
   },
   "som-inentendivel-rodrigo-faro.mp3": {
    "nome": "Som inentendível",
    "emoji": "🤪",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "radio.jpg",
    "usos": 0
   },
   "tapa-faro.mp3": {
    "nome": "Tapa",
    "emoji": "👋",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "tapa.jpg",
    "usos": 1,
    "ultimo": 1793536268962
   },
@@ -185,14 +190,13 @@
    "nome": "Tome!",
    "emoji": "🫵",
    "setor": "faro",
-   "img": "faro.jpg",
+   "img": "luva.jpg",
    "usos": 0
   },
   "ui-rodrigo-faro.mp3": {
    "nome": "Ui",
    "emoji": "😳",
    "setor": "faro",
-   "img": "faro.jpg",
    "usos": 0
   },
   "Vamos conversar.mp3": {
@@ -220,5 +224,6 @@
    "ultimo": 1793536266358
   }
  },
- "volume": 0.6
+ "volume": 0.6,
+ "versao": 2
 }
