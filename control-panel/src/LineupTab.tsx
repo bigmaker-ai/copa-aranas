@@ -135,15 +135,47 @@ function PlayerPicker({
   const [zoom, setZoom] = useState<RPlayer | null>(null);
   const atual = currentNum != null ? players.find((p) => p.number === currentNum) : undefined;
   const posicoes = useMemo(() => [...new Set(players.map((p) => p.position).filter(Boolean))].sort(), [players]);
+  // jogador novo: a foto fica aqui até salvar (ele ainda não existe no elenco)
+  const [fotoNova, setFotoNova] = useState('');
+  const [msgFoto, setMsgFoto] = useState('');
+  /** foto da câmera/galeria: reduz no celular (lado maior 1200 px); jogador já salvo = manda na hora */
+  const usaFoto = (f: File) => new Promise<void>((pronto) => {
+    const img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(img.src); setEditErr('não consegui abrir essa foto'); pronto(); };
+    img.onload = async () => {
+      const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      const dataUrl = c.toDataURL('image/jpeg', 0.88);
+      setFotoNova(dataUrl);
+      if (edit?.orig != null && onFoto) {
+        setSalvando(true);
+        const err = await onFoto(edit.orig, dataUrl);
+        setSalvando(false);
+        setEditErr(err ?? '');
+      }
+      pronto();
+    };
+    img.src = URL.createObjectURL(f);
+  });
   const abre = (p: RPlayer | null) => {
     setEditErr('');
     setTirarArm(false);
+    setFotoNova('');
+    setMsgFoto('');
     setEdit(p ? { orig: p.orig ?? String(p.number), name: p.name, number: String(p.number), apelido: p.apelido ?? '', position: p.position } : { orig: null, name: q.trim(), number: '', apelido: '', position: wantPos ?? '' });
   };
   const salva = async (remover = false) => {
     if (!edit || !onSalvar) return;
     setSalvando(true);
     const err = await onSalvar({ ...edit, remover });
+    // jogador novo com foto: agora que ele existe no elenco, a foto vai junto
+    if (!err && edit.orig == null && fotoNova && onFoto) {
+      const e2 = await onFoto(`novo:${Number(edit.number)}`, fotoNova);
+      if (e2) setMsgFoto(`jogador salvo, mas a foto não foi: ${e2}`);
+    }
     setSalvando(false);
     if (err) setEditErr(err); else setEdit(null);
   };
@@ -198,35 +230,23 @@ function PlayerPicker({
             {onSalvar && <button className="pl-atual-edit" title="editar nome, número e foto" onClick={() => abre(atual)}>✏️</button>}
           </div>
         )}
+        {msgFoto && <div className="pl-form-err" style={{ margin: '0 12px 8px' }}>{msgFoto}</div>}
         {edit && (
           <div className="pl-form">
             <div className="pl-form-tit">{edit.orig == null ? 'Novo jogador (fica salvo no elenco)' : 'Corrigir jogador (vale pros próximos jogos)'}</div>
             {(() => {
               const p = edit.orig != null ? players.find((x) => x.orig === edit.orig) : undefined;
+              const src = fotoNova || (p?.photo ? photoSrc(p.photo) : '');
               return (
                 <div className="pl-form-row" style={{ alignItems: 'center' }}>
-                  {p?.photo ? <img className="pl-form-foto" src={photoSrc(p.photo)} alt="" title="ver grande" onClick={() => setZoom(p)} /> : <div className="pl-form-foto pl-sem-foto">{edit.number || '?'}</div>}
-                  {onFoto && edit.orig != null ? (
-                    <label className="pl-foto-btn">📷 {p?.photo ? 'trocar a foto' : 'pôr foto'}<input type="file" accept="image/*" hidden onChange={(ev) => {
-                      const f = ev.target.files?.[0];
-                      ev.target.value = '';
-                      if (!f || edit.orig == null) return;
-                      const img = new Image();
-                      img.onload = async () => {
-                        // reduz no celular (lado maior 1200 px) antes de mandar
-                        const k = Math.min(1, 1200 / Math.max(img.width, img.height));
-                        const c = document.createElement('canvas');
-                        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-                        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-                        URL.revokeObjectURL(img.src);
-                        setSalvando(true);
-                        const err = await onFoto(edit.orig!, c.toDataURL('image/jpeg', 0.88));
-                        setSalvando(false);
-                        setEditErr(err ?? '');
-                      };
-                      img.src = URL.createObjectURL(f);
-                    }} /></label>
-                  ) : <small className="muted">jogador novo: salve primeiro, depois ponha a foto</small>}
+                  {/* tocar na imagem = abre a CÂMERA do celular */}
+                  <label className="pl-foto-toque" title="tirar uma foto">
+                    {src ? <img src={src} alt="" /> : <span>📷</span>}
+                    <small>tirar foto</small>
+                    <input type="file" accept="image/*" capture="environment" hidden onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void usaFoto(f); }} />
+                  </label>
+                  <label className="pl-foto-btn">🖼 galeria<input type="file" accept="image/*" hidden onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void usaFoto(f); }} /></label>
+                  {p?.photo && <button type="button" onClick={() => setZoom(p)}>ver grande</button>}
                 </div>
               );
             })()}

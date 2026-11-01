@@ -76,15 +76,38 @@ export async function gerarImagemEscalacao(e: ImgEscalacao): Promise<Blob> {
   if (copa) contain(ctx, copa, W - 210, 44, 160, 140);
   ctx.textAlign = 'left';
   ctx.fillStyle = GREEN;
-  ctx.font = `700 34px ${FONT}`;
-  ctx.fillText('ESCALAÇÃO', 220, 92);
+  ctx.font = `700 32px ${FONT}`;
+  ctx.fillText('ESCALAÇÃO', 220, 74);
   ctx.fillStyle = '#fff';
-  texto(ctx, e.time.toUpperCase(), 220, 152, W - 220 - 230, 64, 900);
+  texto(ctx, e.time.toUpperCase(), 220, 134, W - 220 - 230, 62, 900);
   ctx.fillStyle = 'rgba(255,255,255,.75)';
-  texto(ctx, `${e.formacao}${e.sub ? ` · ${e.sub}` : ''}`, 220, 192, W - 220 - 230, 30, 600);
+  texto(ctx, `${e.formacao}${e.sub ? ` · ${e.sub}` : ''}`, 220, 172, W - 220 - 230, 30, 600);
+  // o técnico fica em cima, junto do time
+  if (e.tecnico) {
+    ctx.font = `700 26px ${FONT}`;
+    ctx.fillStyle = GREEN;
+    ctx.fillText('TÉCNICO', 220, 212);
+    const lTec = ctx.measureText('TÉCNICO').width + 16;
+    ctx.fillStyle = '#fff';
+    texto(ctx, e.tecnico.toUpperCase(), 220 + lTec, 212, W - 220 - 230 - lTec, 28, 700);
+  }
+
+  // reservas: mede antes, e o campo vai até onde elas começam (aproveita a tela toda)
+  ctx.font = `600 27px ${FONT}`;
+  const linhas: string[] = [];
+  let atual = '';
+  for (const r of e.reservas) {
+    const t = `${r.number} ${r.nome.toUpperCase()}`;
+    const prova = atual ? `${atual}  ·  ${t}` : t;
+    if (ctx.measureText(prova).width > W - 120) { linhas.push(atual); atual = t; } else atual = prova;
+  }
+  if (atual) linhas.push(atual);
+  if (!linhas.length) linhas.push('—');
+  const mostrar = linhas.slice(0, 4);
+  const blocoReservas = 44 + mostrar.length * 36 + 22;
 
   // campo
-  const fx = 50, fy = 230, fw = W - 100, fh = 830;
+  const fx = 50, fy = 232, fw = W - 100, fh = H - fy - blocoReservas;
   const cg = ctx.createLinearGradient(0, fy, 0, fy + fh);
   cg.addColorStop(0, '#0f4a20');
   cg.addColorStop(1, '#0a3517');
@@ -145,33 +168,15 @@ export async function gerarImagemEscalacao(e: ImgEscalacao): Promise<Blob> {
     ctx.shadowBlur = 0;
   });
 
-  // reservas + técnico
+  // reservas
   ctx.textAlign = 'left';
-  let y = fy + fh + 58;
+  let y = fy + fh + 44;
   ctx.fillStyle = GREEN;
   ctx.font = `700 28px ${FONT}`;
   ctx.fillText('RESERVAS', 60, y);
   ctx.fillStyle = '#fff';
   ctx.font = `600 27px ${FONT}`;
-  const linhas: string[] = [];
-  let atual = '';
-  for (const r of e.reservas) {
-    const t = `${r.number} ${r.nome.toUpperCase()}`;
-    const prova = atual ? `${atual}  ·  ${t}` : t;
-    if (ctx.measureText(prova).width > W - 120) { linhas.push(atual); atual = t; } else atual = prova;
-  }
-  if (atual) linhas.push(atual);
-  for (const l of linhas.slice(0, 4)) { y += 38; ctx.fillText(l, 60, y); }
-  if (!e.reservas.length) { y += 38; ctx.fillText('—', 60, y); }
-  if (e.tecnico) {
-    y += 56;
-    ctx.fillStyle = GREEN;
-    ctx.font = `700 28px ${FONT}`;
-    ctx.fillText('TÉCNICO', 60, y);
-    ctx.fillStyle = '#fff';
-    ctx.font = `600 30px ${FONT}`;
-    ctx.fillText(e.tecnico.toUpperCase(), 60 + ctx.measureText('TÉCNICO  ').width + 30, y);
-  }
+  for (const l of mostrar) { y += 36; ctx.fillText(l, 60, y); }
 
   return new Promise((ok, ko) => cv.toBlob((b) => (b ? ok(b) : ko(new Error('não consegui gerar a imagem'))), 'image/png'));
 }
