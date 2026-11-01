@@ -28,7 +28,7 @@ function imagem(url: string, saida: string, lado: number, quadrada: boolean): bo
 
 for (const nome of ['dados', 'fotos', 'logos']) fs.rmSync(path.join(destino, nome), { recursive: true, force: true });
 fs.mkdirSync(path.join(destino, 'dados'), { recursive: true });
-for (const f of ['index.html', 'app.js', 'style.css']) fs.copyFileSync(path.join(AQUI, f), path.join(destino, f));
+for (const f of ['index.html', 'anexos.js', 'app.js', 'style.css']) fs.copyFileSync(path.join(AQUI, f), path.join(destino, f));
 fs.writeFileSync(path.join(destino, '.nojekyll'), '');
 
 loadRosters();
