@@ -45,11 +45,10 @@ async function trata(req, env, url) {
     if (partes[1] === 'ok') return json({ ok: true });
     if (partes[1] === 'codigos') {
       const slugs = (Array.isArray(b.slugs) ? b.slugs : []).map(String).filter((x) => SLUG.test(x)).slice(0, 100);
+      if (slugs.length) await env.DB.batch(slugs.map((slug) => env.DB.prepare('INSERT OR IGNORE INTO codigos (slug, codigo) VALUES (?, ?)').bind(slug, novoCodigo())));
+      const { results } = await env.DB.prepare('SELECT slug, codigo FROM codigos').all();
       const codigos = {};
-      for (const slug of slugs) {
-        await env.DB.prepare('INSERT OR IGNORE INTO codigos (slug, codigo) VALUES (?, ?)').bind(slug, novoCodigo()).run();
-        codigos[slug] = (await env.DB.prepare('SELECT codigo FROM codigos WHERE slug = ?').bind(slug).first()).codigo;
-      }
+      for (const r of results) if (slugs.includes(r.slug)) codigos[r.slug] = r.codigo;
       return json({ ok: true, codigos });
     }
   }
