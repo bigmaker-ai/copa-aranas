@@ -218,12 +218,11 @@
       <button id="btnAir" class="air">PÔR NO AR</button>
       <button id="btnSplit" class="splitBtn">◧ TELA DIVIDIDA (jogo + minha câmera)</button>
       <button id="updBar" class="updBar hidden">🔄 NOVA VERSÃO — toque pra atualizar (os vídeos gravados ficam guardados)</button>
-      <label class="autoRec"><input type="checkbox" id="autoRec"> Gravar sempre que minha câmera estiver no ar</label>
+      <label class="autoRec"><input type="checkbox" id="somOn" checked> 🎙 Minha imagem vai COM SOM (desmarcado = só imagem)</label>
       <label class="autoRec"><input type="checkbox" id="padraoDiv"> Minhas imagens entram em TELA DIVIDIDA (desmarcado = tela cheia)</label>
       <button id="btnBack" class="hidden">⤺ VOLTAR</button>
       <div class="somBox"><span id="somNome">🎙 som da câmera</span><div class="meter"><i id="somMeter"></i></div><button id="somGear" class="gear" title="microfone da câmera">⚙</button></div>
       <div id="somCfg" class="cfg hidden">
-        <label class="autoRec"><input type="checkbox" id="somOn" checked> Mandar o som da câmera (vai pra live e pro retorno do PC)</label>
         <div class="lbl">🎙 microfone da câmera</div>
         <select id="somMic"></select>
         <button id="somBusca" style="padding:10px;font-size:14px;margin-top:6px">🔄 procurar microfones (conectou um lapela? toque aqui)</button>
@@ -234,6 +233,7 @@
       </div>
       <div class="msg" id="msg2" style="margin-top:0"></div>
 
+      <label class="autoRec" style="margin-top:8px"><input type="checkbox" id="autoRec"> Gravar sempre que minha câmera estiver no ar</label>
       <div class="temaRow"><span>🏷 tema</span><select id="tema"><option value="">take livre (sem tema)</option></select></div>
       <div class="row recRow">
         <button id="btnRec" class="recBtn">⏺ GRAVAR</button>
