@@ -69,6 +69,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** role do slot (GK/DEF/MEI/ATA) -> position do elenco (GK/DF/MF/FW) */
 const ROLE_POS: Record<string, string> = { GK: 'GK', DEF: 'DF', MEI: 'MF', ATA: 'FW' };
+/** o lateral (LT, vem do site dos times) joga na linha de defesa */
+const casaPos = (pos: string, quer: string) => pos === quer || (quer === 'DF' && pos === 'LT');
 const ROLE_LABEL: Record<string, string> = {
   GK: 'goleiro',
   DEF: 'defensor',
@@ -190,8 +192,8 @@ function PlayerPicker({
       .sort((a, b) => {
         // 1. jogadores da posição pedida primeiro
         if (wantPos) {
-          const am = a.position === wantPos ? 0 : 1;
-          const bm = b.position === wantPos ? 0 : 1;
+          const am = casaPos(a.position, wantPos) ? 0 : 1;
+          const bm = casaPos(b.position, wantPos) ? 0 : 1;
           if (am !== bm) return am - bm;
         }
         // 2. livres antes dos já escalados
@@ -258,7 +260,7 @@ function PlayerPicker({
               <label style={{ flex: 1 }}>Apelido <small className="muted">(o que aparece na tela)</small><input value={edit.apelido} onChange={(e) => setEdit({ ...edit, apelido: e.target.value })} /></label>
               <label style={{ flex: '0 0 120px' }}>Posição<select value={edit.position} onChange={(e) => setEdit({ ...edit, position: e.target.value })}>
                 <option value="">—</option>
-                {[...new Set([...posicoes, edit.position].filter(Boolean))].map((p) => <option key={p} value={p}>{p}</option>)}
+                {[...new Set([...posicoes, 'LT', edit.position].filter(Boolean))].map((p) => <option key={p} value={p}>{p}</option>)}
               </select></label>
             </div>
             {editErr && <div className="pl-form-err">{editErr}</div>}
@@ -280,7 +282,7 @@ function PlayerPicker({
         <div className="sheet-list">
           {list.map((p) => {
             const used = usedNumbers.has(p.number) && p.number !== currentNum;
-            const match = !!wantPos && p.position === wantPos;
+            const match = !!wantPos && casaPos(p.position, wantPos);
             return (
               <button
                 key={p.orig ?? p.number}
@@ -511,7 +513,7 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
       }
     } catch { /* sem registro: chuta pelos cargos */ }
     const byPos = (pos: string) =>
-      team.players.filter((p) => p.position === pos).map((p) => p.number);
+      team.players.filter((p) => casaPos(p.position, pos)).map((p) => p.number);
     const pool: Record<string, number[]> = {
       GK: byPos('GK'),
       DEF: byPos('DF'),
