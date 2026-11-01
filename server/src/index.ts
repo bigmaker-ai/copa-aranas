@@ -199,6 +199,30 @@ app.post('/api/elenco/jogador', (req, res) => {
   });
   res.json(r.ok ? { ok: true, teams: listRosters() } : r);
 });
+/** FOTO NOVA de um jogador do elenco (tirada/escolhida no celular): { slug, orig, dataUrl }
+ *  salva em overlay/public/players/<time>/ (+ a versão "rosto" que o app e o overlay usam) e vale pros próximos jogos */
+app.post('/api/elenco/foto', async (req, res) => {
+  const b = req.body ?? {};
+  const slug = String(b.slug ?? '').replace(/[^a-z0-9-]/gi, '');
+  const orig = Number(b.orig);
+  const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(String(b.dataUrl ?? ''));
+  if (!slug || !Number.isFinite(orig) || !m) return res.json({ ok: false, error: 'foto inválida' });
+  const nome = `${orig}-app-${Date.now().toString(36)}.jpg`;
+  const pub = path.resolve(process.cwd(), '../overlay/public');
+  const dir = path.join(pub, 'players', slug), dirR = path.join(pub, 'rostos', 'players', slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dirR, { recursive: true });
+  const tmp = path.join(os.tmpdir(), `copa-foto-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+  fs.writeFileSync(tmp, Buffer.from(m[2], 'base64'));
+  const ff = (args: string[]) => new Promise<boolean>((ok) => { const p = spawn('ffmpeg', ['-v', 'error', '-y', '-i', tmp, ...args], { windowsHide: true }); p.on('exit', (c) => ok(c === 0)); p.on('error', () => ok(false)); });
+  // a original (até 1200 px) e o "rosto" (320 px, quadrado do centro-alto da foto)
+  const ok1 = await ff(['-vf', "scale='min(1200,iw)':-2", '-q:v', '3', path.join(dir, nome)]);
+  const ok2 = await ff(['-vf', "crop='min(iw,ih)':'min(iw,ih)':'(iw-min(iw,ih))/2':0,scale=320:320", '-q:v', '3', path.join(dirR, nome)]);
+  fs.rmSync(tmp, { force: true });
+  if (!ok1 || !ok2) return res.json({ ok: false, error: 'não consegui salvar a foto' });
+  const r = salvarJogador(slug, { orig, photo: `/players/${slug}/${nome}` });
+  res.json(r.ok ? { ok: true, teams: listRosters() } : r);
+});
 /** apelido de um jogador { slug, number, apelido } (vazio = tira) */
 app.post('/api/apelido', (req, res) => {
   const slug = String(req.body?.slug ?? '');

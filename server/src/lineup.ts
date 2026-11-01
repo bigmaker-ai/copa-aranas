@@ -65,8 +65,8 @@ export function loadRosters(): void {
 /* AJUSTES DO ELENCO feitos no app (nome/número/posição errados no iFut, jogador que não está lá):
    ficam em elenco-ajustes.json e valem pra todos os jogos (o rosters.json do iFut não é mexido) */
 const AJUSTES_PATH = path.resolve(process.cwd(), 'elenco-ajustes.json');
-type Ajuste = { name?: string; number?: number; position?: string; removido?: boolean };
-type AjustesTime = { edits?: Record<string, Ajuste>; novos?: Array<{ name: string; number: number; position: string }> };
+type Ajuste = { name?: string; number?: number; position?: string; removido?: boolean; photo?: string };
+type AjustesTime = { edits?: Record<string, Ajuste>; novos?: Array<{ name: string; number: number; position: string; photo?: string }> };
 const lerAjustes = (): Record<string, AjustesTime> => { try { return JSON.parse(fs.readFileSync(AJUSTES_PATH, 'utf8')); } catch { return {}; } };
 /** nome curto pro card (último sobrenome; ignora conectivos) — igual ao build-rosters */
 function shortName(full: string) {
@@ -89,17 +89,18 @@ function aplicaAjustes() {
         if (e.name) { q.name = e.name; q.short = shortName(e.name); }
         if (e.number != null) q.number = e.number;
         if (e.position) q.position = e.position;
+        if (e.photo) q.photo = e.photo;
         return q;
       })
       .filter((p): p is RosterPlayer => !!p);
-    for (const n of a.novos ?? []) r.players.push({ number: n.number, name: n.name, short: shortName(n.name), age: null, position: n.position || '', photo: '', orig: n.number, novo: true });
+    for (const n of a.novos ?? []) r.players.push({ number: n.number, name: n.name, short: shortName(n.name), age: null, position: n.position || '', photo: n.photo ?? '', orig: n.number, novo: true });
   }
 }
 /**
  * editar/acrescentar/tirar um jogador do elenco (vale pros próximos jogos).
  * `orig` = o número de cadastro (ou de quando foi acrescentado); sem `orig` = jogador novo.
  */
-export function salvarJogador(slug: string, j: { orig?: number | null; name?: string; number?: number; position?: string; apelido?: string; remover?: boolean }): { ok: boolean; error?: string } {
+export function salvarJogador(slug: string, j: { orig?: number | null; name?: string; number?: number; position?: string; apelido?: string; remover?: boolean; photo?: string }): { ok: boolean; error?: string } {
   const r = ROSTERS[slug];
   if (!r) return { ok: false, error: 'time sem elenco cadastrado' };
   const aj = lerAjustes();
@@ -119,7 +120,7 @@ export function salvarJogador(slug: string, j: { orig?: number | null; name?: st
   } else if (atual.novo) {
     const i = t.novos.findIndex((n) => n.number === atual.orig);
     if (j.remover) t.novos.splice(i, 1);
-    else if (i >= 0) t.novos[i] = { name: name ? name.toUpperCase() : t.novos[i].name, number: number ?? t.novos[i].number, position: j.position ?? t.novos[i].position };
+    else if (i >= 0) t.novos[i] = { name: name ? name.toUpperCase() : t.novos[i].name, number: number ?? t.novos[i].number, position: j.position ?? t.novos[i].position, photo: j.photo ?? t.novos[i].photo };
   } else {
     const k = String(atual.orig ?? atual.number);
     const e: Ajuste = { ...(t.edits[k] ?? {}) };
@@ -127,6 +128,7 @@ export function salvarJogador(slug: string, j: { orig?: number | null; name?: st
     if (name) e.name = name.toUpperCase();
     if (number != null) e.number = number;
     if (j.position) e.position = j.position;
+    if (j.photo) e.photo = j.photo;
     t.edits[k] = e;
   }
   fs.writeFileSync(AJUSTES_PATH, JSON.stringify(aj, null, 1));

@@ -107,12 +107,15 @@ function PlayerPicker({
   onPick,
   onClose,
   onSalvar,
+  onFoto,
   photoFull,
 }: {
   /** a foto ORIGINAL (grande) — pra ver o jogador em tamanho maior */
   photoFull?: (path: string) => string;
   /** corrigir/acrescentar/tirar jogador (salvo pros próximos jogos); devolve o erro ou null */
   onSalvar?: (j: JogadorForm) => Promise<string | null>;
+  /** foto nova do jogador (já reduzida, JPEG em dataURL); devolve o erro ou null */
+  onFoto?: (orig: number, dataUrl: string) => Promise<string | null>;
   players: RPlayer[];
   photoSrc: (path: string) => string;
   role: string | null; // role do slot, ou null = banco
@@ -186,7 +189,35 @@ function PlayerPicker({
         {edit && (
           <div className="pl-form">
             <div className="pl-form-tit">{edit.orig == null ? 'Novo jogador (fica salvo no elenco)' : 'Corrigir jogador (vale pros próximos jogos)'}</div>
-            {(() => { const p = edit.orig != null ? players.find((x) => (x.orig ?? x.number) === edit.orig) : undefined; return p?.photo ? <img className="pl-form-foto" src={photoSrc(p.photo)} alt="" title="ver grande" onClick={() => setZoom(p)} /> : null; })()}
+            {(() => {
+              const p = edit.orig != null ? players.find((x) => (x.orig ?? x.number) === edit.orig) : undefined;
+              return (
+                <div className="pl-form-row" style={{ alignItems: 'center' }}>
+                  {p?.photo ? <img className="pl-form-foto" src={photoSrc(p.photo)} alt="" title="ver grande" onClick={() => setZoom(p)} /> : <div className="pl-form-foto pl-sem-foto">{edit.number || '?'}</div>}
+                  {onFoto && edit.orig != null ? (
+                    <label className="pl-foto-btn">📷 {p?.photo ? 'trocar a foto' : 'pôr foto'}<input type="file" accept="image/*" hidden onChange={(ev) => {
+                      const f = ev.target.files?.[0];
+                      ev.target.value = '';
+                      if (!f || edit.orig == null) return;
+                      const img = new Image();
+                      img.onload = async () => {
+                        // reduz no celular (lado maior 1200 px) antes de mandar
+                        const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+                        const c = document.createElement('canvas');
+                        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+                        URL.revokeObjectURL(img.src);
+                        setSalvando(true);
+                        const err = await onFoto(edit.orig!, c.toDataURL('image/jpeg', 0.88));
+                        setSalvando(false);
+                        setEditErr(err ?? '');
+                      };
+                      img.src = URL.createObjectURL(f);
+                    }} /></label>
+                  ) : <small className="muted">jogador novo: salve primeiro, depois ponha a foto</small>}
+                </div>
+              );
+            })()}
             <div className="pl-form-row">
               <label style={{ flex: '0 0 78px' }}>Nº<input inputMode="numeric" value={edit.number} onChange={(e) => setEdit({ ...edit, number: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></label>
               <label style={{ flex: 1 }}>Nome completo<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoCapitalize="characters" /></label>
@@ -850,6 +881,14 @@ export function LineupTab({ state, connected }: { state: OverlayState; connected
           onPick={pick}
           onClose={() => setPicker(null)}
           photoFull={(p) => `${HTTP}${p.startsWith('/') ? '' : '/'}${p}`}
+          onFoto={async (orig, dataUrl) => {
+            if (!team) return 'escolha o time primeiro';
+            const d = await fetch(`${HTTP}/api/elenco/foto`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: team.slug, orig, dataUrl }) })
+              .then((r) => r.json()).catch(() => ({ ok: false, error: 'sem conexão com o PC' }));
+            if (!d.ok) return d.error ?? 'não deu certo';
+            if (d.teams?.length) { setRosters(d.teams); saveJson(ROSTER_KEY, d.teams); }
+            return null;
+          }}
           onSalvar={async (j) => {
             if (!team) return 'escolha o time primeiro';
             const antes = j.orig != null ? team.players.find((p) => (p.orig ?? p.number) === j.orig)?.number : undefined;

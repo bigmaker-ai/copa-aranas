@@ -657,6 +657,8 @@ label.field {
 .pl-zoom small { color: #8a9aa8; }
 .pl-form-foto { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; cursor: zoom-in; border: 2px solid #2c3b4a; }
 .si-pic { cursor: zoom-in; }
+.pl-foto-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 10px; border: 1px solid #2c3b4a; background: #16202a; color: #fff; font-weight: 700; cursor: pointer; }
+.pl-sem-foto { display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 900; color: #cfd8e0; background: #0b1117; }
 .pl-form-err { color: #ff8a8d; font-size: 13px; }
 .sheet-head {
   display: flex;
