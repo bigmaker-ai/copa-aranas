@@ -25,9 +25,11 @@
   .tally.onair { background: var(--red); color: #fff; animation: pulse 1s infinite; }
   .prog { font-weight: 800; font-size: 12px; letter-spacing: 1px; padding: 6px 9px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; }
   .prog b { color: #ff5a5a; }
+  .progCanto { position: absolute; left: 8px; bottom: 8px; z-index: 6; font-size: 13px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .progCanto:empty { display: none; }
   .splitBtn.on { background: #33e02a; color: #041004; border-color: #33e02a; font-weight: 900; box-shadow: 0 0 18px rgba(51,224,42,.55); }
   @keyframes pulse { 50% { opacity: .7; } }
-  .net { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; padding: 10px 12px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.25; }
+  .net { position: absolute; left: 8px; right: 8px; bottom: 42px; z-index: 5; padding: 10px 12px; border-radius: 10px; font-weight: 800; font-size: 15px; line-height: 1.25; }
   .net.weak { background: #f5a623; color: #111; }
   .net.bad { background: var(--red); color: #fff; animation: pulse 1s infinite; }
   .net.auto { background: #2b5cff; color: #fff; }
@@ -191,9 +193,10 @@
     <div class="view">
       <video id="prev" autoplay playsinline muted></video>
       <div id="guide" class="guide hidden"><b>VERTICAL 9:16</b><i></i></div>
+      <!-- o que está NO AR: no canto de baixo (em cima ficava embaixo do selo da guia vertical) -->
+      <span id="prog" class="prog progCanto"></span>
       <div class="ov">
         <span id="tally" class="tally">FORA DO AR</span>
-        <span id="prog" class="prog"></span>
         <span class="sp"></span>
         <span id="stats">conectando…</span>
       </div>
