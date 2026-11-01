@@ -95,3 +95,4 @@ server/cache/
 server/meet.json
 server/mascote.json
 server/escalacoes-recebidas.json
+.wrangler/

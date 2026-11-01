@@ -1,0 +1,10 @@
+{
+  "name": "copa-times",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "copa-times", "database_id": "c182fe71-72ad-48e0-90f7-15039d38d5fa" }
+  ]
+}
