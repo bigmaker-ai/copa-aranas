@@ -24,7 +24,7 @@ import { StateStore } from './state-store.js';
 import { WsHub } from './ws-hub.js';
 import { Rotations } from './rotations.js';
 import { importFromSheets, type SheetsConfig } from './sheets.js';
-import { buildLineupBoard, listRosters, loadRosters, salvarApelido, salvarJogador } from './lineup.js';
+import { atualizaNomesBoard, buildLineupBoard, listRosters, loadRosters, salvarApelido, salvarJogador } from './lineup.js';
 import {
   airSteps,
   backToLive,
@@ -126,6 +126,17 @@ const hub = new WsHub();
 let cueSeq = 0;
 const rotations = new Rotations(store, (state) => broadcastState(state));
 loadRosters();
+// escalação já montada antes de reiniciar: vem com os nomes atuais do elenco (primeiro nome / apelido)
+{
+  const st = store.get() as any;
+  const quadro = atualizaNomesBoard(st.lineupBoard);
+  const casa = atualizaNomesBoard(st.lineupStore?.home);
+  const fora = atualizaNomesBoard(st.lineupStore?.away);
+  if (quadro.mudou + casa.mudou + fora.mudou) {
+    store.patch({ lineupBoard: quadro.board, lineupStore: { home: casa.board, away: fora.board } } as any);
+    console.log(`[lineup] escalação guardada: ${quadro.mudou + casa.mudou + fora.mudou} nomes atualizados`);
+  }
+}
 
 /* ─────────────────────────── HTTP ─────────────────────────── */
 

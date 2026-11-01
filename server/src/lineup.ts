@@ -204,6 +204,24 @@ export function listRosters() {
   }));
 }
 
+/**
+ * Escalação já montada (guardada no estado) com o nome antigo = sobrenome: troca pelo nome atual do elenco.
+ * Só mexe quando número E sobrenome batem (o iFut repete número; nome digitado à mão fica como está).
+ */
+export function atualizaNomesBoard<T extends { teamSlug?: string; starters?: Array<{ number?: number; name?: string } | null>; reserves?: Array<{ number?: number; name?: string } | null> }>(b: T | null | undefined): { board: T | null | undefined; mudou: number } {
+  const r = b?.teamSlug ? ROSTERS[b.teamSlug] : undefined;
+  if (!b || !r) return { board: b, mudou: 0 };
+  let mudou = 0;
+  const troca = <S extends { number?: number; name?: string } | null>(s: S): S => {
+    if (!s?.name) return s;
+    const p = r.players.find((x) => x.number === s.number && x.sobrenome?.toUpperCase() === s.name!.toUpperCase());
+    if (!p || p.short.toUpperCase() === s.name.toUpperCase()) return s;
+    mudou++;
+    return { ...s, name: p.short.toUpperCase() };
+  };
+  return { board: { ...b, starters: b.starters?.map(troca), reserves: b.reserves?.map(troca) }, mudou };
+}
+
 export function getRoster(slug: string): Roster | undefined {
   return ROSTERS[slug];
 }
