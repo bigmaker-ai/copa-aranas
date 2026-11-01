@@ -59,9 +59,9 @@
     const n = p.esc.tit.filter((x) => x != null).length;
     h += `<div class="card"><h2>Escalação</h2>${esc(p.esc.form || '')} · ${n} de 11 titulares · ${(p.esc.res || []).length} reservas${p.esc.tec ? `<br>Técnico: ${esc(p.esc.tec)}` : ''}${n < 11 ? '<br><span class="erro">Incompleta: a escalação não entra.</span>' : ''}</div>`;
   }
-  if (lista.length) h += `<div class="card"><h2>Lista completa (${lista.length})</h2>${lista.map(([num, nome, pos]) => `<div class="l"><b>${esc(num)}</b><span style="flex:1">${esc(nome)}</span><small>${esc(POS[pos] || '')}</small></div>`).join('')}</div>`;
+  if (lista.length) h += `<div class="card"><h2>${esc(p.listaTitulo || 'Lista completa')} (${lista.length})</h2>${lista.map(([num, nome, pos]) => `<div class="l"><b>${esc(num)}</b><span style="flex:1">${esc(nome)}</span><small>${esc(POS[pos] || pos || '')}</small></div>`).join('')}</div>`;
   $('corpo').innerHTML = h || '<div class="card">Nenhuma alteração neste envio.</div>';
-  $('aplicar').hidden = !h && !(p.jogadores || []).length;
+  $('aplicar').hidden = !h && !(p.jogadores || []).length && !(p.restaurar || []).length;
   $('aplicar').onclick = async () => {
     $('aplicar').disabled = true;
     $('msg').className = 'msg';
@@ -69,7 +69,7 @@
     const r = await fetch('/api/times/receber', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }).then((x) => x.json()).catch(() => ({ ok: false, error: 'sem conexão com o servidor' }));
     if (r.ok) {
       const pl = (n, um, varios) => n && `${n} ${n > 1 ? varios : um}`;
-      const partes = [pl(r.alterados, 'corrigido', 'corrigidos'), pl(r.novos, 'novo', 'novos'), pl(r.removidos, 'tirado', 'tirados'), pl(r.fotos, 'foto', 'fotos')].filter(Boolean).join(', ');
+      const partes = [pl(r.alterados, 'corrigido', 'corrigidos'), pl(r.novos, 'novo', 'novos'), pl(r.removidos, 'excluído', 'excluídos'), pl(r.fotos, 'foto', 'fotos')].filter(Boolean).join(', ');
       $('msg').className = 'msg ok';
       $('msg').innerHTML = `✔ Pronto${partes ? `: ${esc(partes)}` : ''}.${r.escalacao ? `<br>Escalação ${esc(r.escalacao)}.` : ''}`;
       $('aplicar').hidden = true;

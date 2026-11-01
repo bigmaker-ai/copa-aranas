@@ -168,6 +168,16 @@ export function salvarJogador(slug: string, j: { orig?: string | null; name?: st
   return { ok: true };
 }
 
+/** jogador que tinha sido tirado do elenco volta a valer */
+export function restaurarJogador(slug: string, orig: string): void {
+  const aj = lerAjustes();
+  const e = aj[slug]?.edits?.[orig];
+  if (!e?.removido) return;
+  delete e.removido;
+  fs.writeFileSync(AJUSTES_PATH, JSON.stringify(aj, null, 1));
+  loadRosters();
+}
+
 const APELIDOS_PATH = path.resolve(process.cwd(), 'apelidos.json');
 export function lerApelidos(): Record<string, string> {
   try { return JSON.parse(fs.readFileSync(APELIDOS_PATH, 'utf8')) as Record<string, string>; } catch { return {}; }

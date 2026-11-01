@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import type { Side } from '@aranas/shared';
-import { buildLineupBoard, getRoster, listRosters, salvarJogador } from './lineup.js';
+import { buildLineupBoard, getRoster, listRosters, restaurarJogador, salvarJogador } from './lineup.js';
 
 /**
  * SITE DOS TIMES (GitHub Pages): o treinador corrige o elenco e monta a escalação, e manda um LINK por
@@ -66,6 +66,8 @@ export function registerTimes(app: Express, deps: {
     const slug = String(b.slug ?? '');
     const time = getRoster(slug);
     if (!time) return res.json({ ok: false, error: 'time desconhecido neste PC' });
+    // o treinador trouxe de volta da lixeira
+    if (Array.isArray(b.restaurar)) for (const o of b.restaurar) restaurarJogador(slug, String(o));
     const lista = (listRosters() as Array<{ slug: string; players: Array<{ orig: string; number: number; name: string }> }>).find((t) => t.slug === slug)!.players;
     // o mesmo link pode ser aberto duas vezes (ou o treinador manda de novo com mais coisa): não duplica nem recusa
     const nomeIgual = (a: unknown, c: string) => String(a ?? '').trim().replace(/\s+/g, ' ').toUpperCase() === c.toUpperCase();
