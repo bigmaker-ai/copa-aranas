@@ -49,3 +49,37 @@ export function MarcaCard() {
     </section>
   );
 }
+
+/** BOLINHA DOS PATROCINADORES — canto inferior esquerdo, logos do rodízio passando em loop */
+interface Bolha { ok: boolean; on: boolean; every: number; size: number }
+export function BolhaCard() {
+  const [d, setD] = useState<Bolha | null>(null);
+  const load = useCallback(async () => {
+    try { setD((await (await fetch(`${httpBase()}/api/bolha`)).json()) as Bolha); } catch { /* religando */ }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  if (!d?.ok) return null;
+  const set = async (b: Record<string, unknown>) => {
+    try {
+      const r = (await (await fetch(`${httpBase()}/api/bolha`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json()) as Bolha;
+      if (r.ok) setD(r);
+    } catch { /* sem conexão */ }
+  };
+  return (
+    <section className="card">
+      <h2>🟢 Bolinha dos patrocinadores</h2>
+      <p className="hint" style={{ marginTop: 0 }}>Círculo pequeno no canto inferior esquerdo com as logos ligadas no rodízio de patrocínio, em loop. Some sozinha durante replay, gol, mascote e telas cheias.</p>
+      <div className="row">
+        <button className={d.on ? 'bad big' : 'good big'} onClick={() => set({ on: !d.on })} style={{ width: '100%' }}>
+          {d.on ? '⏹ DESLIGAR A BOLINHA' : '▶ LIGAR A BOLINHA'}
+        </button>
+      </div>
+      <label className="hint" style={{ margin: 0 }}>cada logo fica: {d.every} s
+        <input type="range" min={3} max={20} step={1} value={d.every} onChange={(e) => setD({ ...d, every: Number(e.target.value) })} onMouseUp={(e) => set({ every: Number((e.target as HTMLInputElement).value) })} onTouchEnd={(e) => set({ every: Number((e.target as HTMLInputElement).value) })} style={{ width: '100%' }} />
+      </label>
+      <label className="hint" style={{ margin: 0 }}>tamanho: {d.size}px
+        <input type="range" min={80} max={240} step={5} value={d.size} onChange={(e) => setD({ ...d, size: Number(e.target.value) })} onMouseUp={(e) => set({ size: Number((e.target as HTMLInputElement).value) })} onTouchEnd={(e) => set({ size: Number((e.target as HTMLInputElement).value) })} style={{ width: '100%' }} />
+      </label>
+    </section>
+  );
+}

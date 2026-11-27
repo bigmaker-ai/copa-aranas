@@ -69,3 +69,46 @@ export function sfxOtherGoal() {
   tone(c, 1319, t + 0.23, 0.9, 0.22); // mi (sobe)
   tone(c, 2637, t + 0.23, 0.5, 0.05);
 }
+
+/** CAMPEÃO: estouro (ruído grave) + fanfarra subindo (dó-mi-sol-dó) e um acorde final segurado */
+export function sfxChampion() {
+  const c = ac();
+  if (!c) return;
+  const t = c.currentTime + 0.02;
+  const len = 1.4;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-4 * i) / d.length);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const f = c.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(2400, t);
+  f.frequency.exponentialRampToValueAtTime(300, t + len);
+  const g = c.createGain();
+  g.gain.value = 0.22;
+  src.connect(f).connect(g).connect(c.destination);
+  src.start(t);
+  tone(c, 65, t, 0.6, 0.3, 'triangle'); // baque
+  const notes = [523, 659, 784, 1047];
+  notes.forEach((n, i) => {
+    tone(c, n, t + 0.5 + i * 0.16, 0.5, 0.07, 'sawtooth');
+    tone(c, n, t + 0.5 + i * 0.16, 0.5, 0.09);
+  });
+  const end = t + 0.5 + notes.length * 0.16;
+  [523, 659, 784, 1047].forEach((n) => {
+    tone(c, n, end, 2.2, 0.06, 'sawtooth');
+    tone(c, n * 2, end, 1.6, 0.03);
+  });
+}
+
+/** ★ estrela do título aparecendo: "pling" brilhante subindo + cintilado */
+export function sfxStar() {
+  const c = ac();
+  if (!c) return;
+  const t = c.currentTime + 0.02;
+  tone(c, 1568, t, 0.5, 0.12); // sol
+  tone(c, 2093, t + 0.07, 0.6, 0.1); // dó
+  tone(c, 3136, t + 0.14, 0.9, 0.06); // sol agudo
+  [0.25, 0.36, 0.47, 0.6].forEach((d, i) => tone(c, 2637 + i * 330, t + d, 0.25, 0.03));
+}

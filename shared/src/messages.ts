@@ -65,8 +65,15 @@ export type Cue =
   | { name: 'table'; title: string; before: TableRow[]; after: TableRow[]; mover?: number }
   /** MATA-MATA: o chaveamento (quartas → semi → final) com placares e quem passou */
   | { name: 'bracket'; title: string; fases: BracketFase[] }
+  /** CAMPEÃO da Copa: tela cheia com escudo do time + troféu + papel picado (~13 s) */
+  | { name: 'champion'; team: Side }
+  /** PRÊMIOS da Copa (sem votação: o operador escolhe quem é) — tela cheia ~11 s; serve pra qualquer time */
+  | { name: 'award'; kind: AwardKind; person: string; photo?: string; number?: number; teamName: string; teamLogo?: string; teamColor?: string; detail?: string }
   /** gol em outro jogo do dia: bolinha embaixo + placar daquele jogo */
   | { name: 'otherGoal'; home: string; away: string; homeShort?: string; awayShort?: string; homeLogo?: string; awayLogo?: string; homeScore: number; awayScore: number; side: Side };
+
+/** prêmios individuais da Copa */
+export type AwardKind = 'mvp' | 'goleiro' | 'artilheiro' | 'tecnico' | 'revelacao';
 
 /** um time no chaveamento do mata-mata */
 export interface BracketTeam { name: string; short?: string; logo?: string; score?: number | null; win?: boolean }

@@ -26,7 +26,10 @@ import { HighlightsSting, HIGHLIGHTS_STING_DURATION } from './remotion/Highlight
 import { GroupTable, TABLE_DURATION, TABLE_MOVE_FRAME } from './remotion/GroupTable.js';
 import { BracketCard, BRACKET_DURATION } from './remotion/BracketCard.js';
 import { OtherGoal, OTHER_GOAL_DURATION } from './remotion/OtherGoal.js';
-import { sfxOtherGoal, sfxTable } from './sfx.js';
+import { ChampionStinger, CHAMPION_DURATION, CHAMPION_STAR_FRAME } from './remotion/ChampionStinger.js';
+import { AwardStinger, AWARD_DURATION } from './remotion/AwardStinger.js';
+import { SponsorBubble } from './SponsorBubble.js';
+import { sfxChampion, sfxOtherGoal, sfxStar, sfxTable } from './sfx.js';
 import { CANVAS } from '@aranas/shared';
 
 type CueOf<N extends Cue['name']> = Extract<Cue, { name: N }>;
@@ -39,6 +42,8 @@ const isHl = (c: Cue): c is CueOf<'hl:enter'> | CueOf<'hl:exit'> => c.name === '
 const isTable = (c: Cue): c is CueOf<'table'> => c.name === 'table';
 const isBracket = (c: Cue): c is CueOf<'bracket'> => c.name === 'bracket';
 const isOtherGoal = (c: Cue): c is CueOf<'otherGoal'> => c.name === 'otherGoal';
+const isChampion = (c: Cue): c is CueOf<'champion'> => c.name === 'champion';
+const isAward = (c: Cue): c is CueOf<'award'> => c.name === 'award';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
@@ -97,6 +102,27 @@ export function OverlayApp() {
   // animação de gol na tela: o placar do canto sai e volta atualizado no fim
   const [goalOn, setGoalOn] = useState(false);
 
+  // BOLINHA DOS PATROCINADORES: some enquanto algo ocupa o canto de baixo / a tela inteira
+  const [busyUntil, setBusyUntil] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const fr = (n: number) => (n / CANVAS.fps) * 1000;
+    const dur: Partial<Record<Cue['name'], number>> = {
+      champion: fr(CHAMPION_DURATION), award: fr(AWARD_DURATION), bench: fr(BENCH_DURATION), table: fr(TABLE_DURATION),
+      bracket: fr(BRACKET_DURATION), 'hl:enter': fr(HIGHLIGHTS_STING_DURATION), 'hl:exit': fr(HIGHLIGHTS_STING_DURATION),
+      period: fr(PERIOD_DURATION),
+    };
+    let until = 0;
+    for (const e of cueLog) { const d = dur[e.cue.name]; if (d) until = Math.max(until, e.ts + d + 600); }
+    setBusyUntil((u) => Math.max(u, until));
+  }, [cueLog]);
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const mascoteOn = !!state.mascote && nowTick < state.mascote.at + state.mascote.dur * 1000 + 500;
+  const bubbleHidden = nowTick < busyUntil || goalOn || mascoteOn || !!state.replay?.active || !!state.penalties?.active || state.visibility.lineup !== null;
+
   // som das animações: gol em outro jogo na hora; tabela no momento em que as linhas deslizam
   const heard = useRef(new Set<string>());
   useEffect(() => {
@@ -105,6 +131,8 @@ export function OverlayApp() {
       heard.current.add(e.id);
       if (Date.now() - e.ts > 4000) continue; // cue velho (reconectou): sem som
       if (e.cue.name === 'otherGoal') sfxOtherGoal();
+      if (e.cue.name === 'champion' || e.cue.name === 'award') sfxChampion();
+      if (e.cue.name === 'champion') setTimeout(sfxStar, (CHAMPION_STAR_FRAME / CANVAS.fps) * 1000);
       if (e.cue.name === 'table' && e.cue.mover != null) setTimeout(sfxTable, (TABLE_MOVE_FRAME / CANVAS.fps) * 1000);
     }
   }, [cueLog]);
@@ -246,6 +274,23 @@ export function OverlayApp() {
         toProps={(c) => ({ title: c.title, fases: c.fases })} />
       <OneShotLayer cues={cueLog} state={state} match={isOtherGoal} component={OtherGoal} duration={OTHER_GOAL_DURATION}
         toProps={(c) => ({ home: c.home, away: c.away, homeShort: c.homeShort, awayShort: c.awayShort, homeLogo: c.homeLogo, awayLogo: c.awayLogo, homeScore: c.homeScore, awayScore: c.awayScore, side: c.side })} />
+
+      {/* CAMPEÃO da Copa: tela cheia (por cima de tudo menos gol/replay) */}
+      <OneShotLayer cues={cueLog} state={state} match={isChampion} component={ChampionStinger} duration={CHAMPION_DURATION}
+        toProps={(c, st) => ({
+          teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
+          teamColor: c.team ? st.teams[c.team].color : undefined,
+          competition: 'COPA ARANÃS', season: String(new Date().getFullYear()),
+        })} />
+
+      <OneShotLayer cues={cueLog} state={state} match={isAward} component={AwardStinger} duration={AWARD_DURATION}
+        toProps={(c) => ({
+          kind: c.kind, person: c.person, photo: c.photo, number: c.number, teamName: c.teamName, teamLogo: c.teamLogo,
+          teamColor: c.teamColor, detail: c.detail, competition: 'COPA ARANÃS', season: String(new Date().getFullYear()),
+        })} />
+
+      {/* bolinha dos patrocinadores (canto inferior esquerdo) — some quando o canto/tela está ocupado */}
+      <SponsorBubble state={state} hide={bubbleHidden} />
 
       <MascoteLayer state={state} />
       <TarjaLayer state={state} />

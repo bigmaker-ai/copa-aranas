@@ -23,15 +23,17 @@ import { GravacaoCard } from './GravacaoCard.js';
 import { TabelaCard } from './TabelaCard.js';
 import { RedeTab } from './RedeTab.js';
 import { PhoneAirSelect, ReplayTailSelect } from './QuickTimes.js';
+import { PremiosTab } from './PremiosTab.js';
+import { BolhaCard } from './MarcaCard.js';
 
 const PERIODS: Period[] = ['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'];
 
-type Tab = 'preparar' | 'jogo' | 'escalacao' | 'rede' | 'ajustes';
+type Tab = 'preparar' | 'jogo' | 'premios' | 'escalacao' | 'rede' | 'ajustes';
 
 /** ?tab=preparar (o ícone "Copa Aranãs" abre direto na lista de preparação) */
 function initialTab(): Tab {
   const t = new URLSearchParams(location.search).get('tab');
-  return t === 'preparar' || t === 'jogo' || t === 'escalacao' || t === 'rede' || t === 'ajustes' ? t : 'jogo';
+  return t === 'preparar' || t === 'jogo' || t === 'premios' || t === 'escalacao' || t === 'rede' || t === 'ajustes' ? t : 'jogo';
 }
 
 /** só o editor de escalação (o mesmo da aba Escalação) — usado pela ⚙ do app da equipe no celular */
@@ -84,6 +86,9 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         <button className={tab === 'jogo' ? 'active' : ''} onClick={() => setTab('jogo')}>
           <span className="ico">🎬</span> Jogo
         </button>
+        <button className={tab === 'premios' ? 'active' : ''} onClick={() => setTab('premios')}>
+          <span className="ico">🏆</span> Prêmios
+        </button>
         <button className={tab === 'escalacao' ? 'active' : ''} onClick={() => setTab('escalacao')}>
           <span className="ico">📋</span> Escalação
         </button>
@@ -109,6 +114,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <TabelaCard />
           <TelasCard />
           <PatrocinioCard />
+          <BolhaCard />
           <NarradorCard ctl={ctl} />
           <ScoreCard state={state} api={api} />
           <ClockCard state={state} api={api} />
@@ -119,6 +125,8 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           <LowerThirdCard state={state} api={api} />
         </div>
       )}
+
+      {tab === 'premios' && <PremiosTab state={state} cue={api.cue} />}
 
       {tab === 'preparar' && (
         <PrepTab

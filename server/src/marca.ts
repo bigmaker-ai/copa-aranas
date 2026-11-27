@@ -13,6 +13,22 @@ import { pastaGeral } from './dados.js';
 const DIR = path.resolve(process.cwd(), '../overlay/public/marca');
 const PADRAO = { on: true, url: '/competition/copa-aranas.png', size: 80, opacity: 0.85 };
 
+/** BOLINHA DOS PATROCINADORES (canto inferior esquerdo, logos do rodízio em loop): liga/desliga, tempo e tamanho */
+const BOLHA = { on: false, every: 6, size: 130 };
+export function registerBolha(app: Express, deps: { get: () => OverlayState; patch: (p: Partial<OverlayState>) => void }) {
+  const cur = () => ({ ...BOLHA, ...(deps.get().bolha ?? {}) });
+  app.get('/api/bolha', (_req, res) => res.json({ ok: true, ...cur() }));
+  app.post('/api/bolha', (req, res) => {
+    const b = req.body ?? {};
+    const m: Partial<typeof BOLHA> = {};
+    if (typeof b.on === 'boolean') m.on = b.on;
+    if (Number.isFinite(Number(b.every))) m.every = Math.min(30, Math.max(3, Math.round(Number(b.every))));
+    if (Number.isFinite(Number(b.size))) m.size = Math.min(240, Math.max(80, Math.round(Number(b.size))));
+    deps.patch({ bolha: { ...cur(), ...m } } as Partial<OverlayState>);
+    res.json({ ok: true, ...cur() });
+  });
+}
+
 export function registerMarca(app: Express, deps: { get: () => OverlayState; patch: (p: Partial<OverlayState>) => void }) {
   const cur = () => ({ ...PADRAO, ...(deps.get().marca ?? {}) });
   const set = (m: Partial<typeof PADRAO>) => deps.patch({ marca: { ...cur(), ...m } } as Partial<OverlayState>);

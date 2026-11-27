@@ -75,7 +75,7 @@ import { registerNarradorIA } from './narrador-ia.js';
 import { registerArtilheiro } from './artilheiro.js';
 import { registerPenalties } from './penalties.js';
 import { registerCraque } from './craque.js';
-import { registerMarca } from './marca.js';
+import { registerBolha, registerMarca } from './marca.js';
 import { registerDividida } from './dividida.js';
 import { DRONE_SOURCE, obsRaw, onObsConectado } from './obs.js';
 import { registerBanco } from './banco.js';
@@ -1072,7 +1072,7 @@ function visibilityPatchFor(cue: Cue): OverlayState | null {
 let registro: ReturnType<typeof registerRegistro> | null = null;
 /* TELA OCUPADA: o autor do gol (e o mascote sorteado) só entram com a tela livre — sem replay, sem outra
    cena, sem card por cima do jogo (patrocinador, tabela, substituição, período…), sem mascote no ar */
-const CUE_SEG: Record<string, number> = { period: 15, sub: 7.5, card: 6, scorer: 8.5, bench: 10.5, 'hl:enter': 3, table: 10.5, bracket: 12.5, otherGoal: 9.5, goal: 6, 'sponsor:flash': 8 };
+const CUE_SEG: Record<string, number> = { period: 15, sub: 7.5, card: 6, scorer: 8.5, bench: 10.5, 'hl:enter': 3, table: 10.5, bracket: 12.5, otherGoal: 9.5, champion: 14, award: 12, goal: 6, 'sponsor:flash': 8 };
 let ocupadaAte = 0;
 let acrescimosVistos = 0;
 async function telaOcupada(): Promise<string | null> {
@@ -1510,6 +1510,7 @@ const penalties = registerPenalties(app, {
 
 /* MARCA D'ÁGUA: logo no canto superior direito durante o jogo */
 registerMarca(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
+registerBolha(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 /* CRAQUE DO JOGO: votação no canto da tela + revelação (aba Craque do app da equipe) */
 const craque = registerCraque(app, { get: () => store.get(), patch: (p) => broadcastState(store.patch(p as any)) });
 

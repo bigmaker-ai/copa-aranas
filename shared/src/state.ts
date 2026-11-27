@@ -276,6 +276,8 @@ export interface OverlayState {
   craque?: Craque;
   /** MARCA D'ÁGUA no canto superior direito durante o jogo (padrão: logo da Copa) — sem config = ligada */
   marca?: { on: boolean; url: string; size: number; opacity: number };
+  /** BOLINHA DOS PATROCINADORES no canto inferior esquerdo (logos do rodízio em loop) — sem config = desligada */
+  bolha?: { on: boolean; every: number; size: number };
   /** TELA DIVIDIDA no ar (jogo + drone/celular): o overlay ?view=split anima molduras e títulos */
   split?: { on: boolean; label: string; kind: 'drone' | 'cel'; at: number };
   /** BATE-PAPO / ENTREVISTA no ar (2 ou 3 imagens): as janelas (px na tela 1920×1080) pras molduras */

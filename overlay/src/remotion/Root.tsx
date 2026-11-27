@@ -13,6 +13,9 @@ import { SubStinger, SUB_DURATION } from './SubStinger.js';
 import { CardStinger, CARD_DURATION } from './CardStinger.js';
 import { PeriodCard, PERIOD_DURATION } from './PeriodCard.js';
 import { GroupTable, TABLE_DURATION } from './GroupTable.js';
+import { ChampionStinger, CHAMPION_DURATION } from './ChampionStinger.js';
+import { AwardStinger, AWARD_DURATION } from './AwardStinger.js';
+import { BolhaPrevia, BOLHA_PREVIA_DURATION } from './BolhaPrevia.js';
 
 const { fps, width, height } = CANVAS;
 
@@ -53,6 +56,14 @@ export const RemotionRoot: React.FC = () => {
       {/* tabela do grupo (exemplo pra conferir no Studio) */}
       <Composition id="Tabela" component={GroupTable} durationInFrames={TABLE_DURATION} fps={fps} width={width} height={height}
         defaultProps={{ title: 'COPA ARANÃS 2026 · GRUPO B', before: [{ id: 1, name: 'ARANÃS', pts: 10, j: 4, v: 3, sg: 4 },{ id: 2, name: 'RANCA TOCO', pts: 6, j: 4, v: 2, sg: 0 },{ id: 3, name: 'ASTON VILLA', pts: 4, j: 4, v: 1, sg: -2 },{ id: 4, name: 'THE DOGS', pts: 4, j: 4, v: 1, sg: -2 },{ id: 5, name: 'TDG', pts: 1, j: 4, v: 0, sg: -5 }], after: [{ id: 1, name: 'ARANÃS', pts: 10, j: 4, v: 3, sg: 4 },{ id: 2, name: 'RANCA TOCO', pts: 6, j: 4, v: 2, sg: 0 },{ id: 3, name: 'ASTON VILLA', pts: 4, j: 4, v: 1, sg: -2 },{ id: 4, name: 'THE DOGS', pts: 4, j: 4, v: 1, sg: -2 },{ id: 5, name: 'TDG', pts: 1, j: 4, v: 0, sg: -5 }] }} />
+      {/* CAMPEÃO da Copa (um por time, pra render em vídeo) */}
+      <Composition id="Campeao-Aranas" component={ChampionStinger} durationInFrames={CHAMPION_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ teamName: 'ARANÃS', teamLogo: '/logos/aranas.png', competition: 'COPA ARANÃS', season: '2026' }} />
+      <Composition id="Campeao-SantaCruz" component={ChampionStinger} durationInFrames={CHAMPION_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ teamName: 'SANTA CRUZ', teamLogo: '/logos/santa-cruz.png', competition: 'COPA ARANÃS', season: '2026' }} />
+      <Composition id="Premio" component={AwardStinger} durationInFrames={AWARD_DURATION} fps={fps} width={width} height={height}
+        defaultProps={{ kind: 'artilheiro' as const, person: 'ROMÃO', photo: '/players/aranas/1.png', number: 1, teamName: 'ARANÃS', teamLogo: '/logos/aranas.png', detail: '12 GOLS' }} />
+      <Composition id="Bolha" component={BolhaPrevia} durationInFrames={BOLHA_PREVIA_DURATION} fps={fps} width={width} height={height} defaultProps={{ every: 4, size: 130 }} />
       <Composition id="Periodo" component={PeriodCard} durationInFrames={PERIOD_DURATION} fps={fps} width={width} height={height}
         defaultProps={{ kind: 'halftime' as const, competition: 'COPA ARANÃS 2026', homeName: sampleHome.name, awayName: sampleAway.name,
           homeLogo: sampleHome.logoUrl, awayLogo: sampleAway.logoUrl, homeColor: sampleHome.color, awayColor: sampleAway.color,
