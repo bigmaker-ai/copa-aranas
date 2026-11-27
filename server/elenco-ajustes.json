@@ -10,5 +10,96 @@
    }
   },
   "novos": []
+ },
+ "unidos-do-morro": {
+  "edits": {
+   "16|Jardesom sousa tadim": {
+    "number": 166
+   },
+   "23|Luiz Henrique Lima Tavares": {
+    "number": 33,
+    "name": "LUIZ HENRIQUE",
+    "photo": "/players/unidos-do-morro/app-mvy2xyinjti.jpg"
+   },
+   "1|Wanderley Batista alves": {
+    "name": "DELEI",
+    "position": "GK"
+   },
+   "2|Jeferson Gustavo ferreira leite": {
+    "name": "JEFERSON",
+    "position": "LT"
+   },
+   "3|Igor Ricardo Carlos Carvalho": {
+    "name": "IGOR RICARDO",
+    "position": "DF"
+   },
+   "4|Rodrigo Gomes ferreira": {
+    "name": "RODRIGO GOMES",
+    "position": "DF"
+   },
+   "5|Alex Junio Santos Araujo": {
+    "name": "ALEX JUNIO"
+   },
+   "6|Gabriel Alcântara limas": {
+    "name": "GABRIEL ALCÂNTARA"
+   },
+   "7|João Victor Lopes de sousa": {
+    "name": "JOÃO VICTOR"
+   },
+   "8|Murilo Barbosa Lopes": {
+    "name": "MURILO BARBOSA"
+   },
+   "9|Roney Dieslle Rodriguesperreira Dos Santos": {
+    "name": "RONEY",
+    "position": "FW"
+   },
+   "10|João Vitor Marques Matos": {
+    "name": "JOÃO VITOR"
+   },
+   "11|Wagner Rodrigues Dos Santos": {
+    "name": "WAGNER",
+    "position": "FW"
+   },
+   "12|Paulo Henrique Ramos dos santos": {
+    "name": "PAULO HENRIQUE"
+   },
+   "13|Harley Batista Figueiredo": {
+    "name": "HARLEY"
+   },
+   "14|João Soares de Souza": {
+    "name": "JOÃO SOARES"
+   },
+   "15|Marcos Vinicius Mendes cordeiro": {
+    "name": "MARCOS VINICIUS"
+   },
+   "17|Leandro Rodrigues Sousa": {
+    "name": "LEANDRO RODRIGUES"
+   },
+   "18|Josias Soares Lopes": {
+    "name": "JOSIAS SOARES"
+   },
+   "19|Nalyson Werneck Gomes de Araújo": {
+    "name": "NALYSON",
+    "position": "FW"
+   },
+   "20|Neliano lima da Silva": {
+    "name": "NELIANO"
+   },
+   "22|Cassio pires Farnese sobrinho": {
+    "name": "CASSIO PIRES"
+   },
+   "23|Christian Willian Perreira": {
+    "name": "CHRISTIAN WILLIAN"
+   },
+   "77|Gerley ferreira de Souza": {
+    "name": "GERLEY FERREIRA",
+    "position": "DF"
+   },
+   "88|Dilermando santos Martins": {
+    "name": "DILERMANDO",
+    "position": "GK"
+   }
+  },
+  "novos": []
  }
 }
