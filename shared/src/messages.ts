@@ -67,6 +67,8 @@ export type Cue =
   | { name: 'bracket'; title: string; fases: BracketFase[] }
   /** CAMPEÃO da Copa: tela cheia com escudo do time + troféu + papel picado (~13 s) */
   | { name: 'champion'; team: Side }
+  /** corta a animação de campeão / prêmio que estiver no ar (sai com a animação de saída) */
+  | { name: 'premios:off' }
   /** PRÊMIOS da Copa (sem votação: o operador escolhe quem é) — tela cheia ~11 s; serve pra qualquer time */
   | { name: 'award'; kind: AwardKind; person: string; photo?: string; number?: number; teamName: string; teamLogo?: string; teamColor?: string; detail?: string }
   /** gol em outro jogo do dia: bolinha embaixo + placar daquele jogo */

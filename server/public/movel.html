@@ -611,6 +611,7 @@
 
   <div id="main" class="hidden">
     <nav class="tabs">
+      <button id="tabPp" data-ic="settings">Preparar</button>
       <button id="tabRep" data-ic="replay">Replay</button>
       <button id="tabSc" data-ic="placar">Placar</button>
       <button id="tabTl" data-ic="telas">Telas</button>
@@ -618,6 +619,7 @@
       <button id="tabEsc" data-ic="esc">Escalação</button>
       <button id="tabSub" data-ic="trocas">Substituição</button>
       <button id="tabCq" data-ic="trophy">Craque</button>
+      <button id="tabPr" data-ic="trophy">Prêmios</button>
       <button id="tabDr" data-ic="drone">Drone</button>
       <button id="tabPt" data-ic="tag">Patrocínio</button>
       <button id="tabTb" data-ic="esc">Tabela</button>
@@ -628,6 +630,11 @@
       <button id="tabFx" data-ic="efeitos">Efeitos</button>
       <button id="tabEq" data-ic="cam" class="on">Câmera</button>
     </nav>
+
+    <!-- PREPARAR (confronto do dia, link da transmissão, checklist) e PRÊMIOS (campeão + prêmios da Copa):
+         as mesmas telas do painel do PC, abertas aqui dentro -->
+    <div id="panePp" class="hidden"><iframe id="ppFrame" title="Preparar" style="width:100%;height:calc(100dvh - 150px);min-height:480px;border:0;border-radius:14px;background:var(--bg)"></iframe></div>
+    <div id="panePr" class="hidden"><iframe id="prFrame" title="Prêmios" style="width:100%;height:calc(100dvh - 150px);min-height:480px;border:0;border-radius:14px;background:var(--bg)"></iframe></div>
 
     <!-- CRAQUE DO JOGO: votação dos comentaristas no canto da tela + revelação com troféu -->
     <div id="paneCq" class="hidden">
@@ -752,6 +759,11 @@
       <div class="ptState" id="ptState">…</div>
       <div class="ptGrid" id="ptGrid"></div>
       <div class="msg" id="ptMsg"></div>
+      <div class="card" style="margin-top:12px">
+        <div class="lbl" data-ic="tag">Bolinha dos patrocinadores</div>
+        <div class="hint" style="margin:6px 0 8px">Círculo no canto de baixo à esquerda com as logos passando em loop. Some sozinha no replay, gol e telas cheias.</div>
+        <button id="ptBolha" class="dBig">…</button>
+      </div>
       <div class="hint" style="margin-top:10px">🎙 Grava sozinho: toda vez que um patrocinador entra no ar, o PC salva o vídeo (com a voz da mesa) na pasta <b>11 - Locuções patrocinadores/&lt;empresa&gt;</b>, deitado e em pé (Horizontal / Vertical).</div>
     </div>
 
@@ -1129,6 +1141,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+
   const KEY = 'aranas.equipe.me';
   let me = null;           // { name, posto }
   let cfg = null;          // /api/equipe
@@ -1286,6 +1299,12 @@
     $('paneSub').classList.toggle('hidden', t !== 'sub');
     $('paneDr').classList.toggle('hidden', t !== 'dr');
     $('paneCq').classList.toggle('hidden', t !== 'cq');
+    $('panePp').classList.toggle('hidden', t !== 'pp');
+    $('tabPp').classList.toggle('on', t === 'pp');
+    if (t === 'pp' && !$('ppFrame').src) $('ppFrame').src = '/painel/?only=preparar';
+    $('panePr').classList.toggle('hidden', t !== 'pr');
+    $('tabPr').classList.toggle('on', t === 'pr');
+    if (t === 'pr' && !$('prFrame').src) $('prFrame').src = '/painel/?only=premios';
     $('panePt').classList.toggle('hidden', t !== 'pt');
     $('paneTb').classList.toggle('hidden', t !== 'tb');
     $('paneMs').classList.toggle('hidden', t !== 'ms');
@@ -1308,7 +1327,7 @@
     if (t === 'tb') pollTb();
     if (typeof presenca === 'function') setTimeout(presenca, 50);
     $('tabPt').classList.toggle('on', t === 'pt');
-    if (t === 'pt') pollPt();
+    if (t === 'pt') { pollPt(); bolhaLoad(); }
     $('tabCq').classList.toggle('on', t === 'cq');
     if (t === 'cq') pollCq();
     $('tabDr').classList.toggle('on', t === 'dr');
@@ -1390,6 +1409,26 @@
   $('tabEsc').onclick = () => showTab('esc');
   $('tabSub').onclick = () => showTab('sub');
   $('tabCq').onclick = () => showTab('cq');
+  $('tabPp').onclick = () => showTab('pp');
+  $('tabPr').onclick = () => showTab('pr');
+
+  /* ── BOLINHA DOS PATROCINADORES (aba Patrocínio): liga/desliga ── */
+  let bolhaOn = false;
+  function bolhaPinta() {
+    const b = $('ptBolha');
+    b.textContent = bolhaOn ? '⏹ DESLIGAR A BOLINHA' : '▶ LIGAR A BOLINHA';
+    b.classList.toggle('off', bolhaOn);
+  }
+  async function bolhaLoad() {
+    try { const r = await (await fetch('/api/bolha')).json(); if (r.ok) { bolhaOn = !!r.on; bolhaPinta(); } else $('ptBolha').textContent = 'reinicie o servidor para usar'; }
+    catch { $('ptBolha').textContent = 'sem conexão com o PC'; }
+  }
+  $('ptBolha').onclick = async () => {
+    try {
+      const r = await (await fetch('/api/bolha', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: !bolhaOn }) })).json();
+      if (r.ok) { bolhaOn = !!r.on; bolhaPinta(); if (navigator.vibrate) navigator.vibrate(40); }
+    } catch { say($('ptMsg'), 'sem conexão com o PC', false); }
+  };
   $('tabPt').onclick = () => showTab('pt');
   /* ── DISPUTA DE PÊNALTIS (aba Placar): começa, marca cada cobrança (o time da vez é automático), desfaz ── */
   async function penLoad() {

@@ -26,8 +26,8 @@ import { HighlightsSting, HIGHLIGHTS_STING_DURATION } from './remotion/Highlight
 import { GroupTable, TABLE_DURATION, TABLE_MOVE_FRAME } from './remotion/GroupTable.js';
 import { BracketCard, BRACKET_DURATION } from './remotion/BracketCard.js';
 import { OtherGoal, OTHER_GOAL_DURATION } from './remotion/OtherGoal.js';
-import { ChampionStinger, CHAMPION_DURATION, CHAMPION_STAR_FRAME } from './remotion/ChampionStinger.js';
-import { AwardStinger, AWARD_DURATION } from './remotion/AwardStinger.js';
+import { ChampionStinger, CHAMPION_DURATION, CHAMPION_HOLD, CHAMPION_STAR_FRAME } from './remotion/ChampionStinger.js';
+import { AwardStinger, AWARD_DURATION, AWARD_HOLD } from './remotion/AwardStinger.js';
 import { SponsorBubble } from './SponsorBubble.js';
 import { sfxChampion, sfxOtherGoal, sfxStar, sfxTable } from './sfx.js';
 import { CANVAS } from '@aranas/shared';
@@ -44,6 +44,7 @@ const isBracket = (c: Cue): c is CueOf<'bracket'> => c.name === 'bracket';
 const isOtherGoal = (c: Cue): c is CueOf<'otherGoal'> => c.name === 'otherGoal';
 const isChampion = (c: Cue): c is CueOf<'champion'> => c.name === 'champion';
 const isAward = (c: Cue): c is CueOf<'award'> => c.name === 'award';
+const isPremiosOff = (c: Cue) => c.name === 'premios:off';
 /** "VILARINO 23'" — sem nome: "CAMISA 9 23'" / só o minuto */
 const goalLines = (st: import('@aranas/shared').OverlayState, side: Side) =>
   (st.goalsLog ?? []).filter((g) => g.team === side).map((g) =>
@@ -113,8 +114,13 @@ export function OverlayApp() {
       period: fr(PERIOD_DURATION),
     };
     let until = 0;
-    for (const e of cueLog) { const d = dur[e.cue.name]; if (d) until = Math.max(until, e.ts + d + 600); }
-    setBusyUntil((u) => Math.max(u, until));
+    let cut = 0; // "tirar do ar" (campeão/prêmio): a bolinha volta logo depois
+    for (const e of cueLog) {
+      const d = dur[e.cue.name];
+      if (d) until = Math.max(until, e.ts + d + 600);
+      if (e.cue.name === 'premios:off') { cut = e.ts + 1500; until = Math.min(until, cut); }
+    }
+    setBusyUntil((u) => (cut ? Math.min(Math.max(u, until), Math.max(until, cut)) : Math.max(u, until)));
   }, [cueLog]);
   useEffect(() => {
     const t = setInterval(() => setNowTick(Date.now()), 500);
@@ -277,6 +283,7 @@ export function OverlayApp() {
 
       {/* CAMPEÃO da Copa: tela cheia (por cima de tudo menos gol/replay) */}
       <OneShotLayer cues={cueLog} state={state} match={isChampion} component={ChampionStinger} duration={CHAMPION_DURATION}
+        stop={isPremiosOff} stopAt={CHAMPION_HOLD}
         toProps={(c, st) => ({
           teamName: c.team ? st.teams[c.team].name : '', teamLogo: c.team ? st.teams[c.team].logoUrl : undefined,
           teamColor: c.team ? st.teams[c.team].color : undefined,
@@ -284,6 +291,7 @@ export function OverlayApp() {
         })} />
 
       <OneShotLayer cues={cueLog} state={state} match={isAward} component={AwardStinger} duration={AWARD_DURATION}
+        stop={isPremiosOff} stopAt={AWARD_HOLD}
         toProps={(c) => ({
           kind: c.kind, person: c.person, photo: c.photo, number: c.number, teamName: c.teamName, teamLogo: c.teamLogo,
           teamColor: c.teamColor, detail: c.detail, competition: 'COPA ARANÃS', season: String(new Date().getFullYear()),

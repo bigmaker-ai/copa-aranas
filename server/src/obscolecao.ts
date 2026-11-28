@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Express } from 'express';
 import { obsRaw } from './obs.js';
+import { listarObs, matar, matarPaginasOrfas, navegadorPreso, obsEscondidos } from './obssaude.js';
 
 /**
  * COLEÇÃO DE CENAS DO OBS — qual coleção o sistema usa (fica salva em obs-colecao.json, vale depois de
@@ -141,6 +142,23 @@ export function registerObsColecao(app: Express) {
   app.post('/api/obs/abrir', (_req, res) => {
     if (obsRunning()) return res.json({ ok: true, nota: 'o OBS já está aberto' });
     res.json(abrirObs(load().colecao));
+  });
+
+  /* BOTÃO "CONSERTAR O OBS" (manual, no painel) — pro caso de 27/11 (ver obssaude.ts): fecha TODOS os OBS
+     à força (o fechamento normal é onde ele trava), inclusive o escondido, e abre um limpo.
+     Nunca com o OBS transmitindo ou gravando. */
+  app.post('/api/obs/consertar', async (_req, res) => {
+    const o = await doObs();
+    if (o?.ocupado) return res.json({ ok: false, error: `o OBS está ${o.ocupado} — pare antes de consertar` });
+    const l = await listarObs();
+    const esc = obsEscondidos(l, true).length;
+    const r = await matar(l.map((p) => p.pid));
+    if (r.presos.length) return res.json({ ok: false, error: 'um OBS travou dentro do Windows e não fecha — reinicie o computador' });
+    await matarPaginasOrfas();
+    if (navegadorPreso()) return res.json({ ok: false, error: 'a pasta do navegador do OBS continua presa — reinicie o computador' });
+    const a = abrirObs(load().colecao);
+    if (!a.ok) return res.json(a);
+    res.json({ ok: true, nota: `${esc ? `fechei ${esc} OBS travado(s) escondido(s) e ` : ''}reabri o OBS — espere uns segundos ele carregar` });
   });
 
   /* AO LIGAR O SISTEMA: abre o OBS na coleção salva (ou troca, se já estiver aberto e parado) */

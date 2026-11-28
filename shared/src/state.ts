@@ -233,6 +233,17 @@ export interface NameSwap {
   holdSec: number;
 }
 
+/** quem ganhou um prêmio da Copa (o que vai pra animação) */
+export interface AwardPick {
+  person: string;
+  photo?: string;
+  number?: number;
+  teamName: string;
+  teamSlug?: string;
+  teamLogo?: string;
+  detail?: string;
+}
+
 export interface OverlayState {
   /** Revisão monotônica — incrementada pelo servidor a cada alteração */
   rev: number;
@@ -276,6 +287,8 @@ export interface OverlayState {
   craque?: Craque;
   /** MARCA D'ÁGUA no canto superior direito durante o jogo (padrão: logo da Copa) — sem config = ligada */
   marca?: { on: boolean; url: string; size: number; opacity: number };
+  /** PRÊMIOS DA COPA: quem ganhou cada prêmio (escolhido na ⚙ da aba Prêmios) — null = sem escolher */
+  premios?: Partial<Record<import('./messages.js').AwardKind, AwardPick | null>>;
   /** BOLINHA DOS PATROCINADORES no canto inferior esquerdo (logos do rodízio em loop) — sem config = desligada */
   bolha?: { on: boolean; every: number; size: number };
   /** TELA DIVIDIDA no ar (jogo + drone/celular): o overlay ?view=split anima molduras e títulos */

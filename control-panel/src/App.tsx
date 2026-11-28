@@ -14,6 +14,7 @@ import { MomentsCard, NarradorCard, SuggestionBar } from './Narrador.js';
 import { PrepTab } from './PrepTab.js';
 import { LancesCard } from './LancesCard.js';
 import { CelAlert } from './EquipeCard.js';
+import { ObsFixButton } from './ObsFixButton.js';
 import { PatroAlert, PatrocinioCard } from './PatrocinioCard.js';
 import { ArtilheiroCard } from './ArtilheiroCard.js';
 import { PenaltyCard } from './PenaltyCard.js';
@@ -46,6 +47,26 @@ export function OnlyLineup() {
   );
 }
 
+/** só a aba Prêmios (campeão + prêmios da Copa) — aberta dentro do app da equipe (/movel) */
+export function OnlyPremios() {
+  const { state, api } = useControlSocket();
+  return (
+    <div className="app" style={{ paddingTop: 8 }}>
+      <PremiosTab state={state} cue={api.cue} patch={api.patch} />
+    </div>
+  );
+}
+
+/** só a aba Preparar (confronto do dia, link da transmissão, checklist) — aberta dentro do app da equipe (/movel) */
+export function OnlyPreparar() {
+  const { state } = useControlSocket();
+  return (
+    <div className="app" style={{ paddingTop: 8 }}>
+      <PrepTab onGoto={() => {}} gameRunning={!['PRE', 'FT'].includes(state.clock.period) || state.score.home + state.score.away > 0} />
+    </div>
+  );
+}
+
 export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
   const ctl = useControlSocket();
   const { state, connected, clients, sheets, api } = ctl;
@@ -71,6 +92,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
           >
             🎬 Replay Studio
           </button>
+          <ObsFixButton />
           {onSwitchMode && (
             <button className="mode-switch" onClick={onSwitchMode}>
               ▶ modo operador
@@ -126,7 +148,7 @@ export default function App({ onSwitchMode }: { onSwitchMode?: () => void }) {
         </div>
       )}
 
-      {tab === 'premios' && <PremiosTab state={state} cue={api.cue} />}
+      {tab === 'premios' && <PremiosTab state={state} cue={api.cue} patch={api.patch} />}
 
       {tab === 'preparar' && (
         <PrepTab

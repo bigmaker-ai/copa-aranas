@@ -161,8 +161,10 @@ export const AwardStinger: React.FC<AwardStingerProps> = (p) => {
       <AbsoluteFill style={{
         background: 'linear-gradient(90deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.82) 100%)', opacity: dim,
       }} />
-      <AbsoluteFill style={{ background: `radial-gradient(ellipse at 32% 62%, ${GOLD}44 0%, ${color}33 28%, transparent 58%)`, opacity: dim }} />
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse at 28% 62%, ${GOLD}44 0%, ${color}33 28%, transparent 58%)`, opacity: dim }} />
 
+      {/* BLOCO (foto + texto) centralizado na tela: foto 155→915, texto 955→1765 (155 px de cada lado) */}
+      <AbsoluteFill style={{ transform: 'translateX(-95px)' }}>
       {/* raios dourados atrás do premiado */}
       <div style={{
         position: 'absolute', left: 630 - 1200, top: 560 - 1200, width: 2400, height: 2400, borderRadius: '50%',
@@ -268,6 +270,7 @@ export const AwardStinger: React.FC<AwardStingerProps> = (p) => {
           }}>{p.detail.trim().toUpperCase()}</div>
         )}
       </div>
+      </AbsoluteFill>
 
       {/* papel picado */}
       {rain.map((c) => c.show && (

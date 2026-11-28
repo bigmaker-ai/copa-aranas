@@ -15,6 +15,8 @@ export function OneShotLayer<C extends Cue>({
   component,
   duration,
   toProps,
+  stop,
+  stopAt,
 }: {
   cues: CueEvent[];
   state: OverlayState;
@@ -22,6 +24,10 @@ export function OneShotLayer<C extends Cue>({
   component: React.FC<any>;
   duration: number;
   toProps: (cue: C, state: OverlayState) => Record<string, unknown>;
+  /** cue que corta a animação no ar (e a fila) */
+  stop?: (c: Cue) => boolean;
+  /** quadro onde começa a saída — o corte pula pra lá (sai suave); sem isso, some na hora */
+  stopAt?: number;
 }) {
   const ref = useRef<PlayerRef>(null);
   const seen = useRef(new Set<string>());
@@ -29,11 +35,21 @@ export function OneShotLayer<C extends Cue>({
   const [cur, setCur] = useState<C | null>(null);
 
   useEffect(() => {
-    const fresh = cues.filter((e) => match(e.cue) && !seen.current.has(e.id));
+    const fresh = cues.filter((e) => (match(e.cue) || stop?.(e.cue)) && !seen.current.has(e.id));
     if (!fresh.length) return;
     fresh.forEach((e) => seen.current.add(e.id));
-    setQueue((q) => [...q, ...fresh.map((e) => e.cue as C)]);
-  }, [cues, match]);
+    // o que veio depois do último "tirar do ar" entra na fila; o resto é cortado
+    const lastStop = fresh.map((e) => !!stop?.(e.cue)).lastIndexOf(true);
+    const novos = fresh.slice(lastStop + 1).filter((e) => match(e.cue)).map((e) => e.cue as C);
+    if (lastStop >= 0) {
+      const p = ref.current;
+      if (p && cur && stopAt != null && p.getCurrentFrame() < stopAt) { p.seekTo(stopAt); p.play(); }
+      else if (cur) { p?.pause(); p?.seekTo(0); setCur(null); }
+      setQueue(novos);
+      return;
+    }
+    setQueue((q) => [...q, ...novos]);
+  }, [cues, match, stop, stopAt, cur]);
 
   useEffect(() => {
     if (!cur && queue.length) {
